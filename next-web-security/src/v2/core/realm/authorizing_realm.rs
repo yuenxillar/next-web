@@ -2,13 +2,13 @@ use std::{
     any::Any,
     collections::HashSet,
     sync::{
-        atomic::{AtomicUsize, Ordering},
         Arc,
+        atomic::{AtomicUsize, Ordering},
     },
 };
 
 use dashmap::DashMap;
-use next_web_core::{async_trait, Required};
+use next_web_core::{Required, async_trait};
 use tracing::{debug, trace};
 
 use crate::core::{
@@ -24,11 +24,11 @@ use crate::core::{
         authorization_info::AuthorizationInfo,
         authorizer::Authorizer,
         permission::{
-            permission_resolver::PermissionResolver,
+            Permission, permission_resolver::PermissionResolver,
             permission_resolver_aware::PermissionResolverAware,
             role_permission_resolver::RolePermissionResolver,
             role_permission_resolver_aware::RolePermissionResolverAware,
-            wildcard_permission_resolver::WildcardPermissionResolver, Permission,
+            wildcard_permission_resolver::WildcardPermissionResolver,
         },
     },
     cache::{
@@ -62,7 +62,6 @@ pub struct AuthorizingRealm {
 
 impl AuthorizingRealm {
     const DEFAULT_AUTHORIZATION_CACHE_SUFFIX: &str = ".authorizationCache";
-
 
     pub fn new(
         cache_manager: Option<DefaultCacheManager>,

@@ -33,6 +33,39 @@ next-web-security = { version = "0.2", features = ["v2-web"] }
 exactly one of them. The web integration of `v2` is opt-in on top of the core tree, and `web` is the
 marker the two trees share for it.
 
+## Production sessions
+
+The default session DAO keeps sessions in one process. For a multi-replica web
+deployment, enable `v2-redis` and install a shared DAO on the web session manager.
+Run the session validation scheduler against that same Redis DAO so expired
+sessions are removed across replicas. Use a Redis endpoint with authentication
+and TLS in production, restrict it to the application network, enable
+persistence, and give each application an isolated non-empty key prefix. The
+library does not read deployment secrets from the environment; load them from
+the application's secret provider at startup.
+
+Remember-me uses AES-256-GCM. Configure one stable 32-byte key for every
+replica, and mark both cookies `Secure` when serving HTTPS:
+
+```rust,ignore
+let mut security = DefaultWebSecurityManager::from(realm);
+security.set_remember_me_key_and_cookie_secure(remember_me_key, true);
+security.set_session_cookie_secure(true);
+
+let mut sessions = DefaultWebSessionManager::default();
+sessions.set_session_dao(RedisSessionDAO::new(redis_url, "my-app:sessions")?);
+security.set_session_manager(sessions);
+```
+
+The default remember-me key is generated per process. It is suitable for local
+development, while a configured secret 32-byte key is required for cookies that
+must survive restarts or move between replicas. If TLS terminates at a reverse
+proxy, set both cookies `Secure` explicitly as shown; only trust forwarded
+scheme headers from a proxy whose identity is verified by the application. The
+`RedisSessionDAO` persists built-in scalar attributes and portable principal
+collections; custom object attributes must be encoded by a custom DAO and are
+rejected instead of silently dropped.
+
 ## Without the web integration
 
 An application that has no HTTP layer builds the manager, builds the subject of the call, logs the

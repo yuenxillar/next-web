@@ -35,7 +35,6 @@ where
     fn identifier(&self) -> &str;
 }
 
-
 impl PartialEq for Box<dyn Permission> {
     fn eq(&self, other: &Self) -> bool {
         self.identifier() == other.identifier()

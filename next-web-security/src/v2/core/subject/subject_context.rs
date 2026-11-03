@@ -4,8 +4,8 @@ use next_web_core::async_trait;
 
 use crate::core::{
     authc::{authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken},
-    session::{Session, SessionId},
-    subject::{principal_collection::PrincipalCollection, Subject},
+    session::{Session, SessionId, SessionError},
+    subject::{Subject, principal_collection::PrincipalCollection},
     util::object::Object,
 };
 
@@ -35,7 +35,7 @@ where
     #[cfg(feature = "web")]
     async fn resolve_security_manager(&self) -> Option<&Arc<dyn WebSecurityManager>>;
 
-    async fn resolve_principals(&self) -> Option<Arc<dyn PrincipalCollection>>;
+    async fn resolve_principals(&self) -> Result<Option<Arc<dyn PrincipalCollection>>, SessionError>;
 
     fn set_principals(&mut self, principals: Arc<dyn PrincipalCollection>);
 
@@ -53,7 +53,7 @@ where
 
     fn set_session_creation_enabled(&mut self, enabled: bool);
 
-    async fn resolve_authenticated(&self) -> bool;
+    async fn resolve_authenticated(&self) -> Result<bool, SessionError>;
 
     fn get_authentication_info(&self) -> Option<&dyn AuthenticationInfo>;
 

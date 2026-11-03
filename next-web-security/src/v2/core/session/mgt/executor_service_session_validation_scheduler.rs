@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use tracing::{debug, info};
+use tracing::{debug, info, warn};
 
 use crate::core::session::mgt::{
     session_validation_scheduler::SessionValidationScheduler,
@@ -103,7 +103,9 @@ impl SessionValidationScheduler for ExecutorServiceSessionValidationScheduler {
                 ticker.tick().await;
                 debug!("Running session validation sweep.");
 
-                session_manager.validate_sessions().await;
+                if let Err(error) = session_manager.validate_sessions().await {
+                    warn!(%error, "Session validation sweep failed.");
+                }
             }
         }));
     }
@@ -120,13 +122,12 @@ impl SessionValidationScheduler for ExecutorServiceSessionValidationScheduler {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use std::{
         sync::{
-            atomic::{AtomicUsize, Ordering},
             Arc,
+            atomic::{AtomicUsize, Ordering},
         },
         time::Duration,
     };
@@ -148,10 +149,11 @@ mod tests {
 
     #[async_trait]
     impl ValidatingSessionManager for CountingSessionManager {
-        async fn validate_sessions(&self) {
+        async fn validate_sessions(&self) -> Result<(), crate::core::session::SessionError> {
             self.running.fetch_add(1, Ordering::SeqCst);
             self.sweeps.fetch_add(1, Ordering::SeqCst);
             self.running.fetch_sub(1, Ordering::SeqCst);
+            Ok(())
         }
     }
 

@@ -98,6 +98,9 @@ impl AccessControlFilterExt for BearerHttpAuthenticationFilter {
             }
         }
 
+        if response.status_code() == next_web_core::http::StatusCode::INTERNAL_SERVER_ERROR {
+            return false;
+        }
         if !logged_in {
             self.send_challenge(request, response);
         }

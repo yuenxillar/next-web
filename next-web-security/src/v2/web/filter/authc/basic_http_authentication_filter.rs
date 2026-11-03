@@ -88,6 +88,9 @@ impl AccessControlFilterExt for BasicHttpAuthenticationFilter {
             }
         }
 
+        if response.status_code() == next_web_core::http::StatusCode::INTERNAL_SERVER_ERROR {
+            return false;
+        }
         if !logged_in {
             self.send_challenge(request, response);
         }
@@ -119,7 +122,8 @@ impl AuthenticatingFilterExt for BasicHttpAuthenticationFilter {
         if prin_cred.is_none() || prin_cred.as_ref().map(|v| v.len() < 2).unwrap_or(true) {
             let username = prin_cred
                 .as_ref()
-                .map(|s| s[0].as_str())
+                .and_then(|values| values.first())
+                .map(String::as_str)
                 .unwrap_or_default();
             return self
                 .authenticating_filter

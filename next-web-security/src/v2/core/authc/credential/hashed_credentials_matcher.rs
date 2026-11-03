@@ -1,6 +1,7 @@
 use crate::core::{
     authc::{
-        authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken,
+        authentication_info::AuthenticationInfo,
+        authentication_token::AuthenticationToken,
         credential::{
             credentials_equal, credentials_matcher::CredentialsMatcher, credentials_text,
         },
@@ -49,10 +50,8 @@ impl HashedCredentialsMatcher {
     ///
     /// * `iterations` - How many times the digest is taken.
     pub fn sha256(iterations: u32) -> Self {
-        Self::new(
-            crate::core::crypto::hash::simple_hash::HashAlgorithm::Sha256,
-        )
-        .with_hash_iterations(iterations)
+        Self::new(crate::core::crypto::hash::simple_hash::HashAlgorithm::Sha256)
+            .with_hash_iterations(iterations)
     }
 
     /// Creates a matcher whose stored hashes are SHA-384.
@@ -61,10 +60,8 @@ impl HashedCredentialsMatcher {
     ///
     /// * `iterations` - How many times the digest is taken.
     pub fn sha384(iterations: u32) -> Self {
-        Self::new(
-            crate::core::crypto::hash::simple_hash::HashAlgorithm::Sha384,
-        )
-        .with_hash_iterations(iterations)
+        Self::new(crate::core::crypto::hash::simple_hash::HashAlgorithm::Sha384)
+            .with_hash_iterations(iterations)
     }
 
     /// Creates a matcher whose stored hashes are SHA-512.
@@ -73,10 +70,8 @@ impl HashedCredentialsMatcher {
     ///
     /// * `iterations` - How many times the digest is taken.
     pub fn sha512(iterations: u32) -> Self {
-        Self::new(
-            crate::core::crypto::hash::simple_hash::HashAlgorithm::Sha512,
-        )
-        .with_hash_iterations(iterations)
+        Self::new(crate::core::crypto::hash::simple_hash::HashAlgorithm::Sha512)
+            .with_hash_iterations(iterations)
     }
 
     /// Sets the algorithm by the name Shiro uses for it.
@@ -89,10 +84,7 @@ impl HashedCredentialsMatcher {
     ///
     /// Returns [`CryptoError::UnknownAlgorithm`] for a name the port does not
     /// compute.
-    pub fn with_hash_algorithm_name(
-        mut self,
-        algorithm_name: &str,
-    ) -> Result<Self, CryptoError> {
+    pub fn with_hash_algorithm_name(mut self, algorithm_name: &str) -> Result<Self, CryptoError> {
         let algorithm =
             crate::core::crypto::hash::simple_hash::HashAlgorithm::from_name(algorithm_name)
                 .ok_or_else(|| CryptoError::UnknownAlgorithm(algorithm_name.to_string()))?;
@@ -161,9 +153,7 @@ impl HashedCredentialsMatcher {
 
         let salt = match info.get_credentials_salt() {
             Some(salt) => Some(salt.to_vec()),
-            None if self.hash_salted => {
-                Some(credentials_text(&token.get_principal()).into_bytes())
-            }
+            None if self.hash_salted => Some(credentials_text(&token.get_principal()).into_bytes()),
             None => None,
         };
 
@@ -215,10 +205,7 @@ impl CredentialsMatcher for HashedCredentialsMatcher {
 
         // A hexadecimal hash is written in either case; base64 is not.
         if self.stored_credentials_hex_encoded {
-            credentials_equal(
-                &computed.to_ascii_lowercase(),
-                &stored.to_ascii_lowercase(),
-            )
+            credentials_equal(&computed.to_ascii_lowercase(), &stored.to_ascii_lowercase())
         } else {
             credentials_equal(&computed, &stored)
         }
@@ -246,10 +233,8 @@ mod tests {
             [Object::Str("root".to_string())],
             "iniRealm",
         ));
-        let info = SimpleAuthenticationInfo::new(
-            principals,
-            Some(Object::Str(credentials.to_string())),
-        );
+        let info =
+            SimpleAuthenticationInfo::new(principals, Some(Object::Str(credentials.to_string())));
 
         match salt {
             Some(salt) => info.with_salt(salt.to_vec()),
@@ -287,16 +272,21 @@ mod tests {
     fn iterations_are_part_of_the_stored_hash() {
         let stored = SimpleHash::new(HashAlgorithm::Sha256, b"secret", None, 2).to_hex();
 
-        assert!(HashedCredentialsMatcher::sha256(2)
-            .do_credentials_match(&token("secret"), &info(&stored, None)));
-        assert!(!HashedCredentialsMatcher::sha256(1)
-            .do_credentials_match(&token("secret"), &info(&stored, None)));
+        assert!(
+            HashedCredentialsMatcher::sha256(2)
+                .do_credentials_match(&token("secret"), &info(&stored, None))
+        );
+        assert!(
+            !HashedCredentialsMatcher::sha256(1)
+                .do_credentials_match(&token("secret"), &info(&stored, None))
+        );
     }
 
     #[test]
     fn a_base64_stored_hash_is_matched_in_base64() {
         let stored = SimpleHash::new(HashAlgorithm::Sha512, b"secret", None, 1).to_base64();
-        let matcher = HashedCredentialsMatcher::sha512(1).with_stored_credentials_hex_encoded(false);
+        let matcher =
+            HashedCredentialsMatcher::sha512(1).with_stored_credentials_hex_encoded(false);
 
         assert!(matcher.do_credentials_match(&token("secret"), &info(&stored, None)));
     }
@@ -307,8 +297,10 @@ mod tests {
             .to_hex()
             .to_ascii_uppercase();
 
-        assert!(HashedCredentialsMatcher::sha256(1)
-            .do_credentials_match(&token("secret"), &info(&stored, None)));
+        assert!(
+            HashedCredentialsMatcher::sha256(1)
+                .do_credentials_match(&token("secret"), &info(&stored, None))
+        );
     }
 
     #[test]
@@ -318,8 +310,10 @@ mod tests {
             "iniRealm",
         ));
 
-        assert!(!HashedCredentialsMatcher::sha256(1)
-            .do_credentials_match(&token("secret"), &SimpleAuthenticationInfo::new(principals, None)));
+        assert!(!HashedCredentialsMatcher::sha256(1).do_credentials_match(
+            &token("secret"),
+            &SimpleAuthenticationInfo::new(principals, None)
+        ));
     }
 
     #[test]
@@ -329,8 +323,10 @@ mod tests {
             .expect("the algorithm is known");
 
         assert_eq!(matcher.algorithm(), HashAlgorithm::Sha512);
-        assert!(HashedCredentialsMatcher::default()
-            .with_hash_algorithm_name("crc32")
-            .is_err());
+        assert!(
+            HashedCredentialsMatcher::default()
+                .with_hash_algorithm_name("crc32")
+                .is_err()
+        );
     }
 }

@@ -2,16 +2,13 @@ use std::{collections::HashSet, sync::Arc};
 
 use next_web_core::{
     async_trait,
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
 };
 
 use crate::core::{
     session::{
-        mgt::{
-            session_context::SessionContext,
-            session_manager::SessionManager,
-        },
         Session, SessionError, SessionId,
+        mgt::{session_context::SessionContext, session_manager::SessionManager},
     },
     util::object::Object,
 };
@@ -77,11 +74,13 @@ where
         session: &Arc<dyn Session>,
         req: &mut dyn HttpRequest,
         resp: &mut dyn HttpResponse,
-    );
+    ) -> Result<(), SessionError>;
 
-    async fn after_stopped(&self, _session: &dyn Session) {}
+    async fn after_stopped(&self, _session: &dyn Session) -> Result<(), SessionError> {
+        Ok(())
+    }
 
-    async fn on_change(&self, _session: &Arc<dyn Session>) {}
-
-
+    async fn on_change(&self, _session: &Arc<dyn Session>) -> Result<(), SessionError> {
+        Ok(())
+    }
 }

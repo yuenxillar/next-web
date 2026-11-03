@@ -21,7 +21,11 @@ use std::{
 use axum::{Router, routing::get};
 use next_web::{
     Application, ConfigurableApplicationContext, NextWebApplication,
-    core::{any::AnyValue, http::filter::HttpFilter, util::indexmap::IndexMap},
+    core::{
+        any::AnyValue,
+        http::{HttpRequest, filter::HttpFilter},
+        util::indexmap::IndexMap,
+    },
     macros::bind::singleton,
 };
 use next_web_security::{
@@ -40,19 +44,41 @@ struct TestApplication;
 
 impl Application for TestApplication {
     fn router(&self, _ctx: &mut dyn ConfigurableApplicationContext) -> Router {
+        async fn login_page(request: axum::extract::Request) -> String {
+            request
+                .get_attribute("nextLoginFailure")
+                .and_then(AnyValue::as_str)
+                .map(ToString::to_string)
+                .unwrap_or_else(|| "login page".to_string())
+        }
+
         Router::new()
             .route("/", get(|| async { "home" }))
             .route("/home", get(|| async { "home" }))
             .route("/public/hello", get(|| async { "public hello" }))
-            .route(
-                "/login.jsp",
-                get(|| async { "login page" }).post(|| async { "login page" }),
-            )
+            .route("/login.jsp", get(login_page).post(login_page))
             .route("/logout", get(|| async { "logout page" }))
             .route("/forbidden", get(|| async { "forbidden" }))
             .route("/admin/reports", get(|| async { "admin reports" }))
             .route("/account", get(|| async { "account" }))
+            .route("/known", get(|| async { "known user" }))
             .route("/api/data", get(|| async { "api data" }))
+            .route(
+                "/api/post-only",
+                get(|| async { "post-only api" }).post(|| async { "post-only api" }),
+            )
+            .route(
+                "/api/permissive",
+                get(|| async { "permissive api" }).post(|| async { "permissive api" }),
+            )
+            .route("/api/no-session", get(|| async { "stateless api" }))
+            .route("/closed", get(|| async { "must not be reached" }))
+            .route(
+                "/rest/document",
+                get(|| async { "document read" })
+                    .post(|| async { "document create" })
+                    .put(|| async { "document update" }),
+            )
     }
 }
 
@@ -67,7 +93,9 @@ fn security_filter() -> Arc<dyn HttpFilter> {
     realm.add_account(
         SimpleAccount::new("root")
             .with_password("secret")
-            .with_role("admin"),
+            .with_role("admin")
+            .with_permission("document:read")
+            .with_permission("document:create"),
     );
     realm.add_account(SimpleAccount::new("guest").with_password("guest"));
 
@@ -76,6 +104,18 @@ fn security_filter() -> Arc<dyn HttpFilter> {
     chains.insert("/logout".to_string(), "logout".to_string());
     chains.insert("/account/**".to_string(), "authc".to_string());
     chains.insert("/admin/**".to_string(), "roles[admin]".to_string());
+    chains.insert("/known".to_string(), "user".to_string());
+    chains.insert("/closed".to_string(), "noAccess".to_string());
+    chains.insert("/rest/**".to_string(), "rest[document]".to_string());
+    chains.insert(
+        "/api/no-session".to_string(),
+        "noSessionCreation, authcBasic".to_string(),
+    );
+    chains.insert("/api/post-only".to_string(), "authcBasic[POST]".to_string());
+    chains.insert(
+        "/api/permissive".to_string(),
+        "authcBasic[permissive]".to_string(),
+    );
     chains.insert("/api/**".to_string(), "authcBasic".to_string());
     chains.insert("/**".to_string(), "anon".to_string());
 
@@ -269,6 +309,34 @@ async fn the_whole_security_flow_runs_on_a_real_server() {
         "admin reports"
     );
 
+    // The REST filter translates the method into the permission action:
+    // root has read/create but not update.
+    let response = browser
+        .get(format!("{base}/rest/document"))
+        .send()
+        .await
+        .expect("the REST read request is answered");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.text().await.expect("the body is read"),
+        "document read"
+    );
+
+    let response = browser
+        .post(format!("{base}/rest/document"))
+        .send()
+        .await
+        .expect("the REST create request is answered");
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let response = browser
+        .put(format!("{base}/rest/document"))
+        .send()
+        .await
+        .expect("the denied REST update request is answered");
+    assert_eq!(response.status(), StatusCode::FOUND);
+    assert_eq!(location(&response), Some("/forbidden"));
+
     // The same proxy serves several requests of different clients at once.
     let mut requests = Vec::new();
     for _ in 0..16 {
@@ -401,7 +469,9 @@ async fn the_whole_security_flow_runs_on_a_real_server() {
     );
     assert_eq!(
         response.text().await.expect("the body is read"),
-        "login page"
+        std::any::type_name::<
+            next_web_security::core::authc::authentication_error::AuthenticationError,
+        >()
     );
 
     let response = stranger
@@ -425,6 +495,26 @@ async fn the_whole_security_flow_runs_on_a_real_server() {
         "the challenge names the scheme of the filter"
     );
 
+    // A malformed Basic value is treated as failed credentials and still gets
+    // the normal challenge. It must never panic while constructing a token.
+    let response = browser
+        .get(format!("{base}/api/data"))
+        .header("authorization", "Basic !!!")
+        .send()
+        .await
+        .expect("the malformed credentials are refused");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert!(response.headers().get("www-authenticate").is_some());
+
+    let response = browser
+        .get(format!("{base}/api/data"))
+        .basic_auth("root", Some("wrong"))
+        .send()
+        .await
+        .expect("the wrong credentials are refused");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert!(response.headers().get("www-authenticate").is_some());
+
     let response = browser
         .get(format!("{base}/api/data"))
         .basic_auth("root", Some("secret"))
@@ -433,6 +523,73 @@ async fn the_whole_security_flow_runs_on_a_real_server() {
         .expect("the API is answered");
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.text().await.expect("the body is read"), "api data");
+
+    // Shiro's method-qualified Basic filter protects only the declared method.
+    let method_client = new_browser();
+    let response = method_client
+        .get(format!("{base}/api/post-only"))
+        .send()
+        .await
+        .expect("the unprotected GET is answered");
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let response = method_client
+        .post(format!("{base}/api/post-only"))
+        .send()
+        .await
+        .expect("the protected POST is challenged");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert!(response.headers().get("www-authenticate").is_some());
+
+    let response = method_client
+        .post(format!("{base}/api/post-only"))
+        .basic_auth("root", Some("secret"))
+        .send()
+        .await
+        .expect("valid POST credentials are accepted");
+    assert_eq!(response.status(), StatusCode::OK);
+
+    // `permissive` serves requests without credentials, while a supplied but
+    // invalid credential still triggers the Basic challenge.
+    let permissive_client = new_browser();
+    let response = permissive_client
+        .get(format!("{base}/api/permissive"))
+        .send()
+        .await
+        .expect("the anonymous permissive request is answered");
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let response = permissive_client
+        .get(format!("{base}/api/permissive"))
+        .basic_auth("root", Some("wrong"))
+        .send()
+        .await
+        .expect("invalid credentials on a permissive chain are refused");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert!(response.headers().get("www-authenticate").is_some());
+
+    let response = permissive_client
+        .get(format!("{base}/api/permissive"))
+        .basic_auth("root", Some("secret"))
+        .send()
+        .await
+        .expect("valid credentials on a permissive chain are accepted");
+    assert_eq!(response.status(), StatusCode::OK);
+
+    // A noSessionCreation chain still authenticates Basic credentials and
+    // serves the request without issuing a session cookie.
+    let response = browser
+        .get(format!("{base}/api/no-session"))
+        .basic_auth("root", Some("secret"))
+        .send()
+        .await
+        .expect("the stateless API request is answered");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(session_cookie(&response).is_none());
+    assert_eq!(
+        response.text().await.expect("the body is read"),
+        "stateless api"
+    );
 
     // A login that asks to be remembered leaves an identity cookie. A client
     // that presents only that cookie is remembered: the roles filter reads the
@@ -475,6 +632,26 @@ async fn the_whole_security_flow_runs_on_a_real_server() {
     );
 
     let response = remembered
+        .get(format!("{base}/known"))
+        .header("cookie", remember_pair)
+        .send()
+        .await
+        .expect("the user filter answers for a remembered identity");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.text().await.expect("the body is read"),
+        "known user"
+    );
+
+    let response = new_browser()
+        .get(format!("{base}/known"))
+        .send()
+        .await
+        .expect("the user filter answers for an anonymous identity");
+    assert_eq!(response.status(), StatusCode::FOUND);
+    assert_eq!(location(&response), Some("/login.jsp"));
+
+    let response = remembered
         .get(format!("{base}/account"))
         .header("cookie", remember_pair)
         .send()
@@ -486,4 +663,15 @@ async fn the_whole_security_flow_runs_on_a_real_server() {
         "a remembered subject still has to log in on the `authc` chain"
     );
     assert_eq!(location(&response), Some("/login.jsp"));
+
+    let response = new_browser()
+        .get(format!("{base}/closed"))
+        .send()
+        .await
+        .expect("the noAccess request is sent");
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(
+        response.text().await.expect("the response body is read"),
+        ""
+    );
 }

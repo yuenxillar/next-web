@@ -11,7 +11,7 @@ use dashmap::DashMap;
 use next_web_core::async_trait;
 use tracing::trace;
 
-use crate::core::session::{mgt::eis::session_dao::SessionDAO, Session, SessionId};
+use crate::core::session::{Session, SessionError, SessionId, mgt::eis::session_dao::SessionDAO};
 
 /// A session store that caches the sessions of another store.
 #[derive(Clone)]
@@ -77,30 +77,33 @@ impl CachingSessionDAO {
 
 #[async_trait]
 impl SessionDAO for CachingSessionDAO {
-    async fn create(&self, session: Arc<dyn Session>) {
-        self.delegate.create(session.clone()).await;
+    async fn create(&self, session: Arc<dyn Session>) -> Result<(), SessionError> {
+        self.delegate.create(session.clone()).await?;
         self.active_sessions
             .insert(session.id().to_string(), session);
+        Ok(())
     }
 
-    async fn read(&self, session_id: &SessionId) -> Option<Arc<dyn Session>> {
+    async fn read(&self, session_id: &SessionId) -> Result<Option<Arc<dyn Session>>, SessionError> {
         let key = session_id.to_string();
 
         if self.cache_enabled {
             if let Some(session) = self.active_sessions.get(&key) {
                 trace!("Serving the session [{}] from the cache.", session_id);
 
-                return Some(session.value().clone());
+                return Ok(Some(session.value().clone()));
             }
         }
 
-        let session = self.delegate.read(session_id).await?;
+        let Some(session) = self.delegate.read(session_id).await? else {
+            return Ok(None);
+        };
         self.active_sessions.insert(key, session.clone());
 
-        Some(session)
+        Ok(Some(session))
     }
 
-    async fn update(&self, session: Arc<dyn Session>) -> Result<(), &'static str> {
+    async fn update(&self, session: Arc<dyn Session>) -> Result<(), SessionError> {
         self.delegate.update(session.clone()).await?;
         self.active_sessions
             .insert(session.id().to_string(), session);
@@ -108,35 +111,36 @@ impl SessionDAO for CachingSessionDAO {
         Ok(())
     }
 
-    async fn delete(&self, session: &dyn Session) {
+    async fn delete(&self, session: &dyn Session) -> Result<(), SessionError> {
         self.uncache(session.id());
-        self.delegate.delete(session).await;
+        self.delegate.delete(session).await
     }
 
-    async fn get_active_sessions(&self) -> Vec<Arc<dyn Session>> {
-        self.active_sessions
+    async fn get_active_sessions(&self) -> Result<Vec<Arc<dyn Session>>, SessionError> {
+        Ok(self
+            .active_sessions
             .iter()
             .map(|session| session.value().clone())
-            .collect()
+            .collect())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::{
-        atomic::{AtomicUsize, Ordering},
         Arc,
+        atomic::{AtomicUsize, Ordering},
     };
 
     use next_web_core::async_trait;
 
     use super::CachingSessionDAO;
     use crate::core::session::{
+        Session, SessionError, SessionId,
         mgt::{
             eis::{memory_session_dao::MemorySessionDAO, session_dao::SessionDAO},
             simple_session::SimpleSession,
         },
-        Session, SessionId,
     };
 
     /// A store that counts the reads it served.
@@ -147,24 +151,27 @@ mod tests {
 
     #[async_trait]
     impl SessionDAO for CountingSessionDAO {
-        async fn create(&self, session: Arc<dyn Session>) {
-            self.delegate.create(session).await;
+        async fn create(&self, session: Arc<dyn Session>) -> Result<(), SessionError> {
+            self.delegate.create(session).await
         }
 
-        async fn read(&self, session_id: &SessionId) -> Option<Arc<dyn Session>> {
+        async fn read(
+            &self,
+            session_id: &SessionId,
+        ) -> Result<Option<Arc<dyn Session>>, SessionError> {
             self.reads.fetch_add(1, Ordering::SeqCst);
             self.delegate.read(session_id).await
         }
 
-        async fn update(&self, session: Arc<dyn Session>) -> Result<(), &'static str> {
+        async fn update(&self, session: Arc<dyn Session>) -> Result<(), SessionError> {
             self.delegate.update(session).await
         }
 
-        async fn delete(&self, session: &dyn Session) {
-            self.delegate.delete(session).await;
+        async fn delete(&self, session: &dyn Session) -> Result<(), SessionError> {
+            self.delegate.delete(session).await
         }
 
-        async fn get_active_sessions(&self) -> Vec<Arc<dyn Session>> {
+        async fn get_active_sessions(&self) -> Result<Vec<Arc<dyn Session>>, SessionError> {
             self.delegate.get_active_sessions().await
         }
     }
@@ -181,11 +188,32 @@ mod tests {
         });
         let caching = CachingSessionDAO::new(delegate.clone());
         let session = session();
-        caching.create(session.clone()).await;
+        caching
+            .create(session.clone())
+            .await
+            .expect("the store creates");
 
-        assert!(caching.read(session.id()).await.is_some());
-        assert!(caching.read(session.id()).await.is_some());
-        assert!(caching.read(session.id()).await.is_some());
+        assert!(
+            caching
+                .read(session.id())
+                .await
+                .expect("store reads")
+                .is_some()
+        );
+        assert!(
+            caching
+                .read(session.id())
+                .await
+                .expect("store reads")
+                .is_some()
+        );
+        assert!(
+            caching
+                .read(session.id())
+                .await
+                .expect("store reads")
+                .is_some()
+        );
 
         // The store behind it is asked when the session is created, and the cache
         // serves the reads after that.
@@ -200,11 +228,26 @@ mod tests {
             reads: AtomicUsize::new(0),
         });
         let session = session();
-        delegate.create(session.clone()).await;
+        delegate
+            .create(session.clone())
+            .await
+            .expect("the store creates");
 
         let caching = CachingSessionDAO::new(delegate.clone());
-        assert!(caching.read(session.id()).await.is_some());
-        assert!(caching.read(session.id()).await.is_some());
+        assert!(
+            caching
+                .read(session.id())
+                .await
+                .expect("store reads")
+                .is_some()
+        );
+        assert!(
+            caching
+                .read(session.id())
+                .await
+                .expect("store reads")
+                .is_some()
+        );
 
         assert_eq!(delegate.reads.load(Ordering::SeqCst), 1);
     }
@@ -214,13 +257,31 @@ mod tests {
         let delegate = Arc::new(MemorySessionDAO::default());
         let caching = CachingSessionDAO::new(delegate.clone());
         let session = session();
-        caching.create(session.clone()).await;
+        caching
+            .create(session.clone())
+            .await
+            .expect("the store creates");
 
-        caching.delete(session.as_ref()).await;
+        caching
+            .delete(session.as_ref())
+            .await
+            .expect("the store deletes");
 
-        assert!(caching.read(session.id()).await.is_none());
+        assert!(
+            caching
+                .read(session.id())
+                .await
+                .expect("store reads")
+                .is_none()
+        );
         assert_eq!(caching.cached_sessions(), 0);
-        assert!(delegate.read(session.id()).await.is_none());
+        assert!(
+            delegate
+                .read(session.id())
+                .await
+                .expect("store reads")
+                .is_none()
+        );
     }
 
     #[tokio::test]
@@ -229,13 +290,27 @@ mod tests {
             delegate: MemorySessionDAO::default(),
             reads: AtomicUsize::new(0),
         });
-        let caching =
-            CachingSessionDAO::new(delegate.clone()).with_cache_enabled(false);
+        let caching = CachingSessionDAO::new(delegate.clone()).with_cache_enabled(false);
         let session = session();
-        delegate.create(session.clone()).await;
+        delegate
+            .create(session.clone())
+            .await
+            .expect("the store creates");
 
-        assert!(caching.read(session.id()).await.is_some());
-        assert!(caching.read(session.id()).await.is_some());
+        assert!(
+            caching
+                .read(session.id())
+                .await
+                .expect("store reads")
+                .is_some()
+        );
+        assert!(
+            caching
+                .read(session.id())
+                .await
+                .expect("store reads")
+                .is_some()
+        );
 
         assert_eq!(delegate.reads.load(Ordering::SeqCst), 2);
         assert!(!caching.is_cache_enabled());
@@ -247,13 +322,33 @@ mod tests {
         let caching = CachingSessionDAO::new(delegate);
         let first = session();
         let second = session();
-        caching.create(first.clone()).await;
-        caching.create(second.clone()).await;
+        caching
+            .create(first.clone())
+            .await
+            .expect("the store creates");
+        caching
+            .create(second.clone())
+            .await
+            .expect("the store creates");
 
-        assert_eq!(caching.get_active_sessions().await.len(), 2);
+        assert_eq!(
+            caching
+                .get_active_sessions()
+                .await
+                .expect("store lists")
+                .len(),
+            2
+        );
 
         caching.clear_cache();
-        assert_eq!(caching.get_active_sessions().await.len(), 0);
+        assert_eq!(
+            caching
+                .get_active_sessions()
+                .await
+                .expect("store lists")
+                .len(),
+            0
+        );
         assert_eq!(caching.cached_sessions(), 0);
     }
 }

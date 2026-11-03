@@ -159,18 +159,21 @@ impl Subject for WebDelegatingSubject {
     }
 
     async fn check_role(&self, role: &str) -> Result<(), AuthorizationError> {
-        self.delegating_subject.check_permission(role).await
+        self.delegating_subject.check_role(role).await
     }
 
     async fn check_roles(&self, roles: &[&str]) -> Result<(), AuthorizationError> {
-        self.delegating_subject.check_permissions(roles).await
+        self.delegating_subject.check_roles(roles).await
     }
 
     fn get_session(&self) -> Option<&Arc<dyn Session>> {
         self.delegating_subject.get_session()
     }
 
-    async fn get_session_or_create(&mut self, create: bool) -> Option<Arc<dyn Session>> {
+    async fn get_session_or_create(
+        &mut self,
+        create: bool,
+    ) -> Result<Option<Arc<dyn Session>>, crate::core::session::SessionError> {
         self.delegating_subject.get_session_or_create(create).await
     }
 
@@ -196,12 +199,9 @@ impl Subject for WebDelegatingSubject {
         self.delegating_subject
             .clear_run_as_identities_internal()
             .await;
-        self.delegating_subject
-            .security_manager
-            .logout(self, req, resp)
-            .await?;
-
-        self.delegating_subject._logout().await
+        let result = self.delegating_subject.security_manager.logout(self, req, resp).await;
+        self.delegating_subject._logout().await?;
+        result
     }
 
     async fn run_as(

@@ -1,55 +1,53 @@
 use std::{any::Any, fmt::Display, sync::Arc};
 
-use next_web_core::http::{HttpRequest, HttpResponse};
-use next_web_core::{async_trait, clone_box, Required};
 #[cfg(not(feature = "web"))]
 use next_web_core::error::BoxError;
+use next_web_core::http::{HttpRequest, HttpResponse};
+use next_web_core::{Required, async_trait, clone_box};
 use tracing::{debug, info, trace, warn};
 
-#[cfg(feature = "web")]
-use crate::web::subject::{web_subject::WebSubject, web_subject_context::WebSubjectContext};
 #[cfg(not(feature = "web"))]
 use crate::core::subject::support::delegating_subject::DelegatingSubject;
-use crate::{
-    core::{
-        authc::{
-            authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken,
-            authenticator::Authenticator, logout_aware::LogoutAware,
-            pam::modular_realm_authenticator::ModularRealmAuthenticator, AuthenticationError,
-        },
-        authz::{
-            authorization_error::AuthorizationError, authorizer::Authorizer,
-            modular_realm_authorizer::ModularRealmAuthorizer, permission::Permission,
-        },
-        cache::{
-            cache_manager::CacheManager, cache_manager_aware::CacheManagerAware,
-            default_cache_manager::DefaultCacheManager,
-        },
-        event::{
-            event_bus::EventBus, event_bus_aware::EventBusAware,
-            support::default_event_bus::DefaultEventBus,
-        },
+use crate::core::{
+    authc::{
+        AuthenticationError, authentication_info::AuthenticationInfo,
+        authentication_token::AuthenticationToken, authenticator::Authenticator,
+        logout_aware::LogoutAware, pam::modular_realm_authenticator::ModularRealmAuthenticator,
+    },
+    authz::{
+        authorization_error::AuthorizationError, authorizer::Authorizer,
+        modular_realm_authorizer::ModularRealmAuthorizer, permission::Permission,
+    },
+    cache::{
+        cache_manager::CacheManager, cache_manager_aware::CacheManagerAware,
+        default_cache_manager::DefaultCacheManager,
+    },
+    event::{
+        event_bus::EventBus, event_bus_aware::EventBusAware,
+        support::default_event_bus::DefaultEventBus,
+    },
+    mgt::{
+        default_subject_dao::DefaultSubjectDAO, default_subject_factory::DefaultSubjectFactory,
+        remember_me_manager::RememberMeManager, security_manager::SecurityManager,
+        sessions_security_manager::SessionsSecurityManager, subject_dao::SubjectDAO,
+        subject_factory::SubjectFactory,
+    },
+    realm::{Realm, simple_account_realm::SimpleAccountRealm},
+    session::{
+        Session, SessionError, SessionId,
         mgt::{
-            default_subject_dao::DefaultSubjectDAO, default_subject_factory::DefaultSubjectFactory,
-            remember_me_manager::RememberMeManager, security_manager::SecurityManager,
-            sessions_security_manager::SessionsSecurityManager, subject_dao::SubjectDAO,
-            subject_factory::SubjectFactory,
-        },
-        realm::{simple_account_realm::SimpleAccountRealm, Realm},
-        session::{
-            mgt::{
-                default_session_context::DefaultSessionContext,
-                default_session_manager::DefaultSessionManager, session_context::SessionContext,
-                session_manager::SessionManager,
-            },
-            Session, SessionError, SessionId,
-        },
-        subject::{
-            principal_collection::PrincipalCollection, subject_context::SubjectContext,
-            support::default_subject_context::DefaultSubjectContext, Subject,
+            default_session_context::DefaultSessionContext,
+            default_session_manager::DefaultSessionManager, session_context::SessionContext,
+            session_manager::SessionManager,
         },
     },
+    subject::{
+        Subject, principal_collection::PrincipalCollection, subject_context::SubjectContext,
+        support::default_subject_context::DefaultSubjectContext,
+    },
 };
+#[cfg(feature = "web")]
+use crate::web::subject::{web_subject::WebSubject, web_subject_context::WebSubjectContext};
 
 #[cfg(feature = "web")]
 use crate::web::subject::support::default_web_subject_context::DefaultWebSubjectContext;
@@ -341,7 +339,7 @@ where
 
         req: &mut dyn HttpRequest,
         resp: &mut dyn HttpResponse,
-    ) -> Box<dyn WebSubject> {
+    ) -> Result<Box<dyn WebSubject>, SessionError> {
         let mut context = self.create_subject_context();
         context.set_authenticated(true);
         context.set_authentication_token(clone_box(token));
@@ -371,7 +369,7 @@ where
         token: &dyn AuthenticationToken,
         info: &dyn AuthenticationInfo,
         existing: Option<&dyn Subject>,
-    ) -> Box<dyn Subject> {
+    ) -> Result<Box<dyn Subject>, SessionError> {
         let mut context = self.create_subject_context();
         context.set_authenticated(true);
         context.set_authentication_token(clone_box(token));
@@ -396,16 +394,17 @@ where
         self.create_subject(Arc::new(context)).await
     }
 
-    pub async fn resolve_session(&self, context: &mut dyn SubjectContext) {
-        let session = self.resolve_context_session(context).await;
-
-        match session {
+    pub async fn resolve_session(&self, context: &mut dyn SubjectContext) -> Result<(), SessionError> {
+        if let Some(session) = context.resolve_session() {
+            session.attribute_keys().await?;
+            return Ok(());
+        }
+        match self.resolve_context_session(context).await {
             Ok(session) => context.set_session(session),
-            Err(error) => debug!(
-                "Resolved SubjectContext context session is invalid.  Ignoring and creating an anonymous (session-less) Subject instance, error: {:?}",
-                error
-            ),
-        };
+            Err(SessionError::NotFound | SessionError::Expired(_) | SessionError::Stopped(_) | SessionError::Invalid(_)) => {},
+            Err(error) => return Err(error),
+        }
+        Ok(())
     }
 
     pub async fn resolve_context_session(
@@ -426,8 +425,8 @@ where
         #[cfg(feature = "web")] context: &mut dyn WebSubjectContext,
         #[cfg(feature = "web")] req: &mut dyn HttpRequest,
         #[cfg(feature = "web")] resp: &mut dyn HttpResponse,
-    ) {
-        let principals: Option<Arc<dyn PrincipalCollection>> = context.resolve_principals().await;
+    ) -> Result<(), SessionError> {
+        let principals: Option<Arc<dyn PrincipalCollection>> = context.resolve_principals().await?;
         if let None = principals {
             debug!(
                 "Found remembered PrincipalCollection.  Adding to the context to be used for subject construction by the SubjectFactory."
@@ -450,6 +449,7 @@ where
                 }
             }
         }
+        Ok(())
     }
 
     pub fn get_remembered_identity(
@@ -483,7 +483,7 @@ where
     }
 
     #[cfg(not(feature = "web"))]
-    pub async fn do_create_subject(&self, context: &dyn SubjectContext) -> Box<dyn Subject> {
+    pub async fn do_create_subject(&self, context: &dyn SubjectContext) -> Result<Box<dyn Subject>, SessionError> {
         self.get_subject_factory().create_subject(context).await
     }
 
@@ -493,27 +493,27 @@ where
         context: &dyn WebSubjectContext,
         _req: &mut dyn HttpRequest,
         _resp: &mut dyn HttpResponse,
-    ) -> Box<dyn WebSubject> {
+    ) -> Result<Box<dyn WebSubject>, SessionError> {
         self.get_subject_factory().create_subject(context).await
     }
 
     #[cfg(not(feature = "web"))]
-    pub async fn save(&self, subject: &dyn Subject) {
+    pub async fn save(&self, subject: &dyn Subject) -> Result<(), SessionError> {
         self.get_subject_dao().save(subject).await
     }
 
     #[cfg(feature = "web")]
-    pub async fn save(&self, subject: &dyn WebSubject) {
+    pub async fn save(&self, subject: &dyn WebSubject) -> Result<(), SessionError> {
         self.get_subject_dao().save(subject).await
     }
 
     #[cfg(not(feature = "web"))]
-    pub async fn delete(&self, subject: &dyn Subject) {
+    pub async fn delete(&self, subject: &dyn Subject) -> Result<(), SessionError> {
         self.get_subject_dao().delete(subject).await
     }
 
     #[cfg(feature = "web")]
-    pub async fn delete(&self, subject: &dyn WebSubject) {
+    pub async fn delete(&self, subject: &dyn WebSubject) -> Result<(), SessionError> {
         self.get_subject_dao().delete(subject).await
     }
 
@@ -539,10 +539,11 @@ where
         session_context
     }
 
-    pub async fn stop_session(&self, subject: &dyn Subject) {
+    pub async fn stop_session(&self, subject: &dyn Subject) -> Result<(), SessionError> {
         if let Some(session) = subject.get_session() {
-            session.stop().await.ok();
+            session.stop().await?;
         }
+        Ok(())
     }
 }
 
@@ -803,7 +804,7 @@ where
 
         let mut logged_in = self
             ._create_subject(token, info.as_ref(), Some(subject), req, resp)
-            .await;
+            .await?;
 
         self.on_successful_login(token, info.as_ref(), logged_in.as_mut(), req, resp);
 
@@ -831,9 +832,11 @@ where
             }
         }
 
-        self.delete(subject).await;
+        let delete_result = self.delete(subject).await;
 
-        self.stop_session(subject).await;
+        let stop_result = self.stop_session(subject).await;
+        delete_result?;
+        stop_result?;
         Ok(())
     }
 
@@ -842,12 +845,12 @@ where
         context: Arc<dyn SubjectContext>,
         req: &mut dyn HttpRequest,
         resp: &mut dyn HttpResponse,
-    ) -> Box<dyn WebSubject> {
+    ) -> Result<Box<dyn WebSubject>, SessionError> {
         let mut context =
             DefaultWebSubjectContext::new(DefaultSubjectContext::new(context.as_ref()).await);
 
-        self.resolve_session(&mut context).await;
-        self.resolve_principals(&mut context, req, resp).await;
+        self.resolve_session(&mut context).await?;
+        self.resolve_principals(&mut context, req, resp).await?;
 
         // A subject whose identity is known but whose session is not yet open
         // gets the session of the call here: a session started with the request
@@ -857,22 +860,23 @@ where
         // is saved; the manager that starts it is the same.
         if context.is_session_creation_enabled()
             && context.get_session().is_none()
-            && context.resolve_principals().await.is_some()
+            && context.resolve_principals().await?.is_some()
         {
             let session_context = self.create_session_context(&mut context).await;
-            match self.start(&session_context, req, resp).await {
-                Ok(session) => context.set_session(Arc::from(session)),
-                Err(error) => debug!("Could not open the session of the subject: {error:?}"),
-            }
+            let session = self.start(&session_context, req, resp).await.map_err(|error| match error {
+                AuthorizationError::Session(error) => error,
+                error => SessionError::Store(error.to_string()),
+            })?;
+            context.set_session(Arc::from(session));
         }
 
-        let subject = self.do_create_subject(&context, req, resp).await;
+        let subject = self.do_create_subject(&context, req, resp).await?;
 
         if context.is_session_creation_enabled() {
-            self.save(subject.as_ref()).await;
+            self.save(subject.as_ref()).await?;
         }
 
-        subject
+        Ok(subject)
     }
 }
 
@@ -909,7 +913,9 @@ where
             }
         };
 
-        let logged_in = self._create_subject(token, info.as_ref(), Some(subject)).await;
+        let logged_in = self
+            ._create_subject(token, info.as_ref(), Some(subject))
+            .await?;
 
         self.on_successful_login(token, info.as_ref(), logged_in.as_ref());
 
@@ -932,39 +938,39 @@ where
             }
         }
 
-        self.delete(subject).await;
+        let delete_result = self.delete(subject).await;
 
-        self.stop_session(subject).await;
+        let stop_result = self.stop_session(subject).await;
+        delete_result?;
+        stop_result?;
         Ok(())
     }
 
-    async fn create_subject(&self, context: Arc<dyn SubjectContext>) -> Box<dyn Subject> {
+    async fn create_subject(&self, context: Arc<dyn SubjectContext>) -> Result<Box<dyn Subject>, SessionError> {
         let mut context = DefaultSubjectContext::new(context.as_ref()).await;
 
-        self.resolve_session(&mut context).await;
-        self.resolve_principals(&mut context).await;
+        self.resolve_session(&mut context).await?;
+        self.resolve_principals(&mut context).await?;
 
         // A subject whose identity is known but whose session is not yet open
         // gets a session of its own: Apache Shiro opens it while the subject is
         // saved, and the manager that starts it is the same.
         if context.is_session_creation_enabled()
             && context.get_session().is_none()
-            && context.resolve_principals().await.is_some()
+            && context.resolve_principals().await?.is_some()
         {
             let session_context = self.create_session_context(&mut context).await;
-            match self.start_session(&session_context).await {
-                Ok(session) => context.set_session(session),
-                Err(error) => debug!("Could not open the session of the subject: {error:?}"),
-            }
+            let session = self.start_session(&session_context).await?;
+            context.set_session(session);
         }
 
-        let subject = self.do_create_subject(&context).await;
+        let subject = self.do_create_subject(&context).await?;
 
         if context.is_session_creation_enabled() {
-            self.save(subject.as_ref()).await;
+            self.save(subject.as_ref()).await?;
         }
 
-        subject
+        Ok(subject)
     }
 }
 

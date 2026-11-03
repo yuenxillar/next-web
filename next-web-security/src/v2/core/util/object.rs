@@ -4,7 +4,7 @@ use std::{
     hash::Hasher,
 };
 
-use next_web_core::{clone_box, DynClone};
+use next_web_core::{DynClone, clone_box};
 
 // 动态 Hasher 包装器
 pub struct DynHasher<'a>(&'a mut dyn Hasher);
@@ -225,9 +225,7 @@ mod tests {
             name: "root".to_string(),
         }));
 
-        let account = object
-            .into_any_clone()
-            .expect("the value is an object");
+        let account = object.into_any_clone().expect("the value is an object");
         assert_eq!(account.object_type_id(), std::any::TypeId::of::<Account>());
     }
 

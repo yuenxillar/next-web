@@ -4,6 +4,7 @@ pub mod http_method_permission_filter;
 pub mod ip_address_matcher;
 pub mod ip_filter;
 pub mod ip_source;
+pub mod no_access_filter;
 pub mod permissions_authorization_filter;
 pub mod port_filter;
 pub mod roles_authorization_filter;

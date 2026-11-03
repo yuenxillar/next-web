@@ -57,11 +57,19 @@ impl AuthenticatingFilter {
             .await;
 
         if let Err(error) = subject.login(token.as_ref(), request, response).await {
+            if matches!(error, AuthenticationError::Session(_)) {
+                tracing::error!(%error, "Session operation failed during authentication");
+                response.set_status_code(next_web_core::http::StatusCode::INTERNAL_SERVER_ERROR);
+                return Ok(false);
+            }
             return Ok(authenticating_filter_ext
                 .on_login_failure(token.as_ref(), &error, request, response)
                 .await);
         }
 
+        crate::core::subject::subject_context_holder::replace_current_subject(
+            Arc::from(next_web_core::clone_box(subject.as_ref()))
+        );
         let result = authenticating_filter_ext
             .on_login_success(token.as_ref(), subject.as_mut(), request, response)
             .await;

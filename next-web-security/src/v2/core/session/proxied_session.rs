@@ -22,11 +22,11 @@ impl Session for ProxiedSession {
         self.delegate.id()
     }
 
-    async fn start_timestamp(&self) -> i64 {
+    async fn start_timestamp(&self) -> Result<i64, SessionError> {
         self.delegate.start_timestamp().await
     }
 
-    async fn last_access_time(&self) -> Option<i64> {
+    async fn last_access_time(&self) -> Result<Option<i64>, SessionError> {
         self.delegate.last_access_time().await
     }
 
@@ -38,7 +38,7 @@ impl Session for ProxiedSession {
         self.delegate.set_timeout(timeout).await
     }
 
-    async fn host(&self) -> Option<String> {
+    async fn host(&self) -> Result<Option<String>, SessionError> {
         self.delegate.host().await
     }
 
@@ -54,7 +54,7 @@ impl Session for ProxiedSession {
         self.delegate.attribute_keys().await
     }
 
-    async fn get_attribute(&self, key: &str) -> Option<SessionValue> {
+    async fn get_attribute(&self, key: &str) -> Result<Option<SessionValue>, SessionError> {
         self.delegate.get_attribute(key).await
     }
 
@@ -64,6 +64,10 @@ impl Session for ProxiedSession {
 
     async fn remove_attribute(&self, key: &str) -> Result<Option<SessionValue>, SessionError> {
         self.delegate.remove_attribute(key).await
+    }
+
+    fn validate(&self) -> Result<(), SessionError> {
+        self.delegate.validate()
     }
 }
 

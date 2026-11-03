@@ -52,7 +52,9 @@ reqwest = { workspace = true, optional = true }
 # `oauth2-authorization-server`: the HMAC a symmetric key signs with.
 hmac = { workspace = true, optional = true }
 
-# `v2`: the caches of a realm (`AuthenticationCache`, `AuthorizationCache`).
+# `v2`: the authenticated encryption and caches of a realm.
+aes-gcm = { workspace = true, optional = true }
+redis = { workspace = true, optional = true }
 dashmap = { workspace = true, optional = true }
 
 [features]
@@ -66,11 +68,14 @@ v1 = ["web"]
 # authorization, realms, sessions and caches. It does not depend on the web
 # integration — the way Apache Shiro's `shiro-core` does not — and it needs
 # `dashmap` for the caches of a realm.
-v2 = ["dep:dashmap"]
+v2 = ["dep:dashmap", "dep:aes-gcm"]
 
 # The web integration of the v2 tree (`src/v2/web`): the filter chain, the
 # session cookie, and the HTTP authentication and authorization filters.
 v2-web = ["v2", "web"]
+
+# A Redis-backed session store for applications running in more than one process.
+v2-redis = ["v2", "dep:redis"]
 
 # The marker of the web integration: the `web` module of a tree and the filters
 # and session managers that read and write HTTP requests and responses.

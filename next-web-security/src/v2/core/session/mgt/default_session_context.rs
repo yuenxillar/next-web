@@ -84,7 +84,7 @@ mod tests {
 
     use super::DefaultSessionContext;
     use crate::core::{
-        session::{mgt::session_context::SessionContext, SessionId},
+        session::{SessionId, mgt::session_context::SessionContext},
         util::object::Object,
     };
 
@@ -117,7 +117,13 @@ mod tests {
             ("second".to_string(), Object::Int(2)),
         ]);
 
-        assert_eq!(context.get_object().get("first").and_then(Object::as_str), Some("a"));
-        assert_eq!(context.get_object().get("second").and_then(Object::as_int), Some(2));
+        assert_eq!(
+            context.get_object().get("first").and_then(Object::as_str),
+            Some("a")
+        );
+        assert_eq!(
+            context.get_object().get("second").and_then(Object::as_int),
+            Some(2)
+        );
     }
 }

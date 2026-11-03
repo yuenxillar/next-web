@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use crate::core::session::mgt::simple_session::SimpleSession;
 use crate::core::session::{
-    mgt::{session_context::SessionContext, session_factory::SessionFactory},
     Session,
+    mgt::{session_context::SessionContext, session_factory::SessionFactory},
 };
 
 #[derive(Clone)]

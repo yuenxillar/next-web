@@ -1,4 +1,5 @@
 use std::{fmt::Display, sync::Arc};
+use crate::core::session::SessionError;
 
 #[cfg(feature = "web")]
 use next_web_core::http::{HttpRequest, HttpResponse};
@@ -6,12 +7,12 @@ use next_web_core::{async_trait, error::BoxError};
 
 use crate::core::{
     authc::{
-        authentication_token::AuthenticationToken, authenticator::Authenticator,
-        AuthenticationError,
+        AuthenticationError, authentication_token::AuthenticationToken,
+        authenticator::Authenticator,
     },
     authz::authorizer::Authorizer,
     session::mgt::session_manager::SessionManager,
-    subject::{subject_context::SubjectContext, Subject},
+    subject::{Subject, subject_context::SubjectContext},
 };
 #[cfg(feature = "web")]
 use crate::web::subject::web_subject::WebSubject;
@@ -32,7 +33,7 @@ where
 
     async fn logout(&self, subject: &dyn Subject) -> Result<(), BoxError>;
 
-    async fn create_subject(&self, context: Arc<dyn SubjectContext>) -> Box<dyn Subject>;
+    async fn create_subject(&self, context: Arc<dyn SubjectContext>) -> Result<Box<dyn Subject>, SessionError>;
 }
 
 #[cfg(feature = "web")]
@@ -63,5 +64,5 @@ where
         context: Arc<dyn SubjectContext>,
         req: &mut dyn HttpRequest,
         resp: &mut dyn HttpResponse,
-    ) -> Box<dyn WebSubject>;
+    ) -> Result<Box<dyn WebSubject>, SessionError>;
 }

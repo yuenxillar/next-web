@@ -36,7 +36,7 @@ async fn subject(manager: &Arc<dyn SecurityManager>) -> Box<dyn Subject> {
     let mut context = DefaultSubjectContext::default();
     context.set_security_manager(manager.clone());
 
-    manager.create_subject(Arc::new(context)).await
+    manager.create_subject(Arc::new(context)).await.expect("subject creation succeeds")
 }
 
 /// Returns the token of the account of the tests.
@@ -54,7 +54,7 @@ async fn readme_example() -> Result<(), Box<dyn std::error::Error + Send + Sync>
 
     let mut context = DefaultSubjectContext::default();
     context.set_security_manager(manager.clone());
-    let mut subject = manager.create_subject(Arc::new(context)).await;
+    let mut subject = manager.create_subject(Arc::new(context)).await.expect("subject creation succeeds");
 
     subject.login(&token("secret")).await?;
 

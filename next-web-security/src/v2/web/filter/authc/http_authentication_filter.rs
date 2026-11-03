@@ -171,9 +171,15 @@ impl AccessControlFilterExt for HttpAuthenticationFilter {
         };
 
         if authc_required {
-            self.authenticating_filter
-                .is_access_allowed(request, response, mapped_value)
-                .await
+            let authenticated = self
+                .authenticating_filter
+                .is_access_allowed(request, response, None)
+                .await;
+            authenticated
+                || (self
+                    .authenticating_filter
+                    .is_permissive(mapped_value.as_ref())
+                    && !self.is_login_attempt(request, response))
         } else {
             true
         }
@@ -196,6 +202,9 @@ impl AccessControlFilterExt for HttpAuthenticationFilter {
             }
         }
 
+        if response.status_code() == next_web_core::http::StatusCode::INTERNAL_SERVER_ERROR {
+            return false;
+        }
         if !logged_in {
             self.send_challenge(request, response);
         }

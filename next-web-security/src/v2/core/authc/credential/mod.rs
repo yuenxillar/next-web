@@ -9,7 +9,9 @@ pub use allow_all_credentials_matcher::AllowAllCredentialsMatcher;
 pub use credentials_matcher::CredentialsMatcher;
 pub use hashed_credentials_matcher::HashedCredentialsMatcher;
 pub use password_matcher::PasswordMatcher;
-pub use sha_credentials_matchers::{Sha256CredentialsMatcher, Sha384CredentialsMatcher, Sha512CredentialsMatcher};
+pub use sha_credentials_matchers::{
+    Sha256CredentialsMatcher, Sha384CredentialsMatcher, Sha512CredentialsMatcher,
+};
 pub use simple_credentials_matcher::SimpleCredentialsMatcher;
 
 /// Compares a submitted credential with a stored one without leaking where they
@@ -60,7 +62,10 @@ mod tests {
 
     #[test]
     fn a_credential_is_compared_as_the_text_it_renders_as() {
-        assert_eq!(credentials_text(&Object::Str("secret".to_string())), "secret");
+        assert_eq!(
+            credentials_text(&Object::Str("secret".to_string())),
+            "secret"
+        );
         assert_eq!(credentials_text(&Object::Int(42)), "42");
     }
 }

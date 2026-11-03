@@ -56,9 +56,6 @@ mod tests {
             UsernamePasswordToken::new("root".to_string(), "wrong".to_string(), false, None);
 
         assert!(AllowAllCredentialsMatcher::new().do_credentials_match(&token, &info));
-        assert!(matches!(
-            info.get_credentials(),
-            None
-        ));
+        assert!(matches!(info.get_credentials(), None));
     }
 }

@@ -4,7 +4,10 @@ use crate::core::event::support::default_event_bus::DefaultEventBus;
 
 use crate::core::session::mgt::immutable_proxied_session::ImmutableProxiedSession;
 use crate::core::session::session_listener::SessionListener;
-use crate::core::{session::Session, util::object::Object};
+use crate::core::{
+    session::{Session, SessionError},
+    util::object::Object,
+};
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -61,14 +64,14 @@ impl DefaultNativeSessionManager {
         ImmutableProxiedSession::new(session)
     }
 
-    pub async fn apply_global_session_timeout(&self, session: &dyn Session) {
+    pub async fn apply_global_session_timeout(
+        &self,
+        session: &dyn Session,
+    ) -> Result<(), SessionError> {
         session
             .set_timeout(Self::DEFAULT_GLOBAL_SESSION_TIMEOUT as i64)
             .await
-            .ok();
     }
-
-
 }
 
 impl EventBusAware<DefaultEventBus> for DefaultNativeSessionManager {

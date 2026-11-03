@@ -2,7 +2,7 @@
 
 use crate::core::authz::{
     authorization_info::AuthorizationInfo,
-    permission::{wildcard_permission::WildcardPermission, Permission},
+    permission::{Permission, wildcard_permission::WildcardPermission},
 };
 
 /// The roles and the permissions a realm grants to a principal.

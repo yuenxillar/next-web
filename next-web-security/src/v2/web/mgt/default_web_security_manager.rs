@@ -73,6 +73,36 @@ pub struct DefaultWebSecurityManager {
 }
 
 impl DefaultWebSecurityManager {
+    /// Configures the stable AES-256 key used by remember-me cookies.
+    ///
+    /// Provide the same 32-byte key to every replica and keep it stable across
+    /// restarts. The default key is process-local and is intended for local use.
+    pub fn set_remember_me_key(&mut self, key: Vec<u8>) {
+        self.default_security_manager
+            .set_remember_me_manager(CookieRememberMeManager::new(key));
+    }
+
+    /// Sets the `Secure` attribute on the session cookie.
+    /// Enable this when serving the application over HTTPS.
+    pub fn set_session_cookie_secure(&mut self, secure: bool) {
+        let mut session_manager = self
+            .default_security_manager
+            .sessions_security_manager
+            .get_session_manager()
+            .clone();
+        session_manager.set_session_id_cookie_secure(secure);
+        self.set_session_manager(session_manager);
+        self.apply_session_manager_to_session_storage_evaluator_if_possible();
+    }
+
+    /// Configures a stable remember-me key and whether its cookie is HTTPS-only.
+    pub fn set_remember_me_key_and_cookie_secure(&mut self, key: Vec<u8>, secure: bool) {
+        let mut manager = CookieRememberMeManager::new(key);
+        manager.set_cookie_secure(secure);
+        self.default_security_manager
+            .set_remember_me_manager(manager);
+    }
+
     fn init(&mut self, key: Option<Vec<u8>>) {
         let mut web_evaluator = DefaultWebSessionStorageEvaluator::default();
 
@@ -123,6 +153,7 @@ impl DefaultWebSecurityManager {
         self.default_security_manager
             .sessions_security_manager
             .set_session_manager(session_manager);
+        self.apply_session_manager_to_session_storage_evaluator_if_possible();
     }
 
     pub async fn create_session_context(
@@ -190,7 +221,7 @@ impl SecurityManager for DefaultWebSecurityManager {
         context: Arc<dyn SubjectContext>,
         req: &mut dyn HttpRequest,
         resp: &mut dyn HttpResponse,
-    ) -> Box<dyn WebSubject> {
+    ) -> Result<Box<dyn WebSubject>, SessionError> {
         let mut web_context =
             DefaultWebSubjectContext::new(DefaultSubjectContext::new(context.as_ref()).await);
 
@@ -207,6 +238,19 @@ impl SecurityManager for DefaultWebSecurityManager {
 
             if let Some(session_id) = session_id {
                 web_context.set_session_id(session_id);
+            }
+        }
+
+        if web_context.resolve_session().is_none() {
+            if let Some(id) = web_context.get_session_id().cloned() {
+                let sessions = self.default_security_manager.sessions_security_manager.get_session_manager();
+                match sessions.get_session(&id).await {
+                    Ok(session) => web_context.set_session(session),
+                    Err(SessionError::NotFound | SessionError::Expired(_) | SessionError::Stopped(_) | SessionError::Invalid(_)) => {
+                        sessions.remove_session_id_cookie(req, resp);
+                    }
+                    Err(error) => return Err(error),
+                }
             }
         }
 

@@ -7,13 +7,13 @@ use next_web_core::http::{HttpRequest, HttpResponse};
 use tracing::{info, trace};
 
 use crate::core::session::{
+    Session, SessionError,
     mgt::{
         default_native_session_manager::DefaultNativeSessionManager,
         native_session_manager::NativeSessionManagerExt,
         session_validation_scheduler::SessionValidationScheduler,
         validating_session::ValidatingSession,
     },
-    Session, SessionError,
 };
 
 #[derive(Clone)]
@@ -119,16 +119,16 @@ impl DefaultValidatingSessionManager {
         T: NativeSessionManagerExt,
         T: Clone,
     {
-        match session.validate() {
+        match ValidatingSession::validate(session) {
             Ok(_) => {}
             Err(ise) => match &ise {
                 SessionError::Expired(_) => {
                     self.on_expiration(Arc::new(session.clone()), ise, session)
-                        .await
+                        .await?
                 }
                 SessionError::Invalid(_) => {
                     self._on_invalidation(Arc::new(session.clone()), ise, session, req, resp)
-                        .await
+                        .await?
                 }
                 _ => {}
             },
@@ -144,20 +144,21 @@ impl DefaultValidatingSessionManager {
         ext: &dyn NativeSessionManagerExt,
         req: &mut dyn HttpRequest,
         resp: &mut dyn HttpResponse,
-    ) {
+    ) -> Result<(), SessionError> {
         match &ise {
             SessionError::Expired(_msg) => {
-                self.on_expiration(session, ise, ext).await;
-                return;
+                self.on_expiration(session, ise, ext).await?;
+                return Ok(());
             }
             _ => {}
         };
 
         trace!("Session with id [{}] is invalid.", session.id());
 
-        ext.on_stop(&session, req, resp).await;
+        ext.on_stop(&session, req, resp).await?;
         self.native_session_manager.notify_stop(session.clone());
-        ext.after_stopped(session.as_ref()).await;
+        ext.after_stopped(session.as_ref()).await?;
+        Ok(())
     }
 
     async fn on_expiration(
@@ -165,14 +166,15 @@ impl DefaultValidatingSessionManager {
         session: Arc<dyn Session>,
         _e: SessionError,
         ext: &dyn NativeSessionManagerExt,
-    ) {
+    ) -> Result<(), SessionError> {
         trace!("Session with id [{}] has expired.", session.id());
 
-        ext.on_change(&session).await;
+        ext.on_change(&session).await?;
         self.native_session_manager
             .notify_expiration(session.clone());
 
-        ext.after_stopped(session.as_ref()).await;
+        ext.after_stopped(session.as_ref()).await?;
+        Ok(())
     }
 
     /// Called after session validation is enabled.
@@ -214,8 +216,8 @@ impl Default for DefaultValidatingSessionManager {
 #[cfg(test)]
 mod tests {
     use std::sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     };
 
     use super::DefaultValidatingSessionManager;
@@ -259,13 +261,22 @@ mod tests {
         let (scheduler, enabled) = scheduler();
         manager.set_session_validation_scheduler(scheduler);
 
-        assert!(!enabled.load(Ordering::SeqCst), "a scheduler does not run before it is enabled");
+        assert!(
+            !enabled.load(Ordering::SeqCst),
+            "a scheduler does not run before it is enabled"
+        );
 
         manager.set_session_validation_scheduler_enabled(true);
-        assert!(enabled.load(Ordering::SeqCst), "the scheduler runs once the sweep is enabled");
+        assert!(
+            enabled.load(Ordering::SeqCst),
+            "the scheduler runs once the sweep is enabled"
+        );
 
         manager.set_session_validation_scheduler_enabled(false);
-        assert!(!enabled.load(Ordering::SeqCst), "the scheduler stops once the sweep is disabled");
+        assert!(
+            !enabled.load(Ordering::SeqCst),
+            "the scheduler stops once the sweep is disabled"
+        );
     }
 
     #[test]

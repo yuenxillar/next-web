@@ -1,9 +1,8 @@
 use std::sync::Arc;
 
 use next_web_core::{
-    async_trait,
+    Required, async_trait,
     http::{HttpRequest, HttpResponse},
-    Required,
 };
 
 use crate::core::{
@@ -23,13 +22,13 @@ use crate::core::{
         support::default_event_bus::DefaultEventBus,
     },
     mgt::authorizing_security_manager::AuthorizingSecurityManager,
-    realm::{simple_account_realm::SimpleAccountRealm, Realm},
+    realm::{Realm, simple_account_realm::SimpleAccountRealm},
     session::{
+        Session, SessionError, SessionId,
         mgt::{
             default_session_manager::DefaultSessionManager, session_context::SessionContext,
             session_manager::SessionManager,
         },
-        Session, SessionError, SessionId,
     },
     util::destroyable::Destroyable,
 };

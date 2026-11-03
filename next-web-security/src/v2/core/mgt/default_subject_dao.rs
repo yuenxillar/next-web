@@ -2,16 +2,16 @@ use std::sync::Arc;
 
 use next_web_core::async_trait;
 
-#[cfg(feature = "web")]
-use crate::web::subject::web_subject::WebSubject;
 use crate::core::{
     mgt::{session_storage_evaluator::SessionStorageEvaluator, subject_dao::SubjectDAO},
-    session::SessionValue,
+    session::{SessionValue, SessionError},
     subject::{
-        principal_collection::PrincipalCollection,
-        support::default_subject_context::DefaultSubjectContext, Subject,
+        Subject, principal_collection::PrincipalCollection,
+        support::default_subject_context::DefaultSubjectContext,
     },
 };
+#[cfg(feature = "web")]
+use crate::web::subject::web_subject::WebSubject;
 
 #[cfg(feature = "web")]
 use crate::web::mgt::default_web_session_storage_evaluator::DefaultWebSessionStorageEvaluator;
@@ -46,33 +46,33 @@ impl DefaultSubjectDAO {
             .await
     }
 
-    async fn save_to_session(&self, subject: &dyn Subject) {
+    async fn save_to_session(&self, subject: &dyn Subject) -> Result<(), SessionError> {
         // performs merge logic, only updating the Subject's session if it does not match the current state:
-        self.merge_principals(subject).await;
-        self.merge_authentication_state(subject).await;
+        self.merge_principals(subject).await?;
+        self.merge_authentication_state(subject).await
     }
 
-    async fn merge_principals(&self, subject: &dyn Subject) {
+    async fn merge_principals(&self, subject: &dyn Subject) -> Result<(), SessionError> {
         // The identity that belongs in the session: the identity the subject
         // serves, or — for a subject acting as another identity — the identity
         // it acts for, which is what the session must keep.
-        let current_principals: Option<Arc<dyn PrincipalCollection>> =
-            if subject.is_run_as().await {
-                subject.get_previous_principals().await
-            } else {
-                subject.get_principals().await.cloned()
-            };
+        let current_principals: Option<Arc<dyn PrincipalCollection>> = if subject.is_run_as().await
+        {
+            subject.get_previous_principals().await
+        } else {
+            subject.get_principals().await.cloned()
+        };
 
         // A subject without a session has nowhere to keep its identity. The
         // security manager opens the session of a subject that has an identity
         // before it saves it, so this is a subject that has none.
         let Some(session) = subject.get_session() else {
-            return;
+            return Ok(());
         };
 
         let existing: Option<Arc<dyn PrincipalCollection>> = session
             .get_attribute(DefaultSubjectContext::PRINCIPALS_SESSION_KEY)
-            .await
+            .await?
             .and_then(|value| value.to_value::<Arc<dyn PrincipalCollection>>().cloned());
 
         match current_principals {
@@ -90,8 +90,7 @@ impl DefaultSubjectDAO {
                             DefaultSubjectContext::PRINCIPALS_SESSION_KEY,
                             SessionValue::Object(Box::new(current)),
                         )
-                        .await
-                        .ok();
+                        .await?;
                 }
             }
             _ => {
@@ -100,21 +99,21 @@ impl DefaultSubjectDAO {
                 if existing.is_some() {
                     session
                         .remove_attribute(DefaultSubjectContext::PRINCIPALS_SESSION_KEY)
-                        .await
-                        .ok();
+                        .await?;
                 }
             }
         };
+        Ok(())
     }
 
-    async fn merge_authentication_state(&self, subject: &dyn Subject) {
+    async fn merge_authentication_state(&self, subject: &dyn Subject) -> Result<(), SessionError> {
         let session = subject.get_session();
 
         match session {
             Some(session) => {
                 let existing_authc: bool = session
                     .get_attribute(DefaultSubjectContext::AUTHENTICATED_SESSION_KEY)
-                    .await
+                    .await?
                     .map(|val| val.as_boolean().unwrap_or_default())
                     .unwrap_or_default();
 
@@ -125,8 +124,7 @@ impl DefaultSubjectDAO {
                                 DefaultSubjectContext::AUTHENTICATED_SESSION_KEY,
                                 SessionValue::Boolean(true),
                             )
-                            .await
-                            .ok();
+                            .await?;
                         // otherwise the authc state matches - no need to update the session
                     }
                     // otherwise the session already records the authentication
@@ -135,23 +133,23 @@ impl DefaultSubjectDAO {
                     // claim that it is
                     session
                         .remove_attribute(DefaultSubjectContext::AUTHENTICATED_SESSION_KEY)
-                        .await
-                        .ok();
+                        .await?;
                 }
             }
             None => {
                 // No session and no authenticated subject: nothing to save.
             }
         };
+        Ok(())
     }
 }
 
 #[cfg(feature = "web")]
 #[async_trait]
 impl SubjectDAO for DefaultSubjectDAO {
-    async fn save(&self, subject: &dyn WebSubject) {
+    async fn save(&self, subject: &dyn WebSubject) -> Result<(), SessionError> {
         if self.is_session_storage_enabled(subject).await {
-            self.save_to_session(subject).await;
+            self.save_to_session(subject).await?;
         } else {
             tracing::trace!(
                 "Session storage of subject state for Subject [{}] has been disabled: identity and
@@ -159,19 +157,20 @@ impl SubjectDAO for DefaultSubjectDAO {
                 subject.get_principal().await.map(|principal| principal.to_string()).unwrap_or_default()
             )
         }
+        Ok(())
     }
 
-    async fn delete(&self, subject: &dyn WebSubject) {
-        remove_stored_state(subject).await;
+    async fn delete(&self, subject: &dyn WebSubject) -> Result<(), SessionError> {
+        remove_stored_state(subject).await
     }
 }
 
 #[cfg(not(feature = "web"))]
 #[async_trait]
 impl SubjectDAO for DefaultSubjectDAO {
-    async fn save(&self, subject: &dyn Subject) {
+    async fn save(&self, subject: &dyn Subject) -> Result<(), SessionError> {
         if self.is_session_storage_enabled(subject).await {
-            self.save_to_session(subject).await;
+            self.save_to_session(subject).await?;
         } else {
             tracing::trace!(
                 "Session storage of subject state for Subject [{}] has been disabled: identity and
@@ -179,25 +178,25 @@ impl SubjectDAO for DefaultSubjectDAO {
                 subject.get_principal().await.map(|principal| principal.to_string()).unwrap_or_default()
             )
         }
+        Ok(())
     }
 
-    async fn delete(&self, subject: &dyn Subject) {
-        remove_stored_state(subject).await;
+    async fn delete(&self, subject: &dyn Subject) -> Result<(), SessionError> {
+        remove_stored_state(subject).await
     }
 }
 
 /// Removes the state of a subject from its session, the way a logout does.
-async fn remove_stored_state(subject: &dyn Subject) {
+async fn remove_stored_state(subject: &dyn Subject) -> Result<(), SessionError> {
     if let Some(session) = subject.get_session() {
         session
             .remove_attribute(DefaultSubjectContext::AUTHENTICATED_SESSION_KEY)
-            .await
-            .ok();
+            .await?;
         session
             .remove_attribute(DefaultSubjectContext::PRINCIPALS_SESSION_KEY)
-            .await
-            .ok();
+            .await?;
     }
+    Ok(())
 }
 
 impl Default for DefaultSubjectDAO {

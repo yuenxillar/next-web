@@ -9,10 +9,7 @@
 
 use std::sync::Arc;
 
-use next_web_security::core::{
-    session::SessionValue,
-    subject::Subject,
-};
+use next_web_security::core::{session::SessionValue, subject::Subject};
 use next_web_security::web::{
     mgt::{
         default_web_security_manager::DefaultWebSecurityManager,
@@ -23,7 +20,14 @@ use next_web_security::web::{
 
 /// Returns a subject whose sessions are created in the store of its manager.
 fn subject(manager: Arc<dyn WebSecurityManager>) -> WebDelegatingSubject {
-    WebDelegatingSubject::new(None, false, Some("example.org".to_string()), None, true, manager)
+    WebDelegatingSubject::new(
+        None,
+        false,
+        Some("example.org".to_string()),
+        None,
+        true,
+        manager,
+    )
 }
 
 #[tokio::test]
@@ -39,7 +43,8 @@ async fn a_subject_creates_its_session_through_its_manager() {
     let session = subject
         .get_session_or_create(true)
         .await
-        .expect("the manager creates a session");
+        .expect("the manager creates a session")
+        .expect("session creation is enabled");
 
     session
         .set_attribute("authenticated", SessionValue::Boolean(true))
@@ -49,10 +54,14 @@ async fn a_subject_creates_its_session_through_its_manager() {
         session
             .get_attribute("authenticated")
             .await
+            .expect("the attribute is readable")
             .and_then(|value| value.as_boolean()),
         Some(true)
     );
-    assert_eq!(subject.get_session().map(|session| session.id()), Some(session.id()));
+    assert_eq!(
+        subject.get_session().map(|session| session.id()),
+        Some(session.id())
+    );
 }
 
 #[tokio::test]
@@ -61,7 +70,11 @@ async fn a_subject_that_may_not_create_a_session_gets_none() {
     let mut subject = WebDelegatingSubject::new(None, false, None, None, false, manager);
 
     assert!(
-        subject.get_session_or_create(true).await.is_none(),
+        subject
+            .get_session_or_create(true)
+            .await
+            .expect("session lookup succeeds")
+            .is_none(),
         "session creation is disabled for the subject"
     );
 }
@@ -71,7 +84,13 @@ async fn asking_without_creating_never_makes_a_session() {
     let manager: Arc<dyn WebSecurityManager> = Arc::new(DefaultWebSecurityManager::default());
     let mut subject = subject(manager);
 
-    assert!(subject.get_session_or_create(false).await.is_none());
+    assert!(
+        subject
+            .get_session_or_create(false)
+            .await
+            .expect("session lookup succeeds")
+            .is_none()
+    );
     assert!(subject.get_session().is_none());
 }
 
@@ -81,8 +100,8 @@ async fn a_subject_with_the_request_of_its_call_gets_the_session_cookie_written(
 
     use axum::{body::Body, http::Request};
     use next_web_core::http::{HttpRequest, HttpResponseShare};
-    use next_web_security::web::subject::web_subject::WebSubject;
     use next_web_security::web::subject::support::web_delegating_subject::WebDelegatingSubject;
+    use next_web_security::web::subject::web_subject::WebSubject;
 
     // The subject is handed the request of the call, as the filter chain does, and
     // a response it shares with whoever asked for the session.
@@ -100,7 +119,8 @@ async fn a_subject_with_the_request_of_its_call_gets_the_session_cookie_written(
     let session = subject
         .get_session_or_create(true)
         .await
-        .expect("the manager creates the session");
+        .expect("the manager creates the session")
+        .expect("session creation is enabled");
     let session_id = session.id().to_string();
 
     // The web session manager writes the identifier of the new session into the
@@ -119,7 +139,9 @@ async fn a_subject_with_the_request_of_its_call_gets_the_session_cookie_written(
         "the cookie names the session: {cookie}"
     );
     assert_eq!(
-        subject.request_share().map(|share| share.path().to_string()),
+        subject
+            .request_share()
+            .map(|share| share.path().to_string()),
         Some("/orders".to_string()),
         "the subject reads the request of its call"
     );
@@ -179,7 +201,11 @@ async fn the_subject_of_a_call_is_reachable_from_its_request() {
 
     // The binding is cleaned up by the proxy once the chain is done.
     request.remove_attribute(WebUtils::SHARED_SUBJECT_KEY);
-    assert!(request.get_attribute(WebUtils::SHARED_SUBJECT_KEY).is_none());
+    assert!(
+        request
+            .get_attribute(WebUtils::SHARED_SUBJECT_KEY)
+            .is_none()
+    );
 }
 /// The role of a subject, on the same realm the manager was built from.
 #[tokio::test]
@@ -187,9 +213,8 @@ async fn the_subject_of_an_account_holds_the_role_of_that_account() {
     use next_web_security::core::{
         realm::simple_account_realm::{SimpleAccount, SimpleAccountRealm},
         subject::{
-            principal_collection::PrincipalCollection,
+            Subject, principal_collection::PrincipalCollection,
             simple_principal_collection::SimplePrincipalCollection,
-            Subject,
         },
         util::object::Object,
     };
@@ -205,8 +230,10 @@ async fn the_subject_of_an_account_holds_the_role_of_that_account() {
     realm.add_account(SimpleAccount::new("root").with_role("admin"));
     let manager: Arc<dyn WebSecurityManager> = Arc::new(DefaultWebSecurityManager::from(realm));
 
-    let principals: Arc<dyn PrincipalCollection> =
-        Arc::new(SimplePrincipalCollection::new([Object::Str("root".to_string())], "iniRealm"));
+    let principals: Arc<dyn PrincipalCollection> = Arc::new(SimplePrincipalCollection::new(
+        [Object::Str("root".to_string())],
+        "iniRealm",
+    ));
 
     // The manager authorizes the principals it was given a realm for.
     assert!(
@@ -215,18 +242,14 @@ async fn the_subject_of_an_account_holds_the_role_of_that_account() {
     );
 
     // The subject of the same principals answers the same way.
-    let subject = WebDelegatingSubject::new(
-        Some(principals),
-        true,
-        None,
-        None,
-        false,
-        manager,
-    );
+    let subject = WebDelegatingSubject::new(Some(principals), true, None, None, false, manager);
 
     assert!(
         subject.get_principals().await.is_some(),
         "the subject has the principals it was given"
     );
-    assert!(subject.has_role("admin").await, "the subject holds the role of the account");
+    assert!(
+        subject.has_role("admin").await,
+        "the subject holds the role of the account"
+    );
 }

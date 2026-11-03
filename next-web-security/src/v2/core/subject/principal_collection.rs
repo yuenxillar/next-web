@@ -22,6 +22,12 @@ where
 
     /// Returns whether the collection holds no principal at all.
     fn is_empty(&self) -> bool;
+
+    /// Returns a portable representation when this collection can be restored
+    /// from principal display values and realm names.
+    fn persistent_values(&self) -> Option<Vec<(String, Vec<String>)>> {
+        None
+    }
 }
 
 next_web_core::clone_trait_object!(PrincipalCollection);

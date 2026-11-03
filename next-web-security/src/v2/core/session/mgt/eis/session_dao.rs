@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use next_web_core::async_trait;
 
-use crate::core::session::{Session, SessionId};
+use crate::core::session::{Session, SessionError, SessionId};
 
 /// The store the sessions of an application are kept in.
 ///
@@ -20,29 +20,29 @@ where
     /// # Arguments
     ///
     /// * `session` - The session to store.
-    async fn create(&self, session: Arc<dyn Session>);
+    async fn create(&self, session: Arc<dyn Session>) -> Result<(), SessionError>;
 
     /// Returns the session with the given identifier, when the store holds it.
     ///
     /// # Arguments
     ///
     /// * `session_id` - The identifier of the session.
-    async fn read(&self, session_id: &SessionId) -> Option<Arc<dyn Session>>;
+    async fn read(&self, session_id: &SessionId) -> Result<Option<Arc<dyn Session>>, SessionError>;
 
     /// Stores the state of a session the store already holds.
     ///
     /// # Arguments
     ///
     /// * `session` - The session with the state to store.
-    async fn update(&self, session: Arc<dyn Session>) -> Result<(), &'static str>;
+    async fn update(&self, session: Arc<dyn Session>) -> Result<(), SessionError>;
 
     /// Removes a session.
     ///
     /// # Arguments
     ///
     /// * `session` - The session to remove.
-    async fn delete(&self, session: &dyn Session);
+    async fn delete(&self, session: &dyn Session) -> Result<(), SessionError>;
 
     /// Returns every session the store holds.
-    async fn get_active_sessions(&self) -> Vec<Arc<dyn Session>>;
+    async fn get_active_sessions(&self) -> Result<Vec<Arc<dyn Session>>, SessionError>;
 }

@@ -20,7 +20,7 @@ use crate::core::{
         support::default_event_bus::DefaultEventBus,
     },
     mgt::authenticating_security_manager::AuthenticatingSecurityManager,
-    realm::{simple_account_realm::SimpleAccountRealm, Realm},
+    realm::{Realm, simple_account_realm::SimpleAccountRealm},
     subject::principal_collection::PrincipalCollection,
     util::destroyable::Destroyable,
 };

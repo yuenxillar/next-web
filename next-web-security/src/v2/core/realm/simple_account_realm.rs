@@ -6,25 +6,26 @@ use next_web_core::async_trait;
 
 use crate::core::{
     authc::{
-        authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken,
+        authentication_info::AuthenticationInfo,
+        authentication_token::AuthenticationToken,
         credential::{
-            credentials_matcher::CredentialsMatcher, simple_credentials_matcher::SimpleCredentialsMatcher,
+            credentials_matcher::CredentialsMatcher,
+            simple_credentials_matcher::SimpleCredentialsMatcher,
         },
         simple_authentication_info::SimpleAuthenticationInfo,
         username_password_token::UsernamePasswordToken,
     },
     authz::{
-        authorization_error::AuthorizationError, authorization_info::AuthorizationInfo,
+        authorization_error::AuthorizationError,
+        authorization_info::AuthorizationInfo,
         authorizer::Authorizer,
         permission::{
-            permission_resolver::PermissionResolver, wildcard_permission_resolver::WildcardPermissionResolver,
-            Permission,
+            Permission, permission_resolver::PermissionResolver,
+            wildcard_permission_resolver::WildcardPermissionResolver,
         },
         simple_authorization_info::SimpleAuthorizationInfo,
     },
-    cache::{
-        cache_manager_aware::CacheManagerAware, default_cache_manager::DefaultCacheManager,
-    },
+    cache::{cache_manager_aware::CacheManagerAware, default_cache_manager::DefaultCacheManager},
     event::{event_bus_aware::EventBusAware, support::default_event_bus::DefaultEventBus},
     realm::Realm,
     subject::{
@@ -300,12 +301,11 @@ impl Realm for SimpleAccountRealm {
         let username = token.get_principal().to_string();
         let account = self.accounts.get(&username)?;
 
-        let principals: Arc<dyn PrincipalCollection> = Arc::new(
-            SimplePrincipalCollection::from_primary(
+        let principals: Arc<dyn PrincipalCollection> =
+            Arc::new(SimplePrincipalCollection::from_primary(
                 Object::Str(account.username.clone()),
                 self.name.clone(),
-            ),
-        );
+            ));
 
         let mut info = SimpleAuthenticationInfo::new(principals, account.password.clone());
         if let Some(salt) = account.password_salt.clone() {
@@ -343,7 +343,9 @@ impl Authorizer for SimpleAccountRealm {
     ) -> bool {
         self.is_permitted(
             principal,
-            self.permission_resolver.resolve_permission(permission).as_ref(),
+            self.permission_resolver
+                .resolve_permission(permission)
+                .as_ref(),
         )
     }
 
@@ -499,9 +501,7 @@ mod tests {
 
     use super::{SimpleAccount, SimpleAccountRealm};
     use crate::core::{
-        authc::{
-            username_password_token::UsernamePasswordToken,
-        },
+        authc::username_password_token::UsernamePasswordToken,
         authz::{authorization_info::AuthorizationInfo, authorizer::Authorizer},
         realm::Realm,
         subject::{
@@ -596,9 +596,11 @@ mod tests {
 
         assert_eq!(info.get_roles(), vec!["admin".to_string()]);
         assert_eq!(info.get_permissions(), vec!["printer:*".to_string()]);
-        assert!(realm
-            .get_authorization_info(principals("nobody").as_ref())
-            .is_none());
+        assert!(
+            realm
+                .get_authorization_info(principals("nobody").as_ref())
+                .is_none()
+        );
     }
 
     #[test]
@@ -623,11 +625,15 @@ mod tests {
             .expect_err("the account holds no permission");
 
         assert_eq!(error.message(), "printer:print");
-        assert!(realm
-            .check_roles(Some(principals.as_ref()), &["guest"])
-            .is_ok());
-        assert!(realm
-            .check_roles(Some(principals.as_ref()), &["guest", "admin"])
-            .is_err());
+        assert!(
+            realm
+                .check_roles(Some(principals.as_ref()), &["guest"])
+                .is_ok()
+        );
+        assert!(
+            realm
+                .check_roles(Some(principals.as_ref()), &["guest", "admin"])
+                .is_err()
+        );
     }
 }

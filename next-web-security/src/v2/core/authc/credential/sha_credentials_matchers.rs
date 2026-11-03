@@ -3,7 +3,8 @@
 
 use crate::core::{
     authc::{
-        authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken,
+        authentication_info::AuthenticationInfo,
+        authentication_token::AuthenticationToken,
         credential::{
             credentials_matcher::CredentialsMatcher,
             hashed_credentials_matcher::HashedCredentialsMatcher,
@@ -42,7 +43,9 @@ macro_rules! sha_matcher {
             ///
             /// * `hash_iterations` - How many times the digest was taken.
             pub fn with_hash_iterations(hash_iterations: u32) -> Self {
-                Self(HashedCredentialsMatcher::new($algorithm).with_hash_iterations(hash_iterations))
+                Self(
+                    HashedCredentialsMatcher::new($algorithm).with_hash_iterations(hash_iterations),
+                )
             }
 
             /// Returns the matcher as the general hashed matcher.
@@ -118,27 +121,41 @@ mod tests {
         let sha384 = SimpleHash::new(HashAlgorithm::Sha384, b"secret", None, 1).to_hex();
         let sha512 = SimpleHash::new(HashAlgorithm::Sha512, b"secret", None, 1).to_hex();
 
-        assert!(Sha256CredentialsMatcher::new().do_credentials_match(&token("secret"), &info(&sha256)));
-        assert!(Sha384CredentialsMatcher::new().do_credentials_match(&token("secret"), &info(&sha384)));
-        assert!(Sha512CredentialsMatcher::new().do_credentials_match(&token("secret"), &info(&sha512)));
+        assert!(
+            Sha256CredentialsMatcher::new().do_credentials_match(&token("secret"), &info(&sha256))
+        );
+        assert!(
+            Sha384CredentialsMatcher::new().do_credentials_match(&token("secret"), &info(&sha384))
+        );
+        assert!(
+            Sha512CredentialsMatcher::new().do_credentials_match(&token("secret"), &info(&sha512))
+        );
     }
 
     #[test]
     fn a_hash_of_another_algorithm_does_not_match() {
         let sha512 = SimpleHash::new(HashAlgorithm::Sha512, b"secret", None, 1).to_hex();
 
-        assert!(!Sha256CredentialsMatcher::new().do_credentials_match(&token("secret"), &info(&sha512)));
-        assert!(!Sha512CredentialsMatcher::new().do_credentials_match(&token("wrong"), &info(&sha512)));
+        assert!(
+            !Sha256CredentialsMatcher::new().do_credentials_match(&token("secret"), &info(&sha512))
+        );
+        assert!(
+            !Sha512CredentialsMatcher::new().do_credentials_match(&token("wrong"), &info(&sha512))
+        );
     }
 
     #[test]
     fn the_iterations_of_the_matcher_are_the_ones_of_the_stored_hash() {
         let stored = SimpleHash::new(HashAlgorithm::Sha256, b"secret", None, 2).to_hex();
 
-        assert!(Sha256CredentialsMatcher::with_hash_iterations(2)
-            .do_credentials_match(&token("secret"), &info(&stored)));
-        assert!(!Sha256CredentialsMatcher::with_hash_iterations(3)
-            .do_credentials_match(&token("secret"), &info(&stored)));
+        assert!(
+            Sha256CredentialsMatcher::with_hash_iterations(2)
+                .do_credentials_match(&token("secret"), &info(&stored))
+        );
+        assert!(
+            !Sha256CredentialsMatcher::with_hash_iterations(3)
+                .do_credentials_match(&token("secret"), &info(&stored))
+        );
     }
 
     #[test]

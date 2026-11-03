@@ -4,7 +4,7 @@ use next_web_core::async_trait;
 use tracing::debug;
 
 use crate::core::session::{
-    mgt::eis::session_dao::SessionDAO, Session, SessionError, SessionId, SessionValue,
+    Session, SessionError, SessionId, SessionValue, mgt::eis::session_dao::SessionDAO,
 };
 
 /// A session that reads the session it stands for out of the session store on
@@ -39,14 +39,12 @@ impl DelegatingSession {
     /// Returns the session the store holds, or the error of a session that is
     /// no longer there.
     async fn do_get_session(&self) -> Result<Arc<dyn Session>, SessionError> {
-        match self.session_dao.read(&self.id).await {
-            Some(session) => Ok(session),
-            None => {
-                debug!("There is no session with id [{}].", self.id);
-
-                Err(SessionError::NotFound)
-            }
-        }
+        let Some(session) = self.session_dao.read(&self.id).await? else {
+            debug!("There is no session with id [{}].", self.id);
+            return Err(SessionError::NotFound);
+        };
+        session.validate()?;
+        Ok(session)
     }
 }
 
@@ -56,18 +54,12 @@ impl Session for DelegatingSession {
         &self.id
     }
 
-    async fn start_timestamp(&self) -> i64 {
-        match self.do_get_session().await {
-            Ok(session) => session.start_timestamp().await,
-            Err(_) => 0,
-        }
+    async fn start_timestamp(&self) -> Result<i64, SessionError> {
+        self.do_get_session().await?.start_timestamp().await
     }
 
-    async fn last_access_time(&self) -> Option<i64> {
-        match self.do_get_session().await {
-            Ok(session) => session.last_access_time().await,
-            Err(_) => None,
-        }
+    async fn last_access_time(&self) -> Result<Option<i64>, SessionError> {
+        self.do_get_session().await?.last_access_time().await
     }
 
     async fn timeout(&self) -> Result<i64, SessionError> {
@@ -75,44 +67,50 @@ impl Session for DelegatingSession {
     }
 
     async fn set_timeout(&self, max_idle_time_in_millis: i64) -> Result<(), SessionError> {
-        self.do_get_session()
-            .await?
-            .set_timeout(max_idle_time_in_millis)
-            .await
+        let session = self.do_get_session().await?;
+        session.set_timeout(max_idle_time_in_millis).await?;
+        self.session_dao.update(session).await
     }
 
-    async fn host(&self) -> Option<String> {
-        match self.do_get_session().await {
-            Ok(session) => session.host().await,
-            Err(_) => None,
-        }
+    async fn host(&self) -> Result<Option<String>, SessionError> {
+        self.do_get_session().await?.host().await
     }
 
     async fn touch(&self) -> Result<(), SessionError> {
-        self.do_get_session().await?.touch().await
+        let session = self.do_get_session().await?;
+        session.touch().await?;
+        self.session_dao.update(session).await
     }
 
     async fn stop(&self) -> Result<(), SessionError> {
-        self.do_get_session().await?.stop().await
+        let session = self.do_get_session().await?;
+        session.stop().await?;
+        self.session_dao.delete(session.as_ref()).await
     }
 
     async fn attribute_keys(&self) -> Result<Vec<String>, SessionError> {
         self.do_get_session().await?.attribute_keys().await
     }
 
-    async fn get_attribute(&self, key: &str) -> Option<SessionValue> {
-        match self.do_get_session().await {
-            Ok(session) => session.get_attribute(key).await,
-            Err(_) => None,
-        }
+    async fn get_attribute(&self, key: &str) -> Result<Option<SessionValue>, SessionError> {
+        self.do_get_session().await?.get_attribute(key).await
     }
 
     async fn set_attribute(&self, key: &str, value: SessionValue) -> Result<(), SessionError> {
-        self.do_get_session().await?.set_attribute(key, value).await
+        let session = self.do_get_session().await?;
+        session.set_attribute(key, value).await?;
+        self.session_dao.update(session).await
     }
 
     async fn remove_attribute(&self, key: &str) -> Result<Option<SessionValue>, SessionError> {
-        self.do_get_session().await?.remove_attribute(key).await
+        let session = self.do_get_session().await?;
+        let removed = session.remove_attribute(key).await?;
+        self.session_dao.update(session).await?;
+        Ok(removed)
+    }
+
+    fn validate(&self) -> Result<(), SessionError> {
+        Ok(())
     }
 }
 
@@ -122,16 +120,18 @@ mod tests {
 
     use super::DelegatingSession;
     use crate::core::session::{
+        Session, SessionError, SessionId, SessionValue,
         mgt::{
             eis::{memory_session_dao::MemorySessionDAO, session_dao::SessionDAO},
             simple_session::SimpleSession,
         },
-        Session, SessionError, SessionId, SessionValue,
     };
 
     async fn store(session: &Arc<dyn Session>) -> Arc<MemorySessionDAO> {
         let dao = Arc::new(MemorySessionDAO::default());
-        dao.create(session.clone()).await;
+        dao.create(session.clone())
+            .await
+            .expect("the store creates");
 
         dao
     }
@@ -147,7 +147,14 @@ mod tests {
             delegating.start_timestamp().await,
             session.start_timestamp().await
         );
-        assert_eq!(delegating.host().await.as_deref(), Some("example.org"));
+        assert_eq!(
+            delegating
+                .host()
+                .await
+                .expect("the session is readable")
+                .as_deref(),
+            Some("example.org")
+        );
     }
 
     #[tokio::test]
@@ -165,10 +172,14 @@ mod tests {
             delegating
                 .get_attribute("authenticated")
                 .await
+                .expect("the attribute is readable")
                 .and_then(|value| value.as_boolean()),
             Some(true)
         );
-        assert_eq!(delegating.attribute_keys().await.map(|keys| keys.len()), Ok(1));
+        assert_eq!(
+            delegating.attribute_keys().await.map(|keys| keys.len()),
+            Ok(1)
+        );
     }
 
     #[tokio::test]
@@ -193,6 +204,9 @@ mod tests {
             delegating.timeout().await,
             Err(SessionError::NotFound)
         ));
-        assert!(delegating.get_attribute("any").await.is_none());
+        assert!(matches!(
+            delegating.get_attribute("any").await,
+            Err(SessionError::NotFound)
+        ));
     }
 }

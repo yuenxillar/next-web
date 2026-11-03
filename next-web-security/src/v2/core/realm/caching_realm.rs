@@ -22,8 +22,6 @@ pub struct CachingRealm<T = DefaultCacheManager> {
 }
 
 impl<T> CachingRealm<T> {
-
-
     pub fn set_caching_enabled(&mut self, enabled: bool) {
         self.caching_enabled = enabled;
     }

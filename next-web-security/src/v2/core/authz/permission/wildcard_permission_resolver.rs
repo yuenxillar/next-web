@@ -1,5 +1,5 @@
 use crate::core::authz::permission::{
-    permission_resolver::PermissionResolver, wildcard_permission::WildcardPermission, Permission,
+    Permission, permission_resolver::PermissionResolver, wildcard_permission::WildcardPermission,
 };
 
 /// Resolves the wildcard grammar of Shiro: `printer:print`, `printer:*`.

@@ -7,7 +7,7 @@ use crate::{
         authc::{
             authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken,
         },
-        session::{Session, SessionId},
+        session::{Session, SessionId, SessionError},
         subject::{
             Subject, principal_collection::PrincipalCollection, subject_context::SubjectContext,
             support::default_subject_context::DefaultSubjectContext,
@@ -63,7 +63,7 @@ impl SubjectContext for DefaultWebSubjectContext {
             .await
     }
 
-    async fn resolve_principals(&self) -> Option<Arc<dyn PrincipalCollection>> {
+    async fn resolve_principals(&self) -> Result<Option<Arc<dyn PrincipalCollection>>, SessionError> {
         self.default_subject_context.resolve_principals().await
     }
 
@@ -100,7 +100,7 @@ impl SubjectContext for DefaultWebSubjectContext {
             .set_session_creation_enabled(enabled)
     }
 
-    async fn resolve_authenticated(&self) -> bool {
+    async fn resolve_authenticated(&self) -> Result<bool, SessionError> {
         self.default_subject_context.resolve_authenticated().await
     }
 

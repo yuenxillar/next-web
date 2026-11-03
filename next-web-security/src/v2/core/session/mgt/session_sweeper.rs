@@ -11,13 +11,9 @@ use std::sync::Arc;
 
 use next_web_core::async_trait;
 
-use crate::core::session::{
-    mgt::{
-        eis::session_dao::SessionDAO,
-        simple_session::SimpleSession,
-        validating_session::ValidatingSession,
-        validating_session_manager::ValidatingSessionManager,
-    },
+use crate::core::session::mgt::{
+    eis::session_dao::SessionDAO, simple_session::SimpleSession,
+    validating_session::ValidatingSession, validating_session_manager::ValidatingSessionManager,
 };
 
 /// A session store that can be swept for expired sessions.
@@ -69,25 +65,27 @@ impl SessionSweeper {
 
 #[async_trait]
 impl ValidatingSessionManager for SessionSweeper {
-    async fn validate_sessions(&self) {
-        for session in self.session_dao.get_active_sessions().await {
+    async fn validate_sessions(&self) -> Result<(), crate::core::session::SessionError> {
+        for session in self.session_dao.get_active_sessions().await? {
             let Some(simple_session) =
                 (session.as_ref() as &dyn Any).downcast_ref::<SimpleSession>()
             else {
                 continue;
             };
 
-            if simple_session.validate().is_ok() {
+            if ValidatingSession::validate(simple_session).is_ok() {
                 continue;
             }
 
             simple_session.set_expired(true);
-            self.session_dao.update(session.clone()).await.ok();
+            self.session_dao.update(session.clone()).await?;
 
             if self.delete_invalid_sessions {
-                self.session_dao.delete(session.as_ref()).await;
+                self.session_dao.delete(session.as_ref()).await?;
             }
         }
+
+        Ok(())
     }
 }
 
@@ -98,14 +96,13 @@ mod tests {
 
     use super::SessionSweeper;
     use crate::core::session::{
+        Session,
         mgt::{
             eis::{memory_session_dao::MemorySessionDAO, session_dao::SessionDAO},
             simple_session::SimpleSession,
             validating_session_manager::ValidatingSessionManager,
         },
-        Session,
     };
-
 
     #[tokio::test]
     async fn the_sweep_drops_the_sessions_that_expired() {
@@ -113,35 +110,69 @@ mod tests {
         let sweeper = SessionSweeper::new(Arc::new(dao.clone()));
 
         let live: Arc<dyn Session> = Arc::new(SimpleSession::new("example.org"));
-        dao.create(live.clone()).await;
+        dao.create(live.clone()).await.expect("the store creates");
         let expired: Arc<dyn Session> = Arc::new(SimpleSession::new("example.org"));
-        dao.create(expired.clone()).await;
+        dao.create(expired.clone())
+            .await
+            .expect("the store creates");
         if let Some(session) = (expired.as_ref() as &dyn Any).downcast_ref::<SimpleSession>() {
             session.expire();
         }
 
-        sweeper.validate_sessions().await;
+        sweeper
+            .validate_sessions()
+            .await
+            .expect("the store is swept");
 
-        assert!(dao.read(live.id()).await.is_some());
-        assert!(dao.read(expired.id()).await.is_none());
+        assert!(
+            dao.read(live.id())
+                .await
+                .expect("the store reads")
+                .is_some()
+        );
+        assert!(
+            dao.read(expired.id())
+                .await
+                .expect("the store reads")
+                .is_none()
+        );
         assert!(sweeper.is_delete_invalid_sessions());
-        assert_eq!(sweeper.session_dao().get_active_sessions().await.len(), 1);
+        assert_eq!(
+            sweeper
+                .session_dao()
+                .get_active_sessions()
+                .await
+                .expect("the store lists")
+                .len(),
+            1
+        );
     }
 
     #[tokio::test]
     async fn a_sweeper_that_keeps_the_sessions_keeps_the_expired_one() {
         let dao = MemorySessionDAO::default();
-        let sweeper = SessionSweeper::new(Arc::new(dao.clone())).with_delete_invalid_sessions(false);
+        let sweeper =
+            SessionSweeper::new(Arc::new(dao.clone())).with_delete_invalid_sessions(false);
 
         let expired: Arc<dyn Session> = Arc::new(SimpleSession::new("example.org"));
-        dao.create(expired.clone()).await;
+        dao.create(expired.clone())
+            .await
+            .expect("the store creates");
         if let Some(session) = (expired.as_ref() as &dyn Any).downcast_ref::<SimpleSession>() {
             session.expire();
         }
 
-        sweeper.validate_sessions().await;
+        sweeper
+            .validate_sessions()
+            .await
+            .expect("the store is swept");
 
-        assert!(dao.read(expired.id()).await.is_some());
+        assert!(
+            dao.read(expired.id())
+                .await
+                .expect("the store reads")
+                .is_some()
+        );
         assert!(!sweeper.is_delete_invalid_sessions());
     }
 
@@ -154,7 +185,9 @@ mod tests {
 
         let dao = MemorySessionDAO::default();
         let session: Arc<dyn Session> = Arc::new(SimpleSession::new("example.org"));
-        dao.create(session.clone()).await;
+        dao.create(session.clone())
+            .await
+            .expect("the store creates");
         if let Some(simple) = (session.as_ref() as &dyn Any).downcast_ref::<SimpleSession>() {
             simple.expire();
         }
@@ -171,7 +204,11 @@ mod tests {
         tokio::time::sleep(std::time::Duration::from_millis(300)).await;
         scheduler.disable_session_validation();
 
-        assert!(dao.read(session.id()).await.is_none());
+        assert!(
+            dao.read(session.id())
+                .await
+                .expect("the store reads")
+                .is_none()
+        );
     }
-
 }

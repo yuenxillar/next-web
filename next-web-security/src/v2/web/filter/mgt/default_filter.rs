@@ -11,6 +11,7 @@ use crate::web::filter::{
     },
     authz::{
         http_method_permission_filter::HttpMethodPermissionFilter, ip_filter::IpFilter,
+        no_access_filter::NoAccessFilter,
         permissions_authorization_filter::PermissionsAuthorizationFilter, port_filter::PortFilter,
         roles_authorization_filter::RolesAuthorizationFilter, ssl_filter::SslFilter,
     },
@@ -30,6 +31,7 @@ pub enum DefaultFilter {
     Ip,
     Logout,
     NoSessionCreation,
+    NoAccess,
     Perms,
     Port,
     Rest,
@@ -50,6 +52,7 @@ impl DefaultFilter {
             DefaultFilter::Ip => Self::wapper::<IpFilter>(),
             DefaultFilter::Logout => Self::wapper::<LogoutFilter>(),
             DefaultFilter::NoSessionCreation => Self::wapper::<NoSessionCreationFilter>(),
+            DefaultFilter::NoAccess => Self::wapper::<NoAccessFilter>(),
             DefaultFilter::Perms => Self::wapper::<PermissionsAuthorizationFilter>(),
             DefaultFilter::Port => Self::wapper::<PortFilter>(),
             DefaultFilter::Rest => Self::wapper::<HttpMethodPermissionFilter>(),
@@ -82,6 +85,7 @@ impl DefaultFilter {
                 DefaultFilter::NoSessionCreation => {
                     Self::defalt_instance::<NoSessionCreationFilter>(path, config)
                 }
+                DefaultFilter::NoAccess => Self::defalt_instance::<NoAccessFilter>(path, config),
                 DefaultFilter::Perms => {
                     Self::defalt_instance::<PermissionsAuthorizationFilter>(path, config)
                 }
@@ -139,6 +143,7 @@ impl DefaultFilter {
             "ip" => Self::Ip.into(),
             "logout" => Self::Logout.into(),
             "noSessionCreation" => Self::NoSessionCreation.into(),
+            "noAccess" => Self::NoAccess.into(),
             "perms" => Self::Perms.into(),
             "port" => Self::Port.into(),
             "rest" => Self::Rest.into(),
@@ -159,6 +164,7 @@ impl DefaultFilter {
             DefaultFilter::Ip => "ip",
             DefaultFilter::Logout => "logout",
             DefaultFilter::NoSessionCreation => "noSessionCreation",
+            DefaultFilter::NoAccess => "noAccess",
             DefaultFilter::Perms => "perms",
             DefaultFilter::Port => "port",
             DefaultFilter::Rest => "rest",
@@ -178,6 +184,7 @@ impl DefaultFilter {
             Self::Ip,
             Self::Logout,
             Self::NoSessionCreation,
+            Self::NoAccess,
             Self::Perms,
             Self::Port,
             Self::Rest,

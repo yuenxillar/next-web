@@ -3,12 +3,14 @@ use std::sync::Arc;
 
 #[cfg(not(feature = "web"))]
 use next_web_core::async_trait;
+#[cfg(not(feature = "web"))]
+use crate::core::session::SessionError;
 
 #[cfg(not(feature = "web"))]
 use crate::core::{
     mgt::{security_manager::SecurityManager, subject_factory::SubjectFactory},
     subject::{
-        subject_context::SubjectContext, support::delegating_subject::DelegatingSubject, Subject,
+        Subject, subject_context::SubjectContext, support::delegating_subject::DelegatingSubject,
     },
 };
 
@@ -23,9 +25,9 @@ pub struct DefaultSubjectFactory {}
 #[cfg(not(feature = "web"))]
 #[async_trait]
 impl SubjectFactory for DefaultSubjectFactory {
-    async fn create_subject(&self, context: &dyn SubjectContext) -> Box<dyn Subject> {
-        let principals = context.resolve_principals().await;
-        let authenticated = context.resolve_authenticated().await;
+    async fn create_subject(&self, context: &dyn SubjectContext) -> Result<Box<dyn Subject>, SessionError> {
+        let principals = context.resolve_principals().await?;
+        let authenticated = context.resolve_authenticated().await?;
         let host = context.resolve_host().await;
         let session = context.resolve_session().cloned();
         let session_enabled = context.is_session_creation_enabled();
@@ -36,16 +38,16 @@ impl SubjectFactory for DefaultSubjectFactory {
             .resolve_security_manager()
             .await
             .map(Clone::clone)
-            .unwrap();
+            .ok_or_else(|| SessionError::Invalid(Some("Subject context has no security manager".into())))?;
 
-        Box::new(DelegatingSubject::new(
+        Ok(Box::new(DelegatingSubject::new(
             principals,
             authenticated,
             host,
             session,
             session_enabled,
             security_manager,
-        ))
+        )))
     }
 }
 

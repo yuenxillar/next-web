@@ -111,7 +111,12 @@ impl DefaultPasswordService {
     /// * `plaintext` - The password the user chose.
     /// * `salt` - The salt of the account.
     pub fn encrypt_password_with_salt(&self, plaintext: &str, salt: &[u8]) -> String {
-        let hash = SimpleHash::new(self.algorithm, plaintext.as_bytes(), Some(salt), self.iterations);
+        let hash = SimpleHash::new(
+            self.algorithm,
+            plaintext.as_bytes(),
+            Some(salt),
+            self.iterations,
+        );
 
         format!(
             "{SHIRO1_PREFIX}{}${}${}${}",
@@ -132,11 +137,7 @@ impl DefaultPasswordService {
     /// # Errors
     ///
     /// Returns an error when the stored value does not carry its parameters.
-    pub fn password_matches(
-        &self,
-        submitted: &str,
-        stored: &str,
-    ) -> Result<bool, CryptoError> {
+    pub fn password_matches(&self, submitted: &str, stored: &str) -> Result<bool, CryptoError> {
         let (algorithm, iterations, salt, hash) = Self::parse(stored)?;
 
         let computed = SimpleHash::new(algorithm, submitted.as_bytes(), Some(&salt), iterations);
@@ -158,9 +159,7 @@ impl DefaultPasswordService {
     /// Returns [`CryptoError::UnknownAlgorithm`] for a value whose algorithm the
     /// port does not compute, and [`CryptoError::DecryptionError`] for a value
     /// that is not the format of this service.
-    pub fn parse(
-        stored: &str,
-    ) -> Result<(HashAlgorithm, u32, Vec<u8>, Vec<u8>), CryptoError> {
+    pub fn parse(stored: &str) -> Result<(HashAlgorithm, u32, Vec<u8>, Vec<u8>), CryptoError> {
         let stored = stored.trim();
         let Some(rest) = stored.strip_prefix(SHIRO1_PREFIX) else {
             return Err(CryptoError::DecryptionError(format!(
@@ -186,13 +185,22 @@ impl DefaultPasswordService {
             ))
         })?;
         let salt = STANDARD.decode(parts[2]).map_err(|_| {
-            CryptoError::DecryptionError("The salt of the stored password is not base64.".to_string())
+            CryptoError::DecryptionError(
+                "The salt of the stored password is not base64.".to_string(),
+            )
         })?;
         let hash = STANDARD.decode(parts[3]).map_err(|_| {
-            CryptoError::DecryptionError("The hash of the stored password is not base64.".to_string())
+            CryptoError::DecryptionError(
+                "The hash of the stored password is not base64.".to_string(),
+            )
         })?;
 
-        Ok((algorithm, iterations.max(SimpleHash::DEFAULT_ITERATIONS), salt, hash))
+        Ok((
+            algorithm,
+            iterations.max(SimpleHash::DEFAULT_ITERATIONS),
+            salt,
+            hash,
+        ))
     }
 }
 
@@ -231,12 +239,16 @@ mod tests {
         let service = service();
         let stored = service.encrypt_password("secret");
 
-        assert!(service
-            .password_matches("secret", &stored)
-            .expect("the stored value is readable"));
-        assert!(!service
-            .password_matches("wrong", &stored)
-            .expect("the stored value is readable"));
+        assert!(
+            service
+                .password_matches("secret", &stored)
+                .expect("the stored value is readable")
+        );
+        assert!(
+            !service
+                .password_matches("wrong", &stored)
+                .expect("the stored value is readable")
+        );
     }
 
     #[test]
@@ -246,8 +258,16 @@ mod tests {
         let second = service.encrypt_password("secret");
 
         assert_ne!(first, second, "the salt of two stores differs");
-        assert!(service.password_matches("secret", &first).unwrap_or_default());
-        assert!(service.password_matches("secret", &second).unwrap_or_default());
+        assert!(
+            service
+                .password_matches("secret", &first)
+                .unwrap_or_default()
+        );
+        assert!(
+            service
+                .password_matches("secret", &second)
+                .unwrap_or_default()
+        );
     }
 
     #[test]
@@ -259,9 +279,11 @@ mod tests {
             .with_iterations(2_000)
             .with_algorithm(crate::core::crypto::hash::simple_hash::HashAlgorithm::Sha256);
 
-        assert!(changed
-            .password_matches("secret", &stored)
-            .expect("the stored value carries its own parameters"));
+        assert!(
+            changed
+                .password_matches("secret", &stored)
+                .expect("the stored value carries its own parameters")
+        );
     }
 
     #[test]
@@ -288,6 +310,10 @@ mod tests {
         let stored = service.encrypt_password_with_salt("secret", b"a-salt");
         let tampered = format!("{}A", stored);
 
-        assert!(!service.password_matches("secret", &tampered).unwrap_or_default());
+        assert!(
+            !service
+                .password_matches("secret", &tampered)
+                .unwrap_or_default()
+        );
     }
 }

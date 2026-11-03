@@ -64,22 +64,20 @@ impl Display for UsernamePasswordToken {
 mod tests {
     use super::UsernamePasswordToken;
     use crate::core::authc::{
-            authentication_token::AuthenticationToken,
-            remember_me_authentication_token::RememberMeAuthenticationToken,
-        };
+        authentication_token::AuthenticationToken,
+        remember_me_authentication_token::RememberMeAuthenticationToken,
+    };
 
     #[test]
     fn the_principal_is_the_user_name_and_the_credentials_the_password() {
-        let token = UsernamePasswordToken::new(
-            "root".to_string(),
-            "secret".to_string(),
-            false,
-            None,
-        );
+        let token =
+            UsernamePasswordToken::new("root".to_string(), "secret".to_string(), false, None);
 
         assert_eq!(token.get_principal().to_string(), "root");
         assert_eq!(
-            token.get_credentials().map(|credentials| credentials.to_string()),
+            token
+                .get_credentials()
+                .map(|credentials| credentials.to_string()),
             Some("secret".to_string())
         );
         assert!(!token.is_remember_me());

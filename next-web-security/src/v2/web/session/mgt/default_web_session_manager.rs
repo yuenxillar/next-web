@@ -77,6 +77,14 @@ impl DefaultWebSessionManager {
         self.session_id_cookie = Arc::new(cookie);
     }
 
+    /// Enables or disables the `Secure` attribute on the session cookie.
+    /// Enable it when the application is served over HTTPS.
+    pub fn set_session_id_cookie_secure(&mut self, secure: bool) {
+        let mut cookie = SimpleCookie::from(self.session_id_cookie.as_ref());
+        cookie.set_secure(secure);
+        self.session_id_cookie = Arc::new(cookie);
+    }
+
     pub fn is_session_id_cookie_enabled(&self) -> bool {
         self.session_id_cookie_enabled
     }
@@ -112,7 +120,10 @@ impl DefaultWebSessionManager {
         // The session of a login belongs to the whole application: a cookie of
         // the login page alone would not be sent back on the next request, and
         // the client would arrive without the session it was given.
-        cookie.set_path(req.context_path().unwrap_or("/").to_string());
+        if cookie.get_path().is_none() {
+            cookie.set_path(req.context_path().unwrap_or("/").to_string());
+        }
+        cookie.set_secure(cookie.is_secure() || req.is_secure());
         cookie.save_to(None, resp);
 
         trace!(
@@ -123,11 +134,14 @@ impl DefaultWebSessionManager {
         Ok(())
     }
 
-    fn remove_session_id_cookie(&self, req: &dyn HttpRequest, resp: &mut dyn HttpResponse) {
+    pub fn remove_session_id_cookie(&self, req: &dyn HttpRequest, resp: &mut dyn HttpResponse) {
         // The cookie is removed under the path it was written for, so the
         // browser deletes the one it holds.
         let mut cookie = SimpleCookie::from(self.session_id_cookie.as_ref());
-        cookie.set_path(req.context_path().unwrap_or("/").to_string());
+        if cookie.get_path().is_none() {
+            cookie.set_path(req.context_path().unwrap_or("/").to_string());
+        }
+        cookie.set_secure(cookie.is_secure() || req.is_secure());
         cookie.remove_from(req, resp);
     }
 
@@ -279,11 +293,12 @@ impl ValidatingSessionManagerExt for DefaultWebSessionManager {
         error: SessionError,
         req: &mut dyn HttpRequest,
         resp: &mut dyn HttpResponse,
-    ) {
+    ) -> Result<(), SessionError> {
         self.default_session_manager
             .on_expiration(session, error, req, resp)
-            .await;
+            .await?;
         self._on_invalidation(req, resp);
+        Ok(())
     }
     async fn on_invalidation(
         &self,
@@ -291,14 +306,15 @@ impl ValidatingSessionManagerExt for DefaultWebSessionManager {
         ise: SessionError,
         req: &mut dyn HttpRequest,
         resp: &mut dyn HttpResponse,
-    ) {
+    ) -> Result<(), SessionError> {
         self.default_session_manager
             .on_invalidation(session, ise, req, resp)
-            .await;
+            .await?;
         self._on_invalidation(req, resp);
+        Ok(())
     }
 
-    async fn get_active_sessions(&self) -> Vec<Arc<dyn Session>> {
+    async fn get_active_sessions(&self) -> Result<Vec<Arc<dyn Session>>, SessionError> {
         self.default_session_manager.get_active_sessions().await
     }
 }
@@ -334,7 +350,7 @@ impl SessionManager for DefaultWebSessionManager {
     }
 
     async fn get_session(&self, id: &SessionId) -> Result<Arc<dyn Session>, SessionError> {
-        self.default_session_manager.do_get_session(id).await
+        SessionManager::get_session(&self.default_session_manager, id).await
     }
 
     async fn start_session(
@@ -375,12 +391,13 @@ impl NativeSessionManagerExt for DefaultWebSessionManager {
         session: &Arc<dyn Session>,
         req: &mut dyn HttpRequest,
         resp: &mut dyn HttpResponse,
-    ) {
-        self.default_session_manager.on_change(session).await;
+    ) -> Result<(), SessionError> {
+        self.default_session_manager.on_change(session).await?;
         self.remove_session_id_cookie(req, resp);
+        Ok(())
     }
 
-    async fn on_change(&self, session: &Arc<dyn Session>) {
+    async fn on_change(&self, session: &Arc<dyn Session>) -> Result<(), SessionError> {
         self.default_session_manager.on_change(session).await
     }
 }

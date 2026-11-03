@@ -6,10 +6,8 @@ use next_web_core::any::AnyValue;
 use next_web_core::http::HttpMethod;
 use next_web_core::http::{HttpRequest, HttpResponse};
 
-use crate::core::mgt::security_manager::SecurityManager;
 use crate::core::subject::Subject;
 use crate::core::util::redirect_view::RedirectView;
-use crate::web::subject::support::default_web_subject_context::DefaultWebSubjectContext;
 use crate::web::subject::support::web_delegating_subject::{
     DEFAULT_WEB_DELEGATING_SUBJECT_KEY, WebDelegatingSubject,
 };
@@ -129,8 +127,11 @@ impl WebUtils {
 
     pub async fn get_subject(
         req: &mut dyn HttpRequest,
-        resp: &mut dyn HttpResponse,
+        _resp: &mut dyn HttpResponse,
     ) -> Box<dyn Subject> {
+        if let Some(subject) = crate::core::subject::subject_context_holder::current_subject() {
+            return next_web_core::clone_box(subject.as_ref());
+        }
         // The subject the filter chain is serving is the one the call was given,
         // which the proxy binds to the request before the chain runs.
         if let Some(next_web_core::any::AnyValue::BoxedValue(object)) =
@@ -158,12 +159,11 @@ impl WebUtils {
             }
         }
 
-        req.get_attribute(DEFAULT_WEB_DELEGATING_SUBJECT_KEY)
-            .unwrap()
-            .to_value::<Arc<dyn SecurityManager>>()
-            .unwrap()
-            .create_subject(Arc::new(DefaultWebSubjectContext::default()), req, resp)
-            .await
+        // Standalone filters without a proxy run with an anonymous subject.
+        let manager = req.get_attribute(DEFAULT_WEB_DELEGATING_SUBJECT_KEY)
+            .and_then(|value| value.to_value::<Arc<dyn crate::web::mgt::web_security_manager::WebSecurityManager>>())
+            .unwrap_or_else(|| Arc::new(crate::web::mgt::default_web_security_manager::DefaultWebSecurityManager::default()));
+        Box::new(WebDelegatingSubject::new(None, false, None, None, false, manager))
     }
 }
 

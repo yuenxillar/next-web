@@ -48,8 +48,9 @@ impl Display for AllPermission {
 mod tests {
     use super::AllPermission;
     use crate::core::authz::permission::{
-        permission_resolver::PermissionResolver, wildcard_permission::WildcardPermission,
-        wildcard_permission_resolver::WildcardPermissionResolver, Permission,
+        Permission, permission_resolver::PermissionResolver,
+        wildcard_permission::WildcardPermission,
+        wildcard_permission_resolver::WildcardPermissionResolver,
     };
 
     #[test]
@@ -70,7 +71,8 @@ mod tests {
 
     #[test]
     fn a_resolved_wildcard_of_everything_implies_a_permission() {
-        let granted = WildcardPermissionResolver::default().resolve_permission(AllPermission::IDENTIFIER);
+        let granted =
+            WildcardPermissionResolver::default().resolve_permission(AllPermission::IDENTIFIER);
 
         assert!(granted.implies(&WildcardPermission::new("printer:print")));
     }

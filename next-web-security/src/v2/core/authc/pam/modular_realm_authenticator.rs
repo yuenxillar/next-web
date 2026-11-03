@@ -8,12 +8,13 @@ use tracing::{debug, warn};
 
 use crate::core::{
     authc::{
-        authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken,
-        authenticator::Authenticator, logout_aware::LogoutAware,
-        pam::authentication_strategy::{
-            AtLeastOneSuccessfulStrategy, AuthenticationStrategy,
-        },
-        simple_authentication_info::SimpleAuthenticationInfo, AuthenticationError,
+        AuthenticationError,
+        authentication_info::AuthenticationInfo,
+        authentication_token::AuthenticationToken,
+        authenticator::Authenticator,
+        logout_aware::LogoutAware,
+        pam::authentication_strategy::{AtLeastOneSuccessfulStrategy, AuthenticationStrategy},
+        simple_authentication_info::SimpleAuthenticationInfo,
     },
     realm::Realm,
     subject::{
@@ -145,8 +146,11 @@ impl ModularRealmAuthenticator {
         &self,
         token: &dyn AuthenticationToken,
     ) -> Result<Box<dyn AuthenticationInfo>, AuthenticationError> {
-        let supporting: Vec<&Arc<dyn Realm>> =
-            self.realms.iter().filter(|realm| realm.supports(token)).collect();
+        let supporting: Vec<&Arc<dyn Realm>> = self
+            .realms
+            .iter()
+            .filter(|realm| realm.supports(token))
+            .collect();
         let realm_names: Vec<&str> = supporting.iter().map(|realm| realm.get_name()).collect();
         self.authentication_strategy
             .before_all_attempts(&realm_names);
@@ -282,12 +286,12 @@ mod tests {
     use super::ModularRealmAuthenticator;
     use crate::core::{
         authc::{
-            authenticator::Authenticator,
-            username_password_token::UsernamePasswordToken, AuthenticationError,
+            AuthenticationError, authenticator::Authenticator,
+            username_password_token::UsernamePasswordToken,
         },
         realm::{
-            simple_account_realm::{SimpleAccount, SimpleAccountRealm},
             Realm,
+            simple_account_realm::{SimpleAccount, SimpleAccountRealm},
         },
     };
 
@@ -326,7 +330,7 @@ mod tests {
     #[tokio::test]
     async fn an_unknown_account_is_refused_by_the_realm_that_supports_it() {
         let authenticator = ModularRealmAuthenticator::new(vec![
-            Arc::new(realm("iniRealm", false)) as Arc<dyn Realm>
+            Arc::new(realm("iniRealm", false)) as Arc<dyn Realm>,
         ]);
 
         let error = authenticator
@@ -361,7 +365,8 @@ mod tests {
         let authenticator = ModularRealmAuthenticator::new(vec![
             Arc::new(realm("iniRealm", true)) as Arc<dyn Realm>
         ]);
-        let bearer = crate::core::authc::bearer_token::BearerToken::new("a-bearer-token".to_string(), None);
+        let bearer =
+            crate::core::authc::bearer_token::BearerToken::new("a-bearer-token".to_string(), None);
 
         let error = authenticator
             .authenticate(&bearer)
@@ -384,7 +389,9 @@ mod tests {
             .await
             .expect("both realms know the account");
 
-        let principals = info.get_principals().expect("the info names its principals");
+        let principals = info
+            .get_principals()
+            .expect("the info names its principals");
         let realm_names = principals.get_realm_names().expect("the realms are named");
         assert_eq!(realm_names.len(), 2);
         assert!(realm_names.contains("firstRealm"));
@@ -407,13 +414,16 @@ mod tests {
             .err()
             .expect("one realm did not authenticate the account");
 
-        assert!(matches!(error, AuthenticationError::Custom(message) if message.contains("secondRealm")));
+        assert!(
+            matches!(error, AuthenticationError::Custom(message) if message.contains("secondRealm"))
+        );
     }
 
     #[tokio::test]
     async fn a_wrong_password_is_refused_by_the_account_realm() {
-        let authenticator =
-            ModularRealmAuthenticator::new(vec![Arc::new(realm("iniRealm", true)) as Arc<dyn Realm>]);
+        let authenticator = ModularRealmAuthenticator::new(vec![
+            Arc::new(realm("iniRealm", true)) as Arc<dyn Realm>
+        ]);
 
         let error = authenticator
             .authenticate(&token("root", "wrong"))
@@ -421,7 +431,9 @@ mod tests {
             .err()
             .expect("the password is not the stored one");
 
-        assert!(matches!(error, AuthenticationError::Custom(message) if message.contains("iniRealm")));
+        assert!(
+            matches!(error, AuthenticationError::Custom(message) if message.contains("iniRealm"))
+        );
     }
 
     #[tokio::test]

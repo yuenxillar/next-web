@@ -225,8 +225,14 @@ mod tests {
 
     #[test]
     fn the_identifier_is_the_normalized_string() {
-        assert_eq!(WildcardPermission::new(" Printer:Print ").identifier(), "printer:print");
-        assert_eq!(WildcardPermission::new("printer:print").to_string(), "printer:print");
+        assert_eq!(
+            WildcardPermission::new(" Printer:Print ").identifier(),
+            "printer:print"
+        );
+        assert_eq!(
+            WildcardPermission::new("printer:print").to_string(),
+            "printer:print"
+        );
     }
 
     #[test]

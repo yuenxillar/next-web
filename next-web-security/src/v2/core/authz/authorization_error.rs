@@ -1,5 +1,7 @@
 use std::{error::Error, fmt::Display};
 
+use crate::core::session::SessionError;
+
 /// The reason a subject was not allowed to do what it asked for.
 ///
 /// Shiro separates the two cases an application answers differently: the subject
@@ -10,6 +12,8 @@ pub enum AuthorizationError {
     Unauthorized(String),
     /// The subject is authenticated but does not hold the right it asked for.
     Forbidden(String),
+    /// A session store or session lifecycle operation failed.
+    Session(SessionError),
 }
 
 impl AuthorizationError {
@@ -35,6 +39,7 @@ impl AuthorizationError {
     pub fn message(&self) -> &str {
         match self {
             Self::Unauthorized(message) | Self::Forbidden(message) => message,
+            Self::Session(error) => error.message(),
         }
     }
 }
@@ -50,7 +55,14 @@ impl Display for AuthorizationError {
             AuthorizationError::Forbidden(message) => {
                 write!(f, "The subject is not permitted: {message}")
             }
+            AuthorizationError::Session(error) => write!(f, "Session operation failed: {error}"),
         }
+    }
+}
+
+impl From<SessionError> for AuthorizationError {
+    fn from(error: SessionError) -> Self {
+        Self::Session(error)
     }
 }
 

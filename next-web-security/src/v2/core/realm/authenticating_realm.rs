@@ -1,27 +1,25 @@
-use std::{
-    sync::{
-        atomic::{AtomicUsize, Ordering},
-        Arc, OnceLock,
-    },
+use std::sync::{
+    Arc, OnceLock,
+    atomic::{AtomicUsize, Ordering},
 };
 
 use dashmap::DashMap;
-use next_web_core::{async_trait, Required};
+use next_web_core::{Required, async_trait};
 use tracing::{debug, trace};
 
 use crate::core::{
     authc::{
-        authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken,
+        AuthenticationError, authentication_info::AuthenticationInfo,
+        authentication_token::AuthenticationToken,
         credential::credentials_matcher::CredentialsMatcher, logout_aware::LogoutAware,
-        AuthenticationError,
     },
     cache::{
         cache_manager::CacheManager, cache_manager_aware::CacheManagerAware,
         default_cache_manager::DefaultCacheManager,
     },
     realm::{
-        caching_realm::{CachingRealm, CachingRealmSupport},
         Realm,
+        caching_realm::{CachingRealm, CachingRealmSupport},
     },
     subject::principal_collection::PrincipalCollection,
     util::object::Object,
@@ -50,7 +48,6 @@ where
 
 impl AuthenticatingRealm {
     const DEFAULT_AUTHENTICATION_CACHE_SUFFIX: &str = ".authenticationCache";
-
 
     pub fn new(
         cache_manager: Option<DefaultCacheManager>,
@@ -185,12 +182,13 @@ impl AuthenticatingRealm {
         }
 
         let cache = self.get_available_authentication_cache();
-        let key = self.get_authentication_cache_key_from_token(token).to_string();
+        let key = self
+            .get_authentication_cache_key_from_token(token)
+            .to_string();
 
         trace!(
             "Cached AuthenticationInfo for continued authentication.  key=[{}], value=[{}].",
-            key,
-            info
+            key, info
         );
 
         if let Some(cache) = cache {
@@ -297,8 +295,6 @@ impl AuthenticatingRealm {
             }
         }
     }
-
-
 }
 
 impl Default for AuthenticatingRealm {

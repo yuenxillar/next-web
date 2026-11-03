@@ -27,8 +27,8 @@ use crate::core::{
     },
     authz::authorizer::Authorizer,
     realm::{
-        simple_account_realm::{SimpleAccount, SimpleAccountRealm},
         Realm,
+        simple_account_realm::{SimpleAccount, SimpleAccountRealm},
     },
 };
 
@@ -62,10 +62,16 @@ impl Display for IniRealmError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::MalformedLine { line, text } => {
-                write!(f, "Line {line} of the document is not `name = value`: {text}")
+                write!(
+                    f,
+                    "Line {line} of the document is not `name = value`: {text}"
+                )
             }
             Self::UnknownSection { line, name } => {
-                write!(f, "Line {line} of the document opens the unknown section [{name}]")
+                write!(
+                    f,
+                    "Line {line} of the document opens the unknown section [{name}]"
+                )
             }
             Self::ValueOutsideSection { line } => {
                 write!(f, "Line {line} of the document is outside a section")
@@ -122,7 +128,10 @@ impl IniRealm {
                 continue;
             }
 
-            if let Some(name) = text.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')) {
+            if let Some(name) = text
+                .strip_prefix('[')
+                .and_then(|rest| rest.strip_suffix(']'))
+            {
                 let name = name.trim();
                 match name.to_ascii_lowercase().as_str() {
                     "users" => section = Some("users"),
@@ -244,9 +253,7 @@ mod tests {
 
     use super::{IniRealm, IniRealmError};
     use crate::core::{
-        authc::{
-            authenticator::Authenticator, username_password_token::UsernamePasswordToken,
-        },
+        authc::{authenticator::Authenticator, username_password_token::UsernamePasswordToken},
         authz::{authorizer::Authorizer, modular_realm_authorizer::ModularRealmAuthorizer},
         realm::Realm,
         util::object::Object,
@@ -277,7 +284,10 @@ auditor = audit:read
         assert_eq!(realm.get_name(), "iniRealm");
         assert_eq!(realm.account_realm().accounts().len(), 3);
         assert_eq!(
-            realm.account_realm().get_account("root").map(|account| account.roles().len()),
+            realm
+                .account_realm()
+                .get_account("root")
+                .map(|account| account.roles().len()),
             Some(1)
         );
         assert_eq!(
@@ -289,70 +299,94 @@ auditor = audit:read
             Some(3)
         );
         // A user without a role holds no permission.
-        assert!(realm
-            .account_realm()
-            .get_account("guest")
-            .map(|account| account.permissions().is_empty())
-            .unwrap_or_default());
+        assert!(
+            realm
+                .account_realm()
+                .get_account("guest")
+                .map(|account| account.permissions().is_empty())
+                .unwrap_or_default()
+        );
     }
 
     #[tokio::test]
     async fn a_login_of_the_document_authorizes_with_its_roles() {
         let realm = Arc::new(IniRealm::new(DOCUMENT).expect("the document is read"));
-        let authenticator = crate::core::authc::pam::modular_realm_authenticator::ModularRealmAuthenticator::new(
-            vec![realm.clone() as Arc<dyn Realm>],
-        );
-        let authorizer = ModularRealmAuthorizer::new(vec![realm
-            .as_authorizer()
-            .expect("the realm authorizes")]);
+        let authenticator =
+            crate::core::authc::pam::modular_realm_authenticator::ModularRealmAuthenticator::new(
+                vec![realm.clone() as Arc<dyn Realm>],
+            );
+        let authorizer =
+            ModularRealmAuthorizer::new(vec![realm.as_authorizer().expect("the realm authorizes")]);
 
         let info = authenticator
             .authenticate(&token("root", "secret"))
             .await
             .expect("the account is in the document");
-        let principals = info.get_principals().expect("the info names its principals");
+        let principals = info
+            .get_principals()
+            .expect("the info names its principals");
 
         assert!(authorizer.is_permitted_from_str(Some(principals.as_ref()), "user:delete"));
         assert!(authorizer.has_role(Some(principals.as_ref()), "admin"));
-        assert!(authorizer
-            .check_permission_from_str(Some(principals.as_ref()), "audit:read")
-            .is_err());
+        assert!(
+            authorizer
+                .check_permission_from_str(Some(principals.as_ref()), "audit:read")
+                .is_err()
+        );
     }
 
     #[tokio::test]
     async fn a_password_the_document_does_not_hold_is_refused() {
         let realm = IniRealm::new(DOCUMENT).expect("the document is read");
-        let authenticator = crate::core::authc::pam::modular_realm_authenticator::ModularRealmAuthenticator::new(
-            vec![Arc::new(realm) as Arc<dyn Realm>],
-        );
+        let authenticator =
+            crate::core::authc::pam::modular_realm_authenticator::ModularRealmAuthenticator::new(
+                vec![Arc::new(realm) as Arc<dyn Realm>],
+            );
 
-        assert!(authenticator
-            .authenticate(&token("root", "not-the-secret"))
-            .await
-            .err()
-            .is_some());
+        assert!(
+            authenticator
+                .authenticate(&token("root", "not-the-secret"))
+                .await
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn a_line_that_is_not_a_pair_is_refused() {
-        let error = IniRealm::new("[users]\nroot secret\n").err().expect("the line has no `=`");
+        let error = IniRealm::new("[users]\nroot secret\n")
+            .err()
+            .expect("the line has no `=`");
 
-        assert!(matches!(error, IniRealmError::MalformedLine { line: 2, .. }));
+        assert!(matches!(
+            error,
+            IniRealmError::MalformedLine { line: 2, .. }
+        ));
         assert!(error.to_string().contains("line 2") || error.to_string().contains("Line 2"));
     }
 
     #[test]
     fn a_section_the_realm_does_not_know_is_refused() {
-        let error = IniRealm::new("[accounts]\nroot = secret\n").err().expect("the section is unknown");
+        let error = IniRealm::new("[accounts]\nroot = secret\n")
+            .err()
+            .expect("the section is unknown");
 
-        assert!(matches!(error, IniRealmError::UnknownSection { line: 1, .. }));
+        assert!(matches!(
+            error,
+            IniRealmError::UnknownSection { line: 1, .. }
+        ));
     }
 
     #[test]
     fn a_value_outside_a_section_is_refused() {
-        let error = IniRealm::new("root = secret\n").err().expect("there is no section");
+        let error = IniRealm::new("root = secret\n")
+            .err()
+            .expect("there is no section");
 
-        assert!(matches!(error, IniRealmError::ValueOutsideSection { line: 1 }));
+        assert!(matches!(
+            error,
+            IniRealmError::ValueOutsideSection { line: 1 }
+        ));
     }
 
     #[tokio::test]

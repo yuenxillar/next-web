@@ -62,6 +62,15 @@ impl AdviceFilterExt for UserFilter {
             .pre_handle(request, response, ext)
             .await
     }
+
+    fn apply_login_url(&mut self, login_url: &str) -> bool {
+        if self.get_login_url() != AccessControlFilter::<()>::DEFAULT_LOGIN_URL {
+            return false;
+        }
+
+        self.set_login_url(login_url);
+        true
+    }
 }
 
 impl Required<OncePerRequestFilter> for UserFilter {

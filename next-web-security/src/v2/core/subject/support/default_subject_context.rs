@@ -7,9 +7,9 @@ use crate::core::{
         authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken,
         bearer_token::BearerToken, host_authentication_token::HostAuthenticationToken,
     },
-    session::{Session, SessionId},
+    session::{Session, SessionId, SessionError},
     subject::{
-        principal_collection::PrincipalCollection, subject_context::SubjectContext, Subject,
+        Subject, principal_collection::PrincipalCollection, subject_context::SubjectContext,
     },
     util::{
         map_context::MapContext,
@@ -48,7 +48,6 @@ impl DefaultSubjectContext {
         "{}_AUTHENTICATED_SESSION_KEY",
         std::any::type_name::<Self>()
     ));
-
 
     const SESSION_ID: &str = stringify!(format!("{}.SESSION_ID", std::any::type_name::<Self>()));
 
@@ -156,22 +155,22 @@ impl SubjectContext for DefaultSubjectContext {
         self.security_manager.as_ref()
     }
 
-    async fn resolve_principals(&self) -> Option<Arc<dyn PrincipalCollection>> {
+    async fn resolve_principals(&self) -> Result<Option<Arc<dyn PrincipalCollection>>, SessionError> {
         if let Some(principals) = self.get_principals() {
-            return Some(principals.clone());
+            return Ok(Some(principals.clone()));
         }
 
         // The principals of the login that just happened.
         if let Some(info) = self.get_authentication_info() {
             if let Some(principals) = info.get_principals() {
-                return Some(principals.clone());
+                return Ok(Some(principals.clone()));
             }
         }
 
         // The principals of the subject the context was built from.
         if let Some(subject) = self.get_subject() {
             if let Some(principals) = subject.get_principals().await {
-                return Some(principals.clone());
+                return Ok(Some(principals.clone()));
             }
         }
 
@@ -179,15 +178,15 @@ impl SubjectContext for DefaultSubjectContext {
         if let Some(session) = self.resolve_session() {
             let principals = session
                 .get_attribute(Self::PRINCIPALS_SESSION_KEY)
-                .await
+                .await?
                 .and_then(|value| value.to_value::<Arc<dyn PrincipalCollection>>().cloned());
 
             if let Some(principals) = principals {
-                return Some(principals);
+                return Ok(Some(principals));
             }
         }
 
-        None
+        Ok(None)
     }
 
     fn get_session(&self) -> Option<&Arc<dyn Session>> {
@@ -233,32 +232,18 @@ impl SubjectContext for DefaultSubjectContext {
         self.set_value(Self::SESSION_CREATION_ENABLED, Object::Bool(enabled));
     }
 
-    async fn resolve_authenticated(&self) -> bool {
-        let mut authc = self
-            .map_context
-            .get(Self::AUTHENTICATED)
-            .map(|value| value.as_bool())
-            .unwrap_or_default();
-
-        if authc.is_none() {
-            //see if there is an AuthenticationInfo object.  If so, the very presence of one indicates a successful
-            //authentication attempt:
-            authc.replace(self.get_authentication_info().is_some());
+    async fn resolve_authenticated(&self) -> Result<bool, SessionError> {
+        if self.is_authenticated() || self.get_authentication_info().is_some() {
+            return Ok(true);
         }
-
-        if let Some(authc) = authc {
-            if !authc {
-                if let Some(session) = self.resolve_session() {
-                    return session
-                        .get_attribute(Self::AUTHENTICATED_SESSION_KEY)
-                        .await
-                        .map(|value| value.as_boolean().unwrap_or_default())
-                        .unwrap_or_default();
-                }
-            }
+        if let Some(session) = self.resolve_session() {
+            return Ok(session
+                .get_attribute(Self::AUTHENTICATED_SESSION_KEY)
+                .await?
+                .and_then(|value| value.as_boolean())
+                .unwrap_or_default());
         }
-
-        false
+        Ok(false)
     }
 
     fn get_authentication_info(&self) -> Option<&dyn AuthenticationInfo> {
@@ -310,14 +295,16 @@ impl SubjectContext for DefaultSubjectContext {
                 if let Some(host_authentication_token) =
                     (token as &dyn Any).downcast_ref::<BearerToken>()
                 {
-                    host = host_authentication_token.get_host().map(ToString::to_string);
+                    host = host_authentication_token
+                        .get_host()
+                        .map(ToString::to_string);
                 }
             }
         }
 
         if host.is_none() {
             if let Some(session) = self.resolve_session() {
-                host = session.host().await;
+                host = session.host().await.ok().flatten();
             }
         }
 

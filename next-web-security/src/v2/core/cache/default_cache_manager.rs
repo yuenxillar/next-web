@@ -102,10 +102,7 @@ mod tests {
         let cache = manager
             .get_cache("authenticationCache")
             .expect("the cache exists");
-        assert_eq!(
-            cache.get("root").and_then(Object::as_str),
-            Some("info")
-        );
+        assert_eq!(cache.get("root").and_then(Object::as_str), Some("info"));
         assert!(manager.get_cache("missing").is_none());
     }
 

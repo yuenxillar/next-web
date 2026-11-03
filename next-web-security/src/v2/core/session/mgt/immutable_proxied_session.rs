@@ -3,7 +3,7 @@ use std::sync::Arc;
 use next_web_core::async_trait;
 
 use crate::core::session::{
-    proxied_session::ProxiedSession, Session, SessionError, SessionId, SessionValue,
+    Session, SessionError, SessionId, SessionValue, proxied_session::ProxiedSession,
 };
 
 #[derive(Clone)]
@@ -29,11 +29,11 @@ impl Session for ImmutableProxiedSession {
         self.0.id()
     }
 
-    async fn start_timestamp(&self) -> i64 {
+    async fn start_timestamp(&self) -> Result<i64, SessionError> {
         self.0.start_timestamp().await
     }
 
-    async fn last_access_time(&self) -> Option<i64> {
+    async fn last_access_time(&self) -> Result<Option<i64>, SessionError> {
         self.0.last_access_time().await
     }
 
@@ -45,7 +45,7 @@ impl Session for ImmutableProxiedSession {
         self.error()
     }
 
-    async fn host(&self) -> Option<String> {
+    async fn host(&self) -> Result<Option<String>, SessionError> {
         self.0.host().await
     }
 
@@ -61,7 +61,7 @@ impl Session for ImmutableProxiedSession {
         self.0.attribute_keys().await
     }
 
-    async fn get_attribute(&self, key: &str) -> Option<SessionValue> {
+    async fn get_attribute(&self, key: &str) -> Result<Option<SessionValue>, SessionError> {
         self.0.get_attribute(key).await
     }
 
@@ -71,6 +71,10 @@ impl Session for ImmutableProxiedSession {
 
     async fn remove_attribute(&self, _key: &str) -> Result<Option<SessionValue>, SessionError> {
         self.error()
+    }
+
+    fn validate(&self) -> Result<(), SessionError> {
+        self.0.validate()
     }
 }
 

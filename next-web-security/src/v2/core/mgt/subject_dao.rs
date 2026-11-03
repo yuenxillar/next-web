@@ -1,4 +1,5 @@
 use next_web_core::async_trait;
+use crate::core::session::SessionError;
 
 #[cfg(not(feature = "web"))]
 use crate::core::subject::Subject;
@@ -16,9 +17,9 @@ pub trait SubjectDAO
 where
     Self: Send + Sync,
 {
-    async fn save(&self, subject: &dyn Subject);
+    async fn save(&self, subject: &dyn Subject) -> Result<(), SessionError>;
 
-    async fn delete(&self, subject: &dyn Subject);
+    async fn delete(&self, subject: &dyn Subject) -> Result<(), SessionError>;
 }
 
 #[cfg(feature = "web")]
@@ -27,7 +28,7 @@ pub trait SubjectDAO
 where
     Self: Send + Sync,
 {
-    async fn save(&self, subject: &dyn WebSubject);
+    async fn save(&self, subject: &dyn WebSubject) -> Result<(), SessionError>;
 
-    async fn delete(&self, subject: &dyn WebSubject);
+    async fn delete(&self, subject: &dyn WebSubject) -> Result<(), SessionError>;
 }

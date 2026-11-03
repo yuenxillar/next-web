@@ -1,6 +1,7 @@
 pub mod principal_collection;
 pub mod simple_principal_collection;
 pub mod subject_context;
+pub mod subject_context_holder;
 pub mod support;
 
 use std::{any::Any, sync::Arc};
@@ -8,15 +9,13 @@ use std::{any::Any, sync::Arc};
 #[cfg(feature = "web")]
 use next_web_core::http::{HttpRequest, HttpResponse};
 use next_web_core::{
-    async_trait,
+    DynClone, async_trait,
     error::{BoxError, IllegalStateError},
-    DynClone,
 };
 use principal_collection::PrincipalCollection;
 
-
 use super::{
-    authc::{authentication_token::AuthenticationToken, AuthenticationError},
+    authc::{AuthenticationError, authentication_token::AuthenticationToken},
     authz::authorization_error::AuthorizationError,
     session::Session,
     util::object::Object,
@@ -50,7 +49,10 @@ where
 
     // === 会话 ===
     fn get_session(&self) -> Option<&Arc<dyn Session>>;
-    async fn get_session_or_create(&mut self, create: bool) -> Option<Arc<dyn Session>>;
+    async fn get_session_or_create(
+        &mut self,
+        create: bool,
+    ) -> Result<Option<Arc<dyn Session>>, super::session::SessionError>;
 
     // === 登录/登出 ===
     async fn login(

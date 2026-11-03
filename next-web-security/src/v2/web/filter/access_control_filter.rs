@@ -125,7 +125,7 @@ impl DerefMut for AccessControlFilter {
 impl Default for AccessControlFilter {
     fn default() -> Self {
         Self {
-            login_url: String::from("/login"),
+            login_url: String::from(Self::DEFAULT_LOGIN_URL),
             // security_manager: Default::default(),
             path_matching_filter: Default::default(),
         }

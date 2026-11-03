@@ -50,6 +50,14 @@ impl CookieRememberMeManager {
         self.cookie = Arc::new(cookie);
     }
 
+    /// Enables or disables the `Secure` attribute on the remember-me cookie.
+    /// Enable it when the application is served over HTTPS.
+    pub fn set_cookie_secure(&mut self, secure: bool) {
+        let mut cookie = SimpleCookie::from(self.cookie.as_ref());
+        cookie.set_secure(secure);
+        self.cookie = Arc::new(cookie);
+    }
+
     fn is_identity_removed(&self, req: &dyn HttpRequest) -> bool {
         if let Some(removed) = req
             .get_attribute(WebUtils::IDENTITY_REMOVED_KEY)

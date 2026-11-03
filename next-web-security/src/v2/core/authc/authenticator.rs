@@ -1,8 +1,8 @@
 use next_web_core::async_trait;
 
 use super::{
-    authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken,
-    AuthenticationError,
+    AuthenticationError, authentication_info::AuthenticationInfo,
+    authentication_token::AuthenticationToken,
 };
 
 /// The part of a security manager that turns a token into an authentication.

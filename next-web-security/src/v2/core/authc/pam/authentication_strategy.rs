@@ -1,7 +1,7 @@
 //! Shiro's authentication strategies: what a multi-realm configuration requires
 //! of the realms it asks.
 
-use crate::core::authc::{authentication_info::AuthenticationInfo, AuthenticationError};
+use crate::core::authc::{AuthenticationError, authentication_info::AuthenticationInfo};
 
 /// What a configuration of several realms requires of them.
 ///
@@ -205,8 +205,7 @@ mod tests {
     use super::{AllSuccessfulStrategy, AtLeastOneSuccessfulStrategy, AuthenticationStrategy};
     use crate::core::{
         authc::simple_authentication_info::SimpleAuthenticationInfo,
-        subject::simple_principal_collection::SimplePrincipalCollection,
-        util::object::Object,
+        subject::simple_principal_collection::SimplePrincipalCollection, util::object::Object,
     };
 
     fn info() -> SimpleAuthenticationInfo {
@@ -226,15 +225,16 @@ mod tests {
         let strategy = FirstSuccessfulStrategy;
         let info = info();
 
-        assert!(strategy.should_continue(&[]), "the first realm is always asked");
+        assert!(
+            strategy.should_continue(&[]),
+            "the first realm is always asked"
+        );
         assert!(strategy.after_attempt("first", Some(&info)).is_ok());
         assert!(
             !strategy.should_continue(&["first".to_string()]),
             "the realms after the first success are not asked"
         );
-        assert!(strategy
-            .after_all_attempts(&["first".to_string()])
-            .is_ok());
+        assert!(strategy.after_all_attempts(&["first".to_string()]).is_ok());
         assert!(strategy.after_all_attempts(&[]).is_err());
         assert_eq!(strategy.name(), "FirstSuccessfulStrategy");
     }
@@ -255,9 +255,7 @@ mod tests {
 
         assert!(strategy.after_attempt("first", Some(&info)).is_ok());
         assert!(strategy.after_attempt("second", None).is_ok());
-        assert!(strategy
-            .after_all_attempts(&["first".to_string()])
-            .is_ok());
+        assert!(strategy.after_all_attempts(&["first".to_string()]).is_ok());
         assert!(strategy.after_all_attempts(&[]).is_err());
         assert_eq!(strategy.name(), "AtLeastOneSuccessfulStrategy");
     }
@@ -272,9 +270,11 @@ mod tests {
             .after_attempt("second", None)
             .expect_err("the strategy refuses a realm that did not authenticate");
         assert!(error.to_string().contains("second"));
-        assert!(strategy
-            .after_all_attempts(&["first".to_string(), "second".to_string()])
-            .is_ok());
+        assert!(
+            strategy
+                .after_all_attempts(&["first".to_string(), "second".to_string()])
+                .is_ok()
+        );
         assert!(strategy.after_all_attempts(&[]).is_err());
         assert_eq!(strategy.name(), "AllSuccessfulStrategy");
     }

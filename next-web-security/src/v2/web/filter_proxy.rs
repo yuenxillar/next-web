@@ -23,7 +23,7 @@ use next_web_core::{
 };
 
 use crate::core::util::nameable::Nameable;
-use tracing::error;
+
 
 #[derive(Clone)]
 pub struct FilterProxy {
@@ -55,7 +55,7 @@ impl FilterProxy {
         &self,
         req: &mut dyn HttpRequest,
         resp: &mut dyn HttpResponse,
-    ) -> Box<dyn WebSubject> {
+    ) -> Result<Box<dyn WebSubject>, crate::core::session::SessionError> {
         self.security_manager
             .create_subject(
                 Arc::new(DefaultSubjectContext::from_security_manager(
@@ -89,16 +89,11 @@ impl FilterProxy {
         resolver.get_chain(req, res, orig_chain)
     }
 
-    pub async fn update_session_last_access_time(&self, subject: &mut dyn Subject) {
-        let session = subject.get_session();
-        if let Some(session) = session {
-            if let Err(err) = session.touch().await {
-                error!(
-                    "session.touch() method invocation has failed.  Unable to update the corresponding session's last access time based on the incoming request. error: {:?}",
-                    err
-                )
-            }
+    pub async fn update_session_last_access_time(&self, subject: &dyn Subject) -> Result<(), crate::core::session::SessionError> {
+        if let Some(session) = subject.get_session() {
+            session.touch().await?;
         }
+        Ok(())
     }
     pub async fn execute_chain<'a>(
         &'a self,
@@ -133,7 +128,10 @@ impl HttpFilter for FilterProxy {
     ) -> Result<(), FilterError> {
         req.ready();
 
-        let mut subject = self.create_subject(req, resp).await;
+        let mut subject = self.create_subject(req, resp).await.map_err(|error| {
+            resp.set_status_code(next_web_core::http::StatusCode::INTERNAL_SERVER_ERROR);
+            FilterError::from(Box::new(error) as next_web_core::error::BoxError)
+        })?;
 
         // The subject serves this call: it is given the request and a response of
         // its own, shared by `Arc`, so a filter that works through the subject
@@ -142,19 +140,21 @@ impl HttpFilter for FilterProxy {
         let call_response = Arc::new(Mutex::new(HttpResponseShare::default()));
         subject.attach_shared_context(Arc::new(req.shared().clone()), call_response.clone());
 
-        self.update_session_last_access_time(subject.as_mut()).await;
+        self.update_session_last_access_time(subject.as_ref()).await
+            .map_err(|error| FilterError::from(Box::new(error) as next_web_core::error::BoxError))?;
 
         // The filters of the chain reach the subject of the call through the
         // request: the binding is what makes `roles`, `perms` and `user` check the
         // subject that is actually serving this request.
+        let subject: Arc<dyn WebSubject> = Arc::from(subject);
         req.set_attribute(
             crate::core::util::web::WebUtils::SHARED_SUBJECT_KEY,
-            next_web_core::any::AnyValue::BoxedValue(Box::new(Arc::<dyn WebSubject>::from(
-                subject,
-            ))),
+            next_web_core::any::AnyValue::BoxedValue(Box::new(subject.clone())),
         );
-
-        let chain_result = self.execute_chain(req, resp, orig_chain).await;
+        let bound: Arc<dyn Subject> = subject;
+        let chain_result = crate::core::subject::subject_context_holder::with_subject(
+            bound, self.execute_chain(req, resp, orig_chain)
+        ).await;
         req.remove_attribute(crate::core::util::web::WebUtils::SHARED_SUBJECT_KEY);
         chain_result?;
 

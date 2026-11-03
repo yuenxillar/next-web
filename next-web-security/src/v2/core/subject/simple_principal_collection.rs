@@ -7,9 +7,7 @@ use std::{
 
 use next_web_core::Id;
 
-use crate::core::{
-    subject::principal_collection::PrincipalCollection, util::object::Object,
-};
+use crate::core::{subject::principal_collection::PrincipalCollection, util::object::Object};
 
 /// The principals of a subject, kept in memory and grouped by realm name.
 ///
@@ -44,10 +42,7 @@ impl SimplePrincipalCollection {
     ///
     /// * `principals` - The principals the realm authenticated.
     /// * `realm_name` - The name of the realm that authenticated them.
-    pub fn new(
-        principals: impl IntoIterator<Item = Object>,
-        realm_name: impl ToString,
-    ) -> Self {
+    pub fn new(principals: impl IntoIterator<Item = Object>, realm_name: impl ToString) -> Self {
         let mut collection = Self::default();
         for principal in principals {
             collection.add(principal, realm_name.to_string());
@@ -81,9 +76,7 @@ impl SimplePrincipalCollection {
             .find(|(name, _)| name == &realm_name)
         {
             Some((_, principals)) => principals.push(principal),
-            None => self
-                .principals_by_realm
-                .push((realm_name, vec![principal])),
+            None => self.principals_by_realm.push((realm_name, vec![principal])),
         }
 
         self.identifier = self
@@ -146,6 +139,20 @@ impl PrincipalCollection for SimplePrincipalCollection {
     fn is_empty(&self) -> bool {
         self.principals_by_realm.is_empty()
     }
+
+    fn persistent_values(&self) -> Option<Vec<(String, Vec<String>)>> {
+        Some(
+            self.principals_by_realm
+                .iter()
+                .map(|(realm, principals)| {
+                    (
+                        realm.clone(),
+                        principals.iter().map(ToString::to_string).collect(),
+                    )
+                })
+                .collect(),
+        )
+    }
 }
 
 impl Id for SimplePrincipalCollection {
@@ -195,10 +202,7 @@ mod tests {
         assert!(realm_names.contains("iniRealm"));
         assert!(realm_names.contains("ldapRealm"));
 
-        assert_eq!(
-            principals.from_realm("ldapRealm").map(|p| p.len()),
-            Some(1)
-        );
+        assert_eq!(principals.from_realm("ldapRealm").map(|p| p.len()), Some(1));
         assert!(principals.from_realm("unknown").is_none());
     }
 

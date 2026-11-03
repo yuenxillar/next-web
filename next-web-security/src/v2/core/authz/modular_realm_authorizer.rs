@@ -251,7 +251,7 @@ mod tests {
             authorization_info::AuthorizationInfo,
             authorizer::Authorizer,
             permission::{
-                permission_resolver::PermissionResolver, Permission, WildcardPermissionResolver,
+                Permission, WildcardPermissionResolver, permission_resolver::PermissionResolver,
             },
             simple_authorization_info::SimpleAuthorizationInfo,
         },
@@ -495,10 +495,12 @@ mod tests {
         ]);
         let principals = principals("root");
 
-        assert!(authorizer.is_permitted_all_from_str(
-            Some(principals.as_ref()),
-            &["printer:print", "user:read"]
-        ));
+        assert!(
+            authorizer.is_permitted_all_from_str(
+                Some(principals.as_ref()),
+                &["printer:print", "user:read"]
+            )
+        );
         assert!(!authorizer.is_permitted_all_from_str(
             Some(principals.as_ref()),
             &["printer:print", "user:write"]
@@ -509,9 +511,11 @@ mod tests {
 
     #[test]
     fn a_refused_check_reports_the_right_it_asked_for() {
-        let authorizer = ModularRealmAuthorizer::new(vec![
-            Arc::new(authorizer("root", &["admin"], &["printer:*"])) as Arc<dyn Authorizer>,
-        ]);
+        let authorizer = ModularRealmAuthorizer::new(vec![Arc::new(authorizer(
+            "root",
+            &["admin"],
+            &["printer:*"],
+        )) as Arc<dyn Authorizer>]);
         let principals = principals("root");
 
         let error = authorizer
@@ -519,19 +523,25 @@ mod tests {
             .expect_err("the permission is not granted");
         assert_eq!(error.message(), "user:read");
 
-        assert!(authorizer
-            .check_role(Some(principals.as_ref()), "admin")
-            .is_ok());
-        assert!(authorizer
-            .check_roles(Some(principals.as_ref()), &["admin", "auditor"])
-            .is_err());
+        assert!(
+            authorizer
+                .check_role(Some(principals.as_ref()), "admin")
+                .is_ok()
+        );
+        assert!(
+            authorizer
+                .check_roles(Some(principals.as_ref()), &["admin", "auditor"])
+                .is_err()
+        );
     }
 
     #[test]
     fn a_realm_ignores_the_principals_it_did_not_authenticate() {
-        let authorizer = ModularRealmAuthorizer::new(vec![
-            Arc::new(authorizer("root", &["admin"], &["printer:*"])) as Arc<dyn Authorizer>,
-        ]);
+        let authorizer = ModularRealmAuthorizer::new(vec![Arc::new(authorizer(
+            "root",
+            &["admin"],
+            &["printer:*"],
+        )) as Arc<dyn Authorizer>]);
 
         assert!(!authorizer.is_permitted_from_str(Some(principals("other").as_ref()), "printer:*"));
         assert!(!authorizer.is_permitted_from_str(None, "printer:*"));
@@ -544,20 +554,25 @@ mod tests {
 
         assert!(authorizer.is_empty());
         assert!(!authorizer.is_permitted_from_str(Some(principals.as_ref()), "printer:*"));
-        assert!(authorizer
-            .check_permission_from_str(Some(principals.as_ref()), "printer:*")
-            .is_err());
-        assert!(authorizer
-            .check_roles(Some(principals.as_ref()), &["admin"])
-            .is_err());
+        assert!(
+            authorizer
+                .check_permission_from_str(Some(principals.as_ref()), "printer:*")
+                .is_err()
+        );
+        assert!(
+            authorizer
+                .check_roles(Some(principals.as_ref()), &["admin"])
+                .is_err()
+        );
     }
 
     #[test]
     fn the_roles_and_the_permissions_of_one_realm_are_readable() {
-        let authorizer = ModularRealmAuthorizer::new(vec![
-            Arc::new(authorizer("root", &["admin", "user"], &["printer:print"]))
-                as Arc<dyn Authorizer>,
-        ]);
+        let authorizer = ModularRealmAuthorizer::new(vec![Arc::new(authorizer(
+            "root",
+            &["admin", "user"],
+            &["printer:print"],
+        )) as Arc<dyn Authorizer>]);
         let principals = principals("root");
 
         assert_eq!(

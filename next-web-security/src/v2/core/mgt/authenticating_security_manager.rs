@@ -1,12 +1,12 @@
 use std::{any::Any, sync::Arc};
 
-use next_web_core::{async_trait, Required};
+use next_web_core::{Required, async_trait};
 
 use crate::core::{
     authc::{
-        authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken,
-        authenticator::Authenticator, pam::modular_realm_authenticator::ModularRealmAuthenticator,
-        AuthenticationError,
+        AuthenticationError, authentication_info::AuthenticationInfo,
+        authentication_token::AuthenticationToken, authenticator::Authenticator,
+        pam::modular_realm_authenticator::ModularRealmAuthenticator,
     },
     cache::{
         cache_manager::CacheManager, cache_manager_aware::CacheManagerAware,
@@ -17,7 +17,7 @@ use crate::core::{
         support::default_event_bus::DefaultEventBus,
     },
     mgt::realm_security_manager::RealmSecurityManager,
-    realm::{simple_account_realm::SimpleAccountRealm, Realm},
+    realm::{Realm, simple_account_realm::SimpleAccountRealm},
     util::destroyable::Destroyable,
 };
 

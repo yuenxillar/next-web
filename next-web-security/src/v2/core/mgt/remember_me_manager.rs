@@ -5,8 +5,8 @@ use next_web_core::http::{HttpRequest, HttpResponse};
 
 use crate::core::{
     authc::{
-        authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken,
-        AuthenticationError,
+        AuthenticationError, authentication_info::AuthenticationInfo,
+        authentication_token::AuthenticationToken,
     },
     subject::principal_collection::PrincipalCollection,
 };
@@ -14,7 +14,7 @@ use crate::core::{
 use crate::web::subject::{web_subject::WebSubject, web_subject_context::WebSubjectContext};
 
 #[cfg(not(feature = "web"))]
-use crate::core::subject::{subject_context::SubjectContext, Subject};
+use crate::core::subject::{Subject, subject_context::SubjectContext};
 
 #[cfg(feature = "web")]
 pub trait RememberMeManager

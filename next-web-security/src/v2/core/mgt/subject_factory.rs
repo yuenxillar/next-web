@@ -1,4 +1,5 @@
 use next_web_core::async_trait;
+use crate::core::session::SessionError;
 
 #[cfg(not(feature = "web"))]
 use crate::core::subject::Subject;
@@ -14,8 +15,8 @@ where
     Self: Send,
 {
     #[cfg(not(feature = "web"))]
-    async fn create_subject(&self, context: &dyn SubjectContext) -> Box<dyn Subject>;
+    async fn create_subject(&self, context: &dyn SubjectContext) -> Result<Box<dyn Subject>, SessionError>;
 
     #[cfg(feature = "web")]
-    async fn create_subject(&self, context: &dyn WebSubjectContext) -> Box<dyn WebSubject>;
+    async fn create_subject(&self, context: &dyn WebSubjectContext) -> Result<Box<dyn WebSubject>, SessionError>;
 }

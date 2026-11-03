@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use next_web_core::{
     async_trait,
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
 };
 
 use crate::core::session::{Session, SessionError};
@@ -18,7 +18,7 @@ where
     Self: Send + Sync,
 {
     /// Drops every session of the store that is no longer valid.
-    async fn validate_sessions(&self);
+    async fn validate_sessions(&self) -> Result<(), SessionError>;
 }
 
 #[async_trait]
@@ -39,7 +39,7 @@ where
         error: SessionError,
         req: &mut dyn HttpRequest,
         resp: &mut dyn HttpResponse,
-    );
+    ) -> Result<(), SessionError>;
 
     async fn on_invalidation(
         &self,
@@ -47,8 +47,9 @@ where
         _ise: SessionError,
         _req: &mut dyn HttpRequest,
         _resp: &mut dyn HttpResponse,
-    ) {
+    ) -> Result<(), SessionError> {
+        Ok(())
     }
 
-    async fn get_active_sessions(&self) -> Vec<Arc<dyn Session>>;
+    async fn get_active_sessions(&self) -> Result<Vec<Arc<dyn Session>>, SessionError>;
 }

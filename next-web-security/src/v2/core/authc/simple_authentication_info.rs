@@ -4,8 +4,7 @@ use std::{fmt::Display, sync::Arc};
 
 use crate::core::{
     authc::authentication_info::AuthenticationInfo,
-    subject::principal_collection::PrincipalCollection,
-    util::object::Object,
+    subject::principal_collection::PrincipalCollection, util::object::Object,
 };
 
 /// The identity and the credentials a realm looked up for a token.
@@ -103,11 +102,10 @@ mod tests {
     };
 
     fn info(credentials: Option<Object>) -> SimpleAuthenticationInfo {
-        let principals: Arc<dyn PrincipalCollection> =
-            Arc::new(SimplePrincipalCollection::new(
-                [Object::Str("root".to_string())],
-                "iniRealm",
-            ));
+        let principals: Arc<dyn PrincipalCollection> = Arc::new(SimplePrincipalCollection::new(
+            [Object::Str("root".to_string())],
+            "iniRealm",
+        ));
 
         SimpleAuthenticationInfo::new(principals, credentials)
     }

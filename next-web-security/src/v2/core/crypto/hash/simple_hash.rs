@@ -260,8 +260,14 @@ mod tests {
 
     #[test]
     fn an_algorithm_is_named_the_way_shiro_names_it() {
-        assert_eq!(HashAlgorithm::from_name("sha-256"), Some(HashAlgorithm::Sha256));
-        assert_eq!(HashAlgorithm::from_name("SHA512"), Some(HashAlgorithm::Sha512));
+        assert_eq!(
+            HashAlgorithm::from_name("sha-256"),
+            Some(HashAlgorithm::Sha256)
+        );
+        assert_eq!(
+            HashAlgorithm::from_name("SHA512"),
+            Some(HashAlgorithm::Sha512)
+        );
         assert_eq!(HashAlgorithm::from_name("crc32"), None);
         assert_eq!(HashAlgorithm::Sha256.name(), "SHA-256");
 
@@ -272,6 +278,9 @@ mod tests {
     fn the_hash_is_rendered_in_hex_and_base64() {
         let hash = SimpleHash::new(HashAlgorithm::Sha256, b"hello", None, 1);
 
-        assert_eq!(hash.to_base64(), "LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ=");
+        assert_eq!(
+            hash.to_base64(),
+            "LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ="
+        );
     }
 }

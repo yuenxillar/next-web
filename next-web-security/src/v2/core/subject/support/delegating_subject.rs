@@ -1,27 +1,24 @@
 #[cfg(feature = "web")]
-use next_web_core::http::{HttpRequest, HttpResponse, HttpRequestShare, HttpResponseShare};
+use next_web_core::http::{HttpRequest, HttpRequestShare, HttpResponse, HttpResponseShare};
 use next_web_core::{
-    async_trait,
+    Required, async_trait,
     error::{BoxError, IllegalStateError},
-    Required,
 };
-use tracing::{debug, warn};
+use tracing::debug;
 
-use crate::core::{
-    authc::{authentication_token::AuthenticationToken, AuthenticationError},
-    authz::authorization_error::AuthorizationError,
-    session::{
-        mgt::{
-            default_session_context::DefaultSessionContext, session_context::SessionContext,
-        },
-        proxied_session::ProxiedSession,
-        Session, SessionError, SessionValue,
-    },
-    subject::{principal_collection::PrincipalCollection, Subject},
-    util::object::Object,
-};
 #[cfg(not(feature = "web"))]
 use crate::core::mgt::security_manager::SecurityManager;
+use crate::core::{
+    authc::{AuthenticationError, authentication_token::AuthenticationToken},
+    authz::authorization_error::AuthorizationError,
+    session::{
+        Session, SessionError, SessionValue,
+        mgt::{default_session_context::DefaultSessionContext, session_context::SessionContext},
+        proxied_session::ProxiedSession,
+    },
+    subject::{Subject, principal_collection::PrincipalCollection},
+    util::object::Object,
+};
 #[cfg(feature = "web")]
 use crate::web::mgt::web_security_manager::WebSecurityManager;
 
@@ -240,7 +237,7 @@ impl DelegatingSubject {
             None => return None,
         };
 
-        if let Some(session_value) = session
+        if let Ok(Some(session_value)) = session
             .get_attribute(Self::RUN_AS_PRINCIPALS_SESSION_KEY)
             .await
         {
@@ -290,7 +287,12 @@ impl DelegatingSubject {
         };
 
         stack.insert(0, principals.clone());
-        let session = self.get_session_or_create(false).await;
+        let session =
+            self.get_session_or_create(false)
+                .await
+                .map_err(|error| IllegalStateError {
+                    msg: error.to_string(),
+                })?;
 
         if let Some(session) = session {
             session
@@ -299,7 +301,9 @@ impl DelegatingSubject {
                     SessionValue::Object(Box::new(stack)),
                 )
                 .await
-                .unwrap();
+                .map_err(|error| IllegalStateError {
+                    msg: error.to_string(),
+                })?;
         }
         Ok(())
     }
@@ -317,7 +321,7 @@ impl DelegatingSubject {
             stack.remove(0);
 
             if !stack.is_empty() {
-                let session = self.get_session_or_create(false).await;
+                let session = self.get_session_or_create(false).await.ok().flatten();
                 if let Some(session) = session {
                     session
                         .set_attribute(
@@ -328,7 +332,7 @@ impl DelegatingSubject {
                         .unwrap();
                 }
             } else {
-                self.clear_run_as_identities().await.unwrap();
+                let _ = self.clear_run_as_identities().await;
             }
         }
         popped
@@ -382,7 +386,10 @@ impl DelegatingSubject {
 
         self.host = host.map(|s| s.to_string());
 
-        let session = subject.get_session_or_create(false).await;
+        let session = subject
+            .get_session_or_create(false)
+            .await
+            .map_err(|error| AuthenticationError::Session(error.to_string()))?;
 
         match session {
             Some(session) => {
@@ -490,7 +497,10 @@ impl Subject for DelegatingSubject {
         self.session.as_ref()
     }
 
-    async fn get_session_or_create(&mut self, create: bool) -> Option<Arc<dyn Session>> {
+    async fn get_session_or_create(
+        &mut self,
+        create: bool,
+    ) -> Result<Option<Arc<dyn Session>>, SessionError> {
         if self.session.is_none() && create {
             if !self.is_session_creation_enabled() {
                 // String msg = "Session creation has been disabled for the current subject.  This exception indicates "
@@ -498,7 +508,7 @@ impl Subject for DelegatingSubject {
                 // + "used) or that Shiro's configuration needs to be adjusted to allow Sessions to be created "
                 // + "for the current Subject.  See the " + DisabledSessionException.class.getName() + " JavaDoc "
                 // + "for more.";
-                return None;
+                return Ok(None);
             }
 
             let session_context = self.create_session_context();
@@ -523,14 +533,14 @@ impl Subject for DelegatingSubject {
 
                             Ok(Arc::from(session))
                         }
-                        Err(error) => Err(error.to_string()),
+                        Err(error) => Err(SessionError::Store(error.to_string())),
                     }
                 }
                 None => self
                     .security_manager
                     .start_session(&session_context)
                     .await
-                    .map_err(|error| error.to_string()),
+                    .map_err(|error| SessionError::Store(error.to_string())),
             };
 
             #[cfg(not(feature = "web"))]
@@ -538,18 +548,15 @@ impl Subject for DelegatingSubject {
                 .security_manager
                 .start_session(&session_context)
                 .await
-                .map_err(|error| error.to_string());
+                .map_err(|error| SessionError::Store(error.to_string()));
 
             match created {
                 Ok(session) => self.session = Some(session),
-                Err(error) => {
-                    warn!("Could not create a session for the subject: {error}");
-                    return None;
-                }
+                Err(error) => return Err(error),
             }
         }
 
-        self.session.clone()
+        Ok(self.session.clone())
     }
 
     #[allow(unused_variables)]
@@ -580,14 +587,9 @@ impl Subject for DelegatingSubject {
         #[cfg(not(feature = "web"))]
         {
             self.clear_run_as_identities_internal().await;
-            if let Err(error) = self.security_manager.logout(&*self).await {
-                debug!(
-                    "Encountered session exception trying to log out subject.  This can generally safely be ignored. {:?}",
-                    error
-                )
-            }
-
-            return self._logout().await;
+            let result = self.security_manager.logout(&*self).await;
+            self._logout().await?;
+            return result;
         }
 
         #[cfg(feature = "web")]
@@ -679,7 +681,7 @@ impl DelegatingSubject {
     }
 
     async fn clear_run_as_identities(&mut self) -> Result<Option<SessionValue>, SessionError> {
-        let session = self.get_session_or_create(false).await;
+        let session = self.get_session_or_create(false).await.ok().flatten();
         match session {
             Some(session) => {
                 session
@@ -719,11 +721,11 @@ impl Session for StoppingAwareProxiedSession {
         self.proxied_session.id()
     }
 
-    async fn start_timestamp(&self) -> i64 {
+    async fn start_timestamp(&self) -> Result<i64, SessionError> {
         self.proxied_session.start_timestamp().await
     }
 
-    async fn last_access_time(&self) -> Option<i64> {
+    async fn last_access_time(&self) -> Result<Option<i64>, SessionError> {
         self.proxied_session.last_access_time().await
     }
 
@@ -732,10 +734,12 @@ impl Session for StoppingAwareProxiedSession {
     }
 
     async fn set_timeout(&self, max_idle_time_in_millis: i64) -> Result<(), SessionError> {
-        self.proxied_session.set_timeout(max_idle_time_in_millis).await
+        self.proxied_session
+            .set_timeout(max_idle_time_in_millis)
+            .await
     }
 
-    async fn host(&self) -> Option<String> {
+    async fn host(&self) -> Result<Option<String>, SessionError> {
         self.proxied_session.host().await
     }
 
@@ -751,7 +755,7 @@ impl Session for StoppingAwareProxiedSession {
         self.proxied_session.attribute_keys().await
     }
 
-    async fn get_attribute(&self, key: &str) -> Option<SessionValue> {
+    async fn get_attribute(&self, key: &str) -> Result<Option<SessionValue>, SessionError> {
         self.proxied_session.get_attribute(key).await
     }
 
@@ -761,6 +765,10 @@ impl Session for StoppingAwareProxiedSession {
 
     async fn remove_attribute(&self, key: &str) -> Result<Option<SessionValue>, SessionError> {
         self.proxied_session.remove_attribute(key).await
+    }
+
+    fn validate(&self) -> Result<(), SessionError> {
+        self.proxied_session.validate()
     }
 }
 

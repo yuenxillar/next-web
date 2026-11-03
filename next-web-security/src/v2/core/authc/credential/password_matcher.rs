@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use crate::core::{
     authc::{
-        authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken,
+        authentication_info::AuthenticationInfo,
+        authentication_token::AuthenticationToken,
         credential::{credentials_matcher::CredentialsMatcher, credentials_text},
     },
     crypto::hash::password_service::DefaultPasswordService,

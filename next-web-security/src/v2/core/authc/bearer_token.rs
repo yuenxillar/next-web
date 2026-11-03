@@ -67,11 +67,9 @@ impl std::fmt::Display for BearerToken {
 #[cfg(test)]
 mod tests {
     use super::BearerToken;
-    use crate::core::{
-        authc::{
-            authentication_token::AuthenticationToken,
-            host_authentication_token::HostAuthenticationToken,
-        },
+    use crate::core::authc::{
+        authentication_token::AuthenticationToken,
+        host_authentication_token::HostAuthenticationToken,
     };
 
     #[test]
@@ -81,7 +79,9 @@ mod tests {
         assert_eq!(token.get_token(), "a-bearer-token");
         assert_eq!(token.get_principal().to_string(), "a-bearer-token");
         assert_eq!(
-            token.get_credentials().map(|credentials| credentials.to_string()),
+            token
+                .get_credentials()
+                .map(|credentials| credentials.to_string()),
             Some("a-bearer-token".to_string())
         );
         assert_eq!(token.get_host(), None);
@@ -89,7 +89,10 @@ mod tests {
 
     #[test]
     fn the_host_of_the_token_is_readable() {
-        let token = BearerToken::new("a-bearer-token".to_string(), Some("example.org".to_string()));
+        let token = BearerToken::new(
+            "a-bearer-token".to_string(),
+            Some("example.org".to_string()),
+        );
 
         assert_eq!(token.get_host(), Some("example.org"));
     }

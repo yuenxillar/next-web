@@ -1,6 +1,6 @@
-use next_web_core::http::StatusCode;
 use next_web_core::http::HttpRequest;
 use next_web_core::http::HttpResponse;
+use next_web_core::http::StatusCode;
 use std::collections::HashMap;
 use std::fmt;
 use urlencoding::encode;
@@ -273,7 +273,10 @@ mod tests {
         view.render_merged_output_model(Some(model), &request, &mut response);
 
         let location = location(&response);
-        assert!(location.starts_with("/home?x=1&a=2"), "location was {location}");
+        assert!(
+            location.starts_with("/home?x=1&a=2"),
+            "location was {location}"
+        );
         assert!(location.ends_with("#section"), "location was {location}");
     }
 

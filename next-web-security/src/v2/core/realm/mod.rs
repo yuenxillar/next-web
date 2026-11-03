@@ -4,9 +4,7 @@ use std::sync::Arc;
 use next_web_core::async_trait;
 
 use crate::core::{
-    authc::{
-        authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken,
-    },
+    authc::{authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken},
     authz::authorizer::Authorizer,
 };
 
