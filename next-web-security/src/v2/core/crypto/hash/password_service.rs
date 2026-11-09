@@ -13,7 +13,7 @@
 //! with.
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use rand::RngCore;
+use rand::{RngCore, thread_rng};
 
 use crate::core::crypto::{
     crypto_error::CryptoError,
@@ -99,7 +99,7 @@ impl DefaultPasswordService {
     /// * `plaintext` - The password the user chose.
     pub fn encrypt_password(&self, plaintext: &str) -> String {
         let mut salt = vec![0u8; self.salt_length];
-        rand::thread_rng().fill_bytes(&mut salt);
+        thread_rng().fill_bytes(&mut salt);
 
         self.encrypt_password_with_salt(plaintext, &salt)
     }

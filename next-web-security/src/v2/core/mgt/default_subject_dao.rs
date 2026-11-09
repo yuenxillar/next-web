@@ -1,3 +1,6 @@
+//! Shiro's `DefaultSubjectDAO`: writes the identity and the authentication state
+//! of a subject into its session, and removes them again on a logout.
+
 use std::sync::Arc;
 
 use next_web_core::async_trait;
@@ -19,12 +22,28 @@ use crate::web::mgt::default_web_session_storage_evaluator::DefaultWebSessionSto
 #[cfg(not(feature = "web"))]
 use crate::core::mgt::default_session_storage_evaluator::DefaultSessionStorageEvaluator;
 
+/// The DAO of an application that keeps the state of a subject in a session.
+///
+/// A save merges rather than overwrites: the identity is written only when it
+/// differs from the one already stored, and the authentication flag only when it
+/// changed, so a save of an unchanged subject costs no write. A subject acting as
+/// another identity stores the identity it held before it began acting as that
+/// other one, which is the identity the session has to keep.
+///
+/// Whether a save happens at all is decided by the
+/// [`SessionStorageEvaluator`] of the DAO, which lets an application keep its
+/// subjects stateless.
 #[derive(Clone)]
 pub struct DefaultSubjectDAO {
     session_storage_evaluator: Box<dyn SessionStorageEvaluator>,
 }
 
 impl DefaultSubjectDAO {
+    /// Sets the policy that decides whether the state of a subject is stored.
+    ///
+    /// # Arguments
+    ///
+    /// * `session_storage_evaluator` - The policy of the DAO.
     pub fn set_session_storage_evaluator<T: SessionStorageEvaluator + 'static>(
         &mut self,
         session_storage_evaluator: T,
@@ -32,10 +51,13 @@ impl DefaultSubjectDAO {
         self.session_storage_evaluator = Box::new(session_storage_evaluator);
     }
 
+    /// Returns the policy that decides whether the state of a subject is stored.
     pub fn get_session_storage_evaluator(&self) -> &dyn SessionStorageEvaluator {
         self.session_storage_evaluator.as_ref()
     }
 
+    /// Returns the policy that decides whether the state of a subject is stored,
+    /// for a caller that replaces it without rebuilding the DAO.
     pub fn get_mut_session_storage_evaluator(&mut self) -> &mut dyn SessionStorageEvaluator {
         self.session_storage_evaluator.as_mut()
     }

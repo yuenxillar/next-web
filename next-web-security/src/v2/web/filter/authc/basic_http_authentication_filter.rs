@@ -1,3 +1,11 @@
+//! The filter behind `authcBasic` in a chain definition: Apache Shiro's
+//! `BasicHttpAuthenticationFilter`.
+//!
+//! The filter decodes the `user:password` pair of an `Authorization: Basic` header,
+//! logs the subject in, and answers a request it cannot authenticate with `401` and
+//! a challenge. The credentials are sent by the client on every request, so the
+//! scheme belongs on a connection whose transport is encrypted.
+
 use std::{
     ops::{Deref, DerefMut},
     sync::Arc,
@@ -5,13 +13,15 @@ use std::{
 
 use base64::{Engine, prelude::BASE64_STANDARD};
 use next_web_core::{
-    Named, Required, async_trait,
+    Named, Required,
+    any::AnyValue,
+    async_trait,
     http::{HttpRequest, HttpResponse},
 };
 use tracing::debug;
 
 use crate::{
-    core::{authc::authentication_token::AuthenticationToken, util::object::Object},
+    core::authc::authentication_token::AuthenticationToken,
     web::filter::{
         access_control_filter::AccessControlFilterExt,
         advice_filter::AdviceFilterExt,
@@ -24,6 +34,17 @@ use crate::{
     },
 };
 
+/// The filter that authenticates Basic credentials.
+///
+/// Apache Shiro's `BasicHttpAuthenticationFilter`, the `authcBasic` name of a chain
+/// definition. The value after `Basic` is decoded as standard base64 to UTF-8 text
+/// and split at the first colon: the text before it is the user name and the text
+/// after it is the password, colons included. A value that is not valid base64, or
+/// that is not UTF-8, yields empty credentials, which the realm rejects.
+///
+/// A request that carries no header, or a header of another scheme, is not a login
+/// attempt: it is challenged with `401` and never reaches a realm. The challenge
+/// names `BASIC` as its scheme.
 #[derive(Clone)]
 pub struct BasicHttpAuthenticationFilter {
     http_authentication_filter: HttpAuthenticationFilter,
@@ -53,7 +74,7 @@ impl AccessControlFilterExt for BasicHttpAuthenticationFilter {
         &self,
         request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        mapped_value: Option<Object>,
+        mapped_value: Option<AnyValue>,
     ) -> bool {
         self.http_authentication_filter
             .is_access_allowed(request, response, mapped_value)
@@ -70,7 +91,7 @@ impl AccessControlFilterExt for BasicHttpAuthenticationFilter {
         &self,
         request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        _mapped_value: Option<Object>,
+        _mapped_value: Option<AnyValue>,
     ) -> bool {
         let mut logged_in = false;
 

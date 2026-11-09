@@ -1,19 +1,26 @@
+//! The filter behind `authcBearer` in a chain definition: Apache Shiro's
+//! `BearerHttpAuthenticationFilter`.
+//!
+//! The filter takes the token of an `Authorization: Bearer` header, wraps it in a
+//! [`BearerToken`] for a realm to verify, and answers a request it cannot
+//! authenticate with `401` and a challenge. The filter checks nothing about the
+//! token itself: its format, its signature and its expiry belong to the realm.
+
 use std::{
     ops::{Deref, DerefMut},
     sync::Arc,
 };
 
 use next_web_core::{
-    Named, Required, async_trait,
+    Named, Required,
+    any::AnyValue,
+    async_trait,
     http::{HttpRequest, HttpResponse},
 };
 use tracing::debug;
 
 use crate::{
-    core::{
-        authc::{authentication_token::AuthenticationToken, bearer_token::BearerToken},
-        util::object::Object,
-    },
+    core::authc::{authentication_token::AuthenticationToken, bearer_token::BearerToken},
     web::filter::{
         access_control_filter::AccessControlFilterExt,
         advice_filter::AdviceFilterExt,
@@ -26,6 +33,16 @@ use crate::{
     },
 };
 
+/// The filter that authenticates a bearer token.
+///
+/// Apache Shiro's `BearerHttpAuthenticationFilter`, the `authcBearer` name of a
+/// chain definition. The value after `Bearer` is taken verbatim as the token; a
+/// missing or empty value yields a token with an empty secret, which the realm
+/// rejects, and a header of another scheme is not a login attempt at all, so it is
+/// challenged rather than parsed.
+///
+/// The challenge names `Bearer` as its scheme, which is what a client of a bearer
+/// protected API expects to read.
 #[derive(Clone)]
 pub struct BearerHttpAuthenticationFilter {
     http_authentication_filter: HttpAuthenticationFilter,
@@ -34,6 +51,13 @@ pub struct BearerHttpAuthenticationFilter {
 impl BearerHttpAuthenticationFilter {
     const BEARER: &'static str = "Bearer";
 
+    /// Builds the token of a login from the secret of the header.
+    ///
+    /// # Arguments
+    ///
+    /// * `token` - The token as the client sent it.
+    /// * `request` - The request being served, whose host is recorded in the
+    ///   token.
     pub fn create_bearer_token(
         &self,
         token: impl ToString,
@@ -66,7 +90,7 @@ impl AccessControlFilterExt for BearerHttpAuthenticationFilter {
         &self,
         request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        mapped_value: Option<Object>,
+        mapped_value: Option<AnyValue>,
     ) -> bool {
         self.http_authentication_filter
             .is_access_allowed(request, response, mapped_value)
@@ -81,7 +105,7 @@ impl AccessControlFilterExt for BearerHttpAuthenticationFilter {
         &self,
         request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        _mapped_value: Option<Object>,
+        _mapped_value: Option<AnyValue>,
     ) -> bool {
         let mut logged_in = false;
 

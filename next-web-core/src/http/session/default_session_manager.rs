@@ -3,14 +3,16 @@
 use std::{
     fmt,
     sync::{
-        atomic::{AtomicU64, Ordering},
         Arc, Mutex, OnceLock, RwLock, Weak,
+        atomic::{AtomicU64, Ordering},
     },
 };
 
 use dashmap::DashMap;
 
-use super::{HttpSession, SessionHandle, SessionLifecycleListener, SessionManager, StandardSession};
+use super::{
+    HttpSession, SessionHandle, SessionLifecycleListener, SessionManager, StandardSession,
+};
 
 /// An in-memory [`SessionManager`] backed by a sharded concurrent map.
 ///
@@ -249,10 +251,7 @@ mod tests {
 
     impl crate::http::session::SessionLifecycleListener for RecordingLifecycleListener {
         fn session_created(&self, session: Arc<dyn HttpSession>) {
-            self.created
-                .lock()
-                .unwrap()
-                .push(session.id().to_string());
+            self.created.lock().unwrap().push(session.id().to_string());
         }
 
         fn session_destroyed(&self, session: Arc<dyn HttpSession>) {

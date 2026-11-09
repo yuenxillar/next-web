@@ -5,26 +5,26 @@ use std::{
 };
 
 use next_web_core::{
+    Named,
     any::AnyValue,
     async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpMethod, HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
+use tracing::{Level, enabled};
 use tracing::{debug, trace};
-use tracing::{enabled, Level};
 
 use crate::{
     access::AccessDeniedError,
     web::{
         access::{AccessDeniedHandler, AccessDeniedHandlerImpl},
         csrf::{
-            csrf_token_repository::load_deferred_token, CsrfTokenRepository,
-            CsrfTokenRequestHandler, DeferredCsrfToken, XorCsrfTokenRequestAttributeHandler,
+            CsrfTokenRepository, CsrfTokenRequestHandler, DeferredCsrfToken,
+            XorCsrfTokenRequestAttributeHandler, csrf_token_repository::load_deferred_token,
         },
-        util::{matcher::RequestMatcher, UrlUtils},
+        util::{UrlUtils, matcher::RequestMatcher},
     },
 };
 
@@ -221,8 +221,8 @@ mod lifecycle_tests {
     use next_web_core::{
         async_trait,
         http::{
-            filter::{FilterError, HttpFilterChain},
             HttpRequest, HttpResponse, RequestBody,
+            filter::{FilterError, HttpFilterChain},
         },
     };
 
@@ -267,8 +267,7 @@ mod lifecycle_tests {
     fn rendered_token(request: &dyn HttpRequest) -> Arc<dyn CsrfToken> {
         request
             .get_attribute(std::any::type_name::<&dyn CsrfToken>())
-            .and_then(|value| value.as_ref_value::<Arc<dyn CsrfToken>>())
-            .cloned()
+            .and_then(|value| value.to_value::<Arc<dyn CsrfToken>>())
             .expect("the filter wrote the token of the request")
     }
 

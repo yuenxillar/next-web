@@ -96,6 +96,13 @@ pub struct SimpleHash {
 
 impl SimpleHash {
     /// The number of iterations a hash is taken with when none is asked for.
+    ///
+    /// One iteration is what Shiro's `SimpleHash` does by default, and it is
+    /// not a password hash: a single digest of a password is cheap to brute
+    /// force on a commodity machine. Hash a password through
+    /// [`DefaultPasswordService`](super::password_service::DefaultPasswordService),
+    /// which asks for 500 000 iterations, and use this type directly only to
+    /// reproduce a value that was stored with a low count.
     pub const DEFAULT_ITERATIONS: u32 = 1;
 
     /// Hashes the given bytes.

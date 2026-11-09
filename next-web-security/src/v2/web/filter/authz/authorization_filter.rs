@@ -1,13 +1,27 @@
+//! The base of the filters that refuse a request: Apache Shiro's
+//! `AuthorizationFilter`.
+//!
+//! A refused request ends the chain with a redirect to the unauthorized URL of
+//! the application, or with `401` when the application names none. The filter
+//! itself decides nothing about access; the filter built on it answers that
+//! question and calls this type for the answer to a refusal.
+
 use next_web_core::{
+    any::AnyValue,
     async_trait,
     http::{HttpRequest, HttpResponse, StatusCode},
 };
 
 use crate::{
-    core::util::{object::Object, web::WebUtils},
+    core::util::web::WebUtils,
     web::filter::access_control_filter::{AccessControlFilter, AccessControlFilterExt},
 };
 
+/// The answer of the port to a request that the chain refuses.
+///
+/// Apache Shiro's `AuthorizationFilter`. The only state is the unauthorized URL:
+/// when the application configured a non-empty one, a refused request is
+/// redirected there, and otherwise it is answered with `401` and no body.
 #[derive(Clone)]
 pub struct AuthorizationFilter {
     unauthorized_url: Option<String>,
@@ -15,10 +29,21 @@ pub struct AuthorizationFilter {
 }
 
 impl AuthorizationFilter {
+    /// Returns the page a refused request is sent to, if the application named
+    /// one.
     pub fn get_unauthorized_url(&self) -> Option<&str> {
         self.unauthorized_url.as_deref()
     }
 
+    /// Sets the page a refused request is sent to.
+    ///
+    /// The URL is written to the `Location` header without being validated, so a
+    /// value taken from a request turns the refusal into an open redirect. A URL
+    /// that is empty is treated as none.
+    ///
+    /// # Arguments
+    ///
+    /// * `unauthorized_url` - The path a refused request returns to.
     pub fn set_unauthorized_url(&mut self, unauthorized_url: impl ToString) {
         self.unauthorized_url = Some(unauthorized_url.to_string());
     }
@@ -45,7 +70,7 @@ impl AccessControlFilterExt for AuthorizationFilter {
         &self,
         request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        _mapped_value: Option<Object>,
+        _mapped_value: Option<AnyValue>,
     ) -> bool {
         // The request is over: the filter chain stops here, and the client is
         // either sent to the page the application configured for a refused

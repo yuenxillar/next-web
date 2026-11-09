@@ -1,5 +1,15 @@
+//! The base of the filters that authenticate the `Authorization` header: Apache
+//! Shiro's `HttpAuthenticationFilter`.
+//!
+//! The filter reads the single `Authorization` header of a request, asks the
+//! concrete filter to decode the scheme, and answers a request it cannot
+//! authenticate with `401` and a `WWW-Authenticate` challenge. It also honours the
+//! HTTP methods a chain names, so `authcBasic[POST]` requires the credentials only
+//! for a `POST`.
+
 use std::{collections::HashSet, sync::Arc};
 
+use next_web_core::any::AnyValue;
 use next_web_core::http::StatusCode;
 use next_web_core::{
     async_trait,
@@ -8,13 +18,26 @@ use next_web_core::{
 use tracing::debug;
 
 use crate::{
-    core::{authc::authentication_token::AuthenticationToken, util::object::Object},
+    core::authc::authentication_token::AuthenticationToken,
     web::filter::{
         access_control_filter::AccessControlFilterExt,
         authc::authenticating_filter::{AuthenticatingFilter, AuthenticatingFilterExt},
     },
 };
 
+/// The filter that authenticates an `Authorization` header.
+///
+/// Apache Shiro's `HttpAuthenticationFilter`, the basis of `authcBasic` and
+/// `authcBearer`. The type holds the scheme the challenge names, the scheme a login
+/// attempt has to carry, and the application name the challenge reports as its
+/// realm.
+///
+/// A request without a header, with more than one `Authorization` header, or with
+/// a scheme other than the configured one is not a login attempt: unless the subject
+/// of the request is already authenticated, it is answered with a challenge and
+/// never reaches a realm. The challenge is a `401` whose `WWW-Authenticate` header is
+/// `{authc_scheme} realm="{application_name}"`, so a filter whose scheme was never
+/// set sends the header with an empty scheme and a client is likely to ignore it.
 #[derive(Clone)]
 pub struct HttpAuthenticationFilter {
     authc_scheme: Option<String>,
@@ -29,34 +52,63 @@ impl HttpAuthenticationFilter {
     const AUTHENTICATE_HEADER: &str = "WWW-Authenticate";
     const PERMISSIVE: &str = "permissive";
 
+    /// Returns the name the challenge reports as its realm.
     pub fn get_application_name(&self) -> &str {
         &self.application_name
     }
 
+    /// Sets the name the challenge reports as its realm.
+    ///
+    /// The name is written into the `WWW-Authenticate` header verbatim, so a value
+    /// that contains a quote or a newline can break the header.
+    ///
+    /// # Arguments
+    ///
+    /// * `application_name` - The realm of the challenge.
     pub fn set_application_name(&mut self, application_name: impl ToString) {
         self.application_name = application_name.to_string();
     }
 
+    /// Returns the scheme the challenge names.
     pub fn get_authc_scheme(&self) -> Option<&str> {
         self.authc_scheme.as_deref()
     }
 
+    /// Sets the scheme the challenge names.
+    ///
+    /// # Arguments
+    ///
+    /// * `authc_scheme` - The scheme of the `WWW-Authenticate` header.
     pub fn set_authc_scheme(&mut self, authc_scheme: impl ToString) {
         self.authc_scheme = Some(authc_scheme.to_string());
     }
 
+    /// Returns the scheme a login attempt has to carry.
     pub fn get_authz_scheme(&self) -> Option<&str> {
         self.authz_scheme.as_deref()
     }
 
+    /// Sets the scheme a login attempt has to carry.
+    ///
+    /// # Arguments
+    ///
+    /// * `authz_scheme` - The scheme of the `Authorization` header that marks a
+    ///   login attempt.
     pub fn set_authz_scheme(&mut self, authz_scheme: impl ToString) {
         self.authz_scheme = Some(authz_scheme.to_string());
     }
 
+    /// Returns the authenticating filter that runs the login.
     pub fn get_authenticating_filter(&self) -> &AuthenticatingFilter {
         &self.authenticating_filter
     }
 
+    /// Replaces the authenticating filter that runs the login.
+    ///
+    /// # Arguments
+    ///
+    /// * `authenticating_filter` - The filter that builds the token and reports
+    ///   the outcome.
     pub fn set_authenticating_filter(&mut self, authenticating_filter: AuthenticatingFilter) {
         self.authenticating_filter = authenticating_filter;
     }
@@ -83,33 +135,75 @@ impl HttpAuthenticationFilter {
         Some(methods)
     }
 
+    /// Returns whether the request is the login request of the filter.
+    ///
+    /// This is [`Self::is_login_attempt`]: a request that carries the configured
+    /// scheme is answered by the login rather than refused.
+    ///
+    /// # Arguments
+    ///
+    /// * `request` - The request being served.
+    /// * `response` - The response of the request.
     pub fn is_login_request(&self, request: &dyn HttpRequest, response: &dyn HttpResponse) -> bool {
         self.is_login_attempt(request, response)
     }
 
+    /// Returns whether the request carries the configured scheme in its
+    /// `Authorization` header.
+    ///
+    /// The first word of the header is compared with the configured scheme
+    /// without regard to case, and the comparison covers the whole word: `Basic`
+    /// matches the scheme `BASIC`, while `BasicEvil` does not. A request whose
+    /// scheme was never configured, that has no header, or that carries more than
+    /// one header is not a login attempt.
+    ///
+    /// # Arguments
+    ///
+    /// * `request` - The request being served.
+    /// * `_response` - The response of the request; unused.
     pub fn is_login_attempt(
         &self,
         request: &dyn HttpRequest,
         _response: &dyn HttpResponse,
     ) -> bool {
-        let authz_header = self.get_authz_header(request);
-        match authz_header {
-            Some(h) => h.to_ascii_lowercase().starts_with(
-                &self
-                    .get_authz_scheme()
-                    .unwrap_or_default()
-                    .to_ascii_lowercase(),
-            ),
-            None => false,
-        }
+        let Some(expected_scheme) = self.get_authz_scheme() else {
+            return false;
+        };
+
+        self.get_authz_header(request)
+            .and_then(|header| {
+                header
+                    .split_ascii_whitespace()
+                    .next()
+                    .map(|scheme| scheme.eq_ignore_ascii_case(expected_scheme))
+            })
+            .unwrap_or(false)
     }
 
+    /// Returns the `Authorization` header of the request, when it has exactly one.
+    ///
+    /// A request that carries two `Authorization` headers gets [`None`], so a
+    /// client cannot smuggle a second credential past the filter — and past a
+    /// proxy that would only look at the first. The returned value is the header
+    /// as it arrived: the scheme and the credentials are not separated here.
+    ///
+    /// # Arguments
+    ///
+    /// * `request` - The request being served.
     pub fn get_authz_header(&self, request: &dyn HttpRequest) -> Option<String> {
-        request
-            .header(Self::AUTHORIZATION_HEADER)
-            .map(ToString::to_string)
+        let values = request.header_values(Self::AUTHORIZATION_HEADER);
+        (values.len() == 1).then(|| values[0].to_string())
     }
 
+    /// Answers the request with a `401` challenge and reports `false`.
+    ///
+    /// The response carries `WWW-Authenticate: {authc_scheme} realm="{name}"`, and
+    /// the caller treats the `false` as "the chain stops here".
+    ///
+    /// # Arguments
+    ///
+    /// * `_request` - The request being served; unused.
+    /// * `response` - The response the challenge is written to.
     pub fn send_challenge(
         &self,
         _request: &dyn HttpRequest,
@@ -141,12 +235,18 @@ impl HttpAuthenticationFilter {
         _request: &dyn HttpRequest,
         ext: &dyn HttpAuthenticationFilterExt,
     ) -> Option<Vec<String>> {
-        let auth_tokens = authorization_header.split(" ").collect::<Vec<&str>>();
-        if auth_tokens.len() < 2 {
+        let mut auth_tokens = authorization_header.split_ascii_whitespace();
+        let Some(scheme) = auth_tokens.next() else {
+            return None;
+        };
+        let Some(credentials) = auth_tokens.next() else {
+            return None;
+        };
+        if auth_tokens.next().is_some() {
             return None;
         }
 
-        Some(ext.get_principals_and_credentials(auth_tokens[0], auth_tokens[1]))
+        Some(ext.get_principals_and_credentials(scheme, credentials))
     }
 }
 
@@ -156,12 +256,15 @@ impl AccessControlFilterExt for HttpAuthenticationFilter {
         &self,
         request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        mapped_value: Option<Object>,
+        mapped_value: Option<AnyValue>,
     ) -> bool {
         let http_method = request.method().to_string().to_uppercase();
 
-        let methods =
-            self.http_methods_from_options(mapped_value.as_ref().and_then(|v| v.as_list_str()));
+        let methods = self.http_methods_from_options(
+            mapped_value
+                .as_ref()
+                .and_then(|v| v.as_str_iter().map(|values| values.collect::<Vec<_>>())),
+        );
 
         // A path that names no method requires the filter for every request;
         // a path that names methods requires it only for those methods.
@@ -189,7 +292,7 @@ impl AccessControlFilterExt for HttpAuthenticationFilter {
         &self,
         request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        _mapped_value: Option<Object>,
+        _mapped_value: Option<AnyValue>,
     ) -> bool {
         let mut logged_in = false;
         if self.is_login_attempt(request, response) {
@@ -267,6 +370,104 @@ impl Default for HttpAuthenticationFilter {
     }
 }
 
+/// The decoder of the scheme of an `Authorization` header.
+///
+/// Apache Shiro's abstract `getPrincipalsAndCredentials`. The HTTP filter splits
+/// the header, hands the scheme and the value to the filter that knows it, and
+/// builds a token from the two strings it gets back.
 pub trait HttpAuthenticationFilterExt {
+    /// Returns the principals and the credentials of the value.
+    ///
+    /// The first element is the user name and the second is the password for a
+    /// scheme that carries a pair; a scheme that carries one secret returns it
+    /// alone. An empty result, or one with a single element, is treated as a login
+    /// with empty credentials rather than as an error.
+    ///
+    /// # Arguments
+    ///
+    /// * `scheme` - The scheme the header named, as it arrived.
+    /// * `value` - The value after the scheme, decoded by the scheme's own rules.
     fn get_principals_and_credentials(&self, scheme: &str, value: &str) -> Vec<String>;
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::{
+        body::Body,
+        http::{HeaderValue, Request, header},
+        response::Response,
+    };
+
+    use super::*;
+
+    struct EchoCredentials;
+
+    impl HttpAuthenticationFilterExt for EchoCredentials {
+        fn get_principals_and_credentials(&self, scheme: &str, value: &str) -> Vec<String> {
+            vec![scheme.to_string(), value.to_string()]
+        }
+    }
+
+    fn request_with_authorization(values: &[&str]) -> Request<Body> {
+        let mut request = Request::new(Body::empty());
+        for value in values {
+            request.headers_mut().append(
+                header::AUTHORIZATION,
+                HeaderValue::from_str(value).expect("the authorization header is valid"),
+            );
+        }
+        request
+    }
+
+    #[test]
+    fn login_attempt_requires_an_exact_scheme_match() {
+        let mut filter = HttpAuthenticationFilter::default();
+        filter.set_authz_scheme("Basic");
+        let response = Response::new(Body::empty());
+
+        let matching = request_with_authorization(&["basic dXNlcjpwYXNz"]);
+        assert!(filter.is_login_attempt(&matching, &response));
+
+        let prefix_only = request_with_authorization(&["BasicEvil dXNlcjpwYXNz"]);
+        assert!(!filter.is_login_attempt(&prefix_only, &response));
+    }
+
+    #[test]
+    fn duplicate_authorization_headers_are_rejected() {
+        let filter = HttpAuthenticationFilter::default();
+        let request = request_with_authorization(&["Basic one", "Basic two"]);
+
+        assert_eq!(filter.get_authz_header(&request), None);
+    }
+
+    #[test]
+    fn authorization_parser_rejects_missing_or_extra_fields() {
+        let filter = HttpAuthenticationFilter::default();
+        let request = request_with_authorization(&[]);
+
+        assert_eq!(
+            filter.get_principals_and_credentials("", &request, &EchoCredentials),
+            None
+        );
+        assert_eq!(
+            filter.get_principals_and_credentials("Basic", &request, &EchoCredentials),
+            None
+        );
+        assert_eq!(
+            filter.get_principals_and_credentials(
+                "Basic dXNlcjpwYXNz extra",
+                &request,
+                &EchoCredentials
+            ),
+            None
+        );
+        assert_eq!(
+            filter.get_principals_and_credentials(
+                "Basic   dXNlcjpwYXNz",
+                &request,
+                &EchoCredentials
+            ),
+            Some(vec!["Basic".to_string(), "dXNlcjpwYXNz".to_string()])
+        );
+    }
 }

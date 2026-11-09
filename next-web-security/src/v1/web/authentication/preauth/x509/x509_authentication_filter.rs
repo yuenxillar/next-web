@@ -6,21 +6,20 @@ use std::{
 use tracing::debug;
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 
 use crate::{
     core::AuthenticationError,
     web::authentication::{
+        AuthPrincipal,
         preauth::base_pre_authenticated_processing_filter::{
             BasePreAuthenticatedProcessingFilter, BasePreAuthenticatedProcessingFilterExt,
         },
-        AuthPrincipal,
     },
 };
 
@@ -76,7 +75,7 @@ impl X509AuthenticationFilter {
             return None;
         };
 
-        if let Some(subject_dn) = value.as_string() {
+        if let Some(subject_dn) = value.to_owned_string() {
             let certificate = X509Certificate::new(subject_dn);
             debug!("X.509 client authentication certificate: {}", certificate);
             return Some(certificate);
@@ -169,8 +168,8 @@ impl Default for X509AuthenticationFilter {
 #[cfg(test)]
 mod tests {
     use std::sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     };
 
     use axum::{body::Body, extract::Request as AxumRequest, response::Response as AxumResponse};
@@ -178,8 +177,8 @@ mod tests {
     use tokio::sync::Mutex;
 
     use crate::core::{
-        authority::AuthorityUtils, context::SecurityContextHolder, Authentication,
-        AuthenticationError, AuthenticationErrorKind,
+        Authentication, AuthenticationError, AuthenticationErrorKind, authority::AuthorityUtils,
+        context::SecurityContextHolder,
     };
     use crate::web::authentication::preauth::pre_authenticated_authentication_token::PreAuthenticatedAuthenticationToken;
     use crate::web::authentication::{AuthPrincipal, Identity};
@@ -321,9 +320,11 @@ mod tests {
             .expect("filter should succeed");
 
         assert!(chain.called.load(Ordering::SeqCst));
-        assert!(SecurityContextHolder::get_context()
-            .get_authentication()
-            .is_some());
+        assert!(
+            SecurityContextHolder::get_context()
+                .get_authentication()
+                .is_some()
+        );
         SecurityContextHolder::clear_context();
     }
 
@@ -342,9 +343,11 @@ mod tests {
             .expect("filter should succeed");
 
         assert!(chain.called.load(Ordering::SeqCst));
-        assert!(SecurityContextHolder::get_context()
-            .get_authentication()
-            .is_none());
+        assert!(
+            SecurityContextHolder::get_context()
+                .get_authentication()
+                .is_none()
+        );
     }
 
     #[test]
@@ -404,9 +407,11 @@ mod tests {
             .await
             .expect("filter should succeed");
 
-        assert!(SecurityContextHolder::get_context()
-            .get_authentication()
-            .is_some());
+        assert!(
+            SecurityContextHolder::get_context()
+                .get_authentication()
+                .is_some()
+        );
         SecurityContextHolder::clear_context();
     }
 
@@ -427,9 +432,11 @@ mod tests {
             .await
             .expect("filter should succeed");
 
-        assert!(SecurityContextHolder::get_context()
-            .get_authentication()
-            .is_some());
+        assert!(
+            SecurityContextHolder::get_context()
+                .get_authentication()
+                .is_some()
+        );
         SecurityContextHolder::clear_context();
     }
 

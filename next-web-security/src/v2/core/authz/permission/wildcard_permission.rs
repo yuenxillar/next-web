@@ -5,7 +5,7 @@
 //! part, and a permission with fewer parts implies any permission that has more
 //! of them when the parts it lacks are wildcards.
 
-use std::{collections::HashSet, fmt::Display};
+use std::{any::Any, collections::HashSet, fmt::Display};
 
 use super::Permission;
 
@@ -118,17 +118,13 @@ impl WildcardPermission {
     fn is_wildcard(part: &HashSet<String>) -> bool {
         part.contains(WILDCARD_TOKEN)
     }
-}
 
-impl Permission for WildcardPermission {
-    fn implies(&self, p: &dyn Permission) -> bool {
-        // Every permission identifies itself as a wildcard string, so the other
-        // side of the comparison is read through its identifier. A permission of
-        // another type that does not spell a wildcard string therefore implies
-        // and is implied like the string it reports.
-        let other = WildcardPermission::new(p.identifier());
-        let other_parts = other.parts();
-
+    /// Returns whether this permission implies a permission of the given parts.
+    ///
+    /// Every part is either the wildcard — which covers every value of the part
+    /// on the other side — or a set of values that has to cover the values of
+    /// the part on the other side.
+    fn implies_parts(&self, other_parts: &[HashSet<String>]) -> bool {
         let mut index = 0;
         for other_part in other_parts {
             // This permission has fewer parts than the other one: everything past
@@ -155,9 +151,34 @@ impl Permission for WildcardPermission {
 
         true
     }
+}
+
+impl Permission for WildcardPermission {
+    fn implies(&self, p: &dyn Permission) -> bool {
+        // The two sides of the comparison are usually the same string: the
+        // granted permission is the one that was asked for. Comparing the
+        // identifiers first answers that case without parsing anything.
+        if self.identifier == p.identifier() {
+            return true;
+        }
+
+        // A permission of another type that does not spell a wildcard string is
+        // implied like the string it reports, so it is parsed here. A wildcard
+        // permission hands over its parsed parts instead, which keeps the
+        // comparison of a granted permission against a requested one free of
+        // allocation.
+        match p.as_any().and_then(|other| other.downcast_ref::<Self>()) {
+            Some(other) => self.implies_parts(&other.parts),
+            None => self.implies_parts(&WildcardPermission::new(p.identifier()).parts),
+        }
+    }
 
     fn identifier(&self) -> &str {
         &self.identifier
+    }
+
+    fn as_any(&self) -> Option<&dyn Any> {
+        Some(self)
     }
 }
 

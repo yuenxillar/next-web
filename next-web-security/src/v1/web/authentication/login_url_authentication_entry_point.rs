@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use next_web_core::{
     error::BoxError,
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
     util::StringUtils,
 };
 use tracing::{debug, warn};
@@ -11,9 +11,9 @@ use crate::{
     authorization::RequiredFactorError,
     core::AuthenticationError,
     web::{
+        DefaultRedirectStrategy, PortMapper, PortMapperImpl, RedirectStrategy, WebAttributes,
         authentication_entry_point::AuthenticationEntryPoint,
         util::{RedirectUrlBuilder, UrlUtils},
-        DefaultRedirectStrategy, PortMapper, PortMapperImpl, RedirectStrategy, WebAttributes,
     },
 };
 
@@ -141,7 +141,7 @@ impl LoginUrlAuthenticationEntryPoint {
     {
         request
             .get_attribute(name)
-            .and_then(|val| val.as_ref_value::<T>())
+            .and_then(|val| val.as_value::<T>())
     }
 
     /// Builds the redirect URL to the login page, considering force HTTPS and

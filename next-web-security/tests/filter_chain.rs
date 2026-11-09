@@ -107,10 +107,6 @@ impl HttpFilter for Terminal {
 
         Ok(())
     }
-
-    fn supports(&self, name: &str) -> bool {
-        name == "Terminal"
-    }
 }
 
 impl Named for Terminal {

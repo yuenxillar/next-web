@@ -1,22 +1,21 @@
 use std::sync::Arc;
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 
 use crate::{
     authorization::AuthenticationManager,
     core::{AuthenticationError, AuthenticationErrorKind},
     web::authentication::{
+        AuthPrincipal,
         preauth::base_pre_authenticated_processing_filter::{
             BasePreAuthenticatedProcessingFilter, BasePreAuthenticatedProcessingFilterExt,
         },
-        AuthPrincipal,
     },
 };
 
@@ -138,5 +137,5 @@ impl Named for RequestAttributeAuthenticationFilter {
 fn request_attribute(request: &dyn HttpRequest, key: &str) -> Option<String> {
     request
         .get_attribute(key)
-        .and_then(|value| value.as_string())
+        .and_then(|value| value.to_owned_string())
 }

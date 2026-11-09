@@ -1,5 +1,7 @@
 use std::borrow::Cow;
 
+use crate::util::matcher::PatternMatcher;
+
 /// Ant-style path pattern matcher.
 ///
 /// Matches paths against patterns containing wildcards:
@@ -17,7 +19,7 @@ use std::borrow::Cow;
 /// # Examples
 ///
 /// ```
-/// use next_web_core::util::matcher::AntPathMatcher;
+/// use next_web_core::util::matcher::{AntPathMatcher, PatternMatcher};
 ///
 /// let matcher = AntPathMatcher::new("/");
 /// assert!(matcher.matches("messages/*.properties", "messages/zh-CN.properties"));
@@ -40,12 +42,6 @@ impl AntPathMatcher {
         Self {
             path_separator: path_separator.into(),
         }
-    }
-
-    /// Match the given path against the pattern, returning `true` when the
-    /// whole path matches.
-    pub fn matches(&self, pattern: &str, source: &str) -> bool {
-        self.do_match(pattern, source, true)
     }
 
     /// Set path delimiter
@@ -74,6 +70,51 @@ impl AntPathMatcher {
     /// When `full_match` is `false`, only the beginning of the path has to
     /// match the pattern; this is used by [`match_start`](Self::match_start).
     fn do_match(&self, pattern: &str, path: &str, full_match: bool) -> bool {
+        // The chains of an application are mostly literal paths, and the
+        // resolver asks about them for every request of the path. Comparing the
+        // strings directly keeps that case free of the tokenization below.
+        if pattern == path {
+            return true;
+        }
+
+        // Leading separators are ignored by the matcher; a trailing one has to
+        // match explicitly, which is left to the tokenized comparison. A partial
+        // match is left to it as well, because a longer path may continue after
+        // the pattern.
+        if full_match
+            && !pattern.contains('*')
+            && !pattern.contains('?')
+            && !pattern.ends_with('/')
+            && !path.ends_with('/')
+        {
+            return pattern.trim_start_matches(self.path_separator.as_ref())
+                == path.trim_start_matches(self.path_separator.as_ref());
+        }
+
+        // `**` (and `/ **`) covers every path, including the root.
+        if pattern == "**" || pattern == "/**" {
+            return true;
+        }
+
+        // A pattern that ends in `/**` covers the path it names and everything
+        // under it. The chains of an application are mostly of that shape, and
+        // comparing the prefix keeps them free of the tokenization below.
+        let pattern_trimmed = pattern.trim_start_matches(self.path_separator.as_ref());
+        if let Some(prefix) = pattern_trimmed.strip_suffix("/**") {
+            if !prefix.contains('*') && !prefix.contains('?') {
+                let path_trimmed = path.trim_start_matches(self.path_separator.as_ref());
+
+                if path_trimmed == prefix {
+                    return true;
+                }
+
+                return path_trimmed
+                    .strip_prefix(prefix)
+                    .map(|rest| rest.starts_with('/'))
+                    .unwrap_or_default();
+            }
+        }
+
         let patt_dirs = self.tokenize_to_array(pattern);
         let path_dirs = self.tokenize_to_array(path);
 
@@ -94,11 +135,11 @@ impl AntPathMatcher {
 
         // Match all elements before the first * *
         while patt_idx_start <= patt_idx_end && path_idx_start <= path_idx_end {
-            let pat_dir = &patt_dirs[patt_idx_start];
+            let pat_dir = patt_dirs[patt_idx_start];
             if pat_dir == "**" {
                 break;
             }
-            if !self.match_strings(pat_dir, &path_dirs[path_idx_start]) {
+            if !self.match_strings(pat_dir, path_dirs[path_idx_start]) {
                 return false;
             }
             patt_idx_start += 1;
@@ -106,7 +147,7 @@ impl AntPathMatcher {
         }
 
         if path_idx_start > path_idx_end {
-            // 路径已耗尽，只有当模式的剩余部分是 * 或 ** 时才匹配
+            // Path exhausted, only matches when the remaining part of the pattern is * or * *
             if patt_idx_start > patt_idx_end {
                 return if pattern.ends_with(&self.path_separator.as_ref()) {
                     path.ends_with(&self.path_separator.as_ref())
@@ -142,11 +183,11 @@ impl AntPathMatcher {
 
         // Match to the last '* *'
         while patt_idx_start <= patt_idx_end && path_idx_start <= path_idx_end {
-            let pat_dir = &patt_dirs[patt_idx_end];
+            let pat_dir = patt_dirs[patt_idx_end];
             if pat_dir == "**" {
                 break;
             }
-            if !self.match_strings(pat_dir, &path_dirs[path_idx_end]) {
+            if !self.match_strings(pat_dir, path_dirs[path_idx_end]) {
                 return false;
             }
             patt_idx_end = patt_idx_end.saturating_sub(1);
@@ -189,8 +230,8 @@ impl AntPathMatcher {
 
             'str_loop: for i in 0..=(str_length.saturating_sub(pat_length)) {
                 for j in 0..pat_length {
-                    let sub_pat = &patt_dirs[patt_idx_start + j + 1];
-                    let sub_str = &path_dirs[path_idx_start + i + j];
+                    let sub_pat = patt_dirs[patt_idx_start + j + 1];
+                    let sub_str = path_dirs[path_idx_start + i + j];
                     if !self.match_strings(sub_pat, sub_str) {
                         continue 'str_loop;
                     }
@@ -220,6 +261,30 @@ impl AntPathMatcher {
     /// Match a single path segment against a pattern segment, handling the
     /// `*` and `?` wildcards.
     fn match_strings(&self, pattern: &str, target: &str) -> bool {
+        // A segment without `*` is compared without allocating: most segments
+        // of a path are literals, and a `?` is still a wildcard.
+        if !pattern.contains('*') {
+            let mut pattern_chars = pattern.chars();
+            let mut target_chars = target.chars();
+
+            loop {
+                match (pattern_chars.next(), target_chars.next()) {
+                    (Some(pattern_char), Some(target_char)) => {
+                        if pattern_char != '?' && pattern_char != target_char {
+                            return false;
+                        }
+                    }
+                    (None, None) => return true,
+                    _ => return false,
+                }
+            }
+        }
+
+        if pattern == "*" {
+            // The whole segment is a wildcard.
+            return true;
+        }
+
         let pat_chars: Vec<char> = pattern.chars().collect();
         let str_chars: Vec<char> = target.chars().collect();
 
@@ -227,27 +292,6 @@ impl AntPathMatcher {
         let mut pat_idx_end = pat_chars.len().saturating_sub(1);
         let mut str_idx_start = 0;
         let mut str_idx_end = str_chars.len().saturating_sub(1);
-
-        let contains_star = pattern.contains('*');
-
-        if !contains_star {
-            // No '*', fast path
-            if pat_idx_end != str_idx_end {
-                return false;
-            }
-            for i in 0..=pat_idx_end {
-                let ch = pat_chars[i];
-                if ch != '?' && ch != str_chars[i] {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        if pat_idx_end == 0 {
-            // The pattern only contains' * ', matching any content
-            return true;
-        }
 
         // Process characters before the first asterisk
         while pat_idx_start <= pat_idx_end
@@ -346,19 +390,21 @@ impl AntPathMatcher {
         true
     }
 
-    /// Split the path into components
-    fn tokenize_to_array(&self, path: &str) -> Vec<String> {
+    /// Split the path into components.
+    ///
+    /// The components borrow from the path: matching a request does not copy
+    /// its segments into owned strings.
+    fn tokenize_to_array<'a>(&self, path: &'a str) -> Vec<&'a str> {
         if path.is_empty() {
             return Vec::new();
         }
 
         path.split(self.path_separator.as_ref())
             .filter(|s| !s.is_empty())
-            .map(|s| s.to_string())
             .collect()
     }
 
-    /// 提取模式匹配的部分路径
+    /// Extract partial paths for pattern matching
     pub fn extract_path_within_pattern(&self, pattern: &str, path: &str) -> String {
         let pattern_parts = self.tokenize_to_array(pattern);
         let path_parts = self.tokenize_to_array(path);
@@ -366,7 +412,7 @@ impl AntPathMatcher {
         let mut path_started = false;
 
         for segment in 0..pattern_parts.len() {
-            let pattern_part = &pattern_parts[segment];
+            let pattern_part = pattern_parts[segment];
             if pattern_part.contains('*') || pattern_part.contains('?') {
                 for path_segment in segment..path_parts.len() {
                     if path_started
@@ -374,7 +420,7 @@ impl AntPathMatcher {
                     {
                         builder.push_str(&self.path_separator);
                     }
-                    builder.push_str(&path_parts[path_segment]);
+                    builder.push_str(path_parts[path_segment]);
                     path_started = true;
                 }
                 break;
@@ -382,6 +428,14 @@ impl AntPathMatcher {
         }
 
         builder
+    }
+}
+
+impl PatternMatcher for AntPathMatcher {
+    /// Match the given path against the pattern, returning `true` when the
+    /// whole path matches.
+    fn matches(&self, pattern: &str, source: &str) -> bool {
+        self.do_match(pattern, source, true)
     }
 }
 
@@ -401,21 +455,17 @@ mod tests {
     fn test_basic_matching() {
         let matcher = AntPathMatcher::default();
 
-        // 基本匹配
         assert!(matcher.matches("/test", "/test"));
         assert!(!matcher.matches("/test", "/test2"));
 
-        // 单字符通配符
         assert!(matcher.matches("/t?st", "/test"));
         assert!(matcher.matches("/t?st", "/tast"));
         assert!(!matcher.matches("/t?st", "/test2"));
 
-        // 单段通配符
         assert!(matcher.matches("/*.jpg", "/test.jpg"));
         assert!(matcher.matches("/*.jpg", "/photo.jpg"));
         assert!(!matcher.matches("/*.jpg", "/test.png"));
 
-        // 多段通配符
         assert!(matcher.matches("/**/test", "/api/v1/test"));
         assert!(matcher.matches("/**/test", "/test"));
         assert!(matcher.matches("/resources/**", "/resources/images/photo.jpg"));
@@ -480,5 +530,24 @@ mod tests {
         assert!(matcher.matches("", ""));
         assert!(!matcher.matches("", "test.jpg"));
         assert!(!matcher.matches("*", ""));
+    }
+
+    #[test]
+    fn a_trailing_double_star_matches_the_base_path() {
+        let matcher = AntPathMatcher::default();
+
+        // The `**` of a chain pattern matches no segment as well, so a chain
+        // declared for `/admin/**` protects `/admin` too.
+        assert!(matcher.matches("/admin/**", "/admin"));
+        assert!(matcher.matches("/admin/**", "/admin/"));
+        assert!(matcher.matches("/admin/**", "/admin/reports"));
+        assert!(matcher.matches("admin/**", "/admin/reports"));
+        assert!(!matcher.matches("/admin/**", "/administrator"));
+
+        // A literal pattern ignores the leading separator, but a trailing one
+        // still has to match explicitly.
+        assert!(matcher.matches("/login.jsp", "/login.jsp"));
+        assert!(matcher.matches("login.jsp", "/login.jsp"));
+        assert!(!matcher.matches("/login.jsp", "/login.jsp/"));
     }
 }

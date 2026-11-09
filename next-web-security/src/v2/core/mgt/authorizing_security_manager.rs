@@ -1,3 +1,10 @@
+//! Shiro's `AuthorizingSecurityManager`: the manager that answers the role and
+//! the permission questions of a subject.
+//!
+//! It owns the authorizer above the authenticating manager: a check is forwarded
+//! to the authorizer, and the realms under both are the ones the realm manager
+//! holds.
+
 use std::any::Any;
 use std::sync::Arc;
 
@@ -25,6 +32,12 @@ use crate::core::{
     util::destroyable::Destroyable,
 };
 
+/// The manager that answers the role and the permission questions of a subject.
+///
+/// It holds the authorizer of the application above the authenticating manager. A
+/// check is forwarded unchanged, so the strategy of the authorizer — whether one
+/// realm has to grant or every realm has to — is the strategy of the configured
+/// authorizer.
 #[derive(Clone)]
 pub struct AuthorizingSecurityManager<
     A = ModularRealmAuthorizer,
@@ -41,10 +54,20 @@ impl<A> AuthorizingSecurityManager<A>
 where
     A: Authorizer,
 {
+    /// Returns the authorizer of the application.
     pub fn get_authorizer(&self) -> &A {
         &self.authorizer
     }
 
+    /// Sets the authorizer of the application.
+    ///
+    /// The realms of the manager are not passed to it here; they arrive the next
+    /// time the realms are set, or when
+    /// [`AuthorizingSecurityManager::after_realms_set`] runs.
+    ///
+    /// # Arguments
+    ///
+    /// * `authorizer` - The authorizer of the application.
     pub fn set_authorizer(&mut self, authorizer: A) {
         self.authorizer = authorizer;
     }
@@ -60,6 +83,11 @@ where
     C: CacheManager + Clone,
     B: EventBus + Clone,
 {
+    /// Hands the new realms to the authenticating manager and, when the authorizer
+    /// is a [`ModularRealmAuthorizer`], to the authorizer as well.
+    ///
+    /// The realms are cloned into the authorizer, so a realm that is added to the
+    /// manager afterwards is not asked until the next set.
     pub fn after_realms_set(&mut self) {
         self.authenticating_security_manager.after_realms_set();
 

@@ -1,7 +1,18 @@
+//! Shiro's `DelegatingSubject`: the subject every application of the port talks
+//! to.
+//!
+//! The subject holds the state of a call — the principals, whether they were
+//! authenticated, the host, the session and whether a session may be opened —
+//! and it delegates every authorization question to the manager it was built
+//! with. The identity is therefore checked once, by the manager, and the answer
+//! is kept here for the rest of the call.
+
 #[cfg(feature = "web")]
 use next_web_core::http::{HttpRequest, HttpRequestShare, HttpResponse, HttpResponseShare};
 use next_web_core::{
-    Required, async_trait,
+    Required,
+    any::AnyValue,
+    async_trait,
     error::{BoxError, IllegalStateError},
 };
 use tracing::debug;
@@ -17,7 +28,6 @@ use crate::core::{
         proxied_session::ProxiedSession,
     },
     subject::{Subject, principal_collection::PrincipalCollection},
-    util::object::Object,
 };
 #[cfg(feature = "web")]
 use crate::web::mgt::web_security_manager::WebSecurityManager;
@@ -32,12 +42,39 @@ use std::{
     sync::Arc,
 };
 
+/// The subject that does its work through a manager.
+///
+/// It is the subject a manager builds for a call. The state it holds is what the
+/// manager resolved from a
+/// [`SubjectContext`](crate::core::subject::subject_context::SubjectContext) —
+/// the principals, whether they were authenticated, the host, the session and
+/// whether a session may be opened — and each authorization question is answered
+/// by the manager, which is handed the principals on every call.
+///
+/// The subject holds no credential. What proves an identity is checked by the
+/// manager once, during a login, and the result is the `authenticated` flag this
+/// subject keeps; a remembered identity is one whose principals were found
+/// without that check.
+///
+/// An anonymous subject is not an error. It answers `false` to every permission
+/// and role question, and refuses a check that requires an identity with the
+/// reason it cannot be performed.
 #[derive(Clone)]
 pub struct DelegatingSubject {
+    /// The identity of the subject, or [`None`] while it is anonymous.
     principals: Option<Arc<dyn PrincipalCollection>>,
+    /// The identity currently assumed by `run_as`, when one is active. The
+    /// original principals stay in `principals` so nested run-as calls can
+    /// restore the previous identity correctly.
+    run_as_principals: Option<Arc<dyn PrincipalCollection>>,
+    released_run_as_principals: Option<Arc<dyn PrincipalCollection>>,
+    /// Whether the credentials of the identity were checked in this session.
     authenticated: bool,
+    /// The host the call came from, when it is known.
     host: Option<String>,
+    /// The session of the identity, wrapped in a [`StoppingAwareProxiedSession`].
     pub(crate) session: Option<Arc<dyn Session>>,
+    /// Whether the subject may open a session when it has none.
     session_creation_enabled: bool,
     /// The request of the call the subject serves, when it was given one.
     #[cfg(feature = "web")]
@@ -46,9 +83,11 @@ pub struct DelegatingSubject {
     #[cfg(feature = "web")]
     response_share: Option<Arc<Mutex<HttpResponseShare>>>,
 
+    /// The manager every authorization question of the subject is passed to.
     #[cfg(not(feature = "web"))]
     pub(crate) security_manager: Arc<dyn SecurityManager>,
 
+    /// The manager every authorization question of the subject is passed to.
     #[cfg(feature = "web")]
     pub(crate) security_manager: Arc<dyn WebSecurityManager>,
 }
@@ -102,7 +141,7 @@ impl DelegatingSubject {
             return;
         };
 
-        // Every header the manager added 鈥?the session id cookie above all 鈥?is
+        // Every header the manager added — the session id cookie above all — is
         // appended to the response of the call.
         for (name, value) in response.header_map().iter() {
             if let Ok(value) = value.to_str() {
@@ -111,6 +150,20 @@ impl DelegatingSubject {
         }
     }
 
+    /// Creates the subject of a call from the state its manager resolved.
+    ///
+    /// # Arguments
+    ///
+    /// * `principals` - The identity of the subject, when one was resolved.
+    ///   [`None`] builds an anonymous subject.
+    /// * `authenticated` - Whether the credentials of the identity were checked.
+    ///   It is only meaningful together with a non-empty identity.
+    /// * `host` - The host the call came from, when it is known.
+    /// * `session` - The session the call presented, when it has one. It is
+    ///   wrapped in the proxy the subject holds sessions behind.
+    /// * `session_creation_enabled` - Whether the subject may open a session of
+    ///   its own.
+    /// * `security_manager` - The manager the subject does its work through.
     #[cfg(feature = "web")]
     pub fn new(
         principals: Option<Arc<dyn PrincipalCollection>>,
@@ -122,6 +175,8 @@ impl DelegatingSubject {
     ) -> Self {
         let mut subject = Self {
             principals,
+            run_as_principals: None,
+            released_run_as_principals: None,
             authenticated,
             host,
             session_creation_enabled,
@@ -140,6 +195,20 @@ impl DelegatingSubject {
         subject
     }
 
+    /// Creates the subject of a call from the state its manager resolved.
+    ///
+    /// # Arguments
+    ///
+    /// * `principals` - The identity of the subject, when one was resolved.
+    ///   [`None`] builds an anonymous subject.
+    /// * `authenticated` - Whether the credentials of the identity were checked.
+    ///   It is only meaningful together with a non-empty identity.
+    /// * `host` - The host the call came from, when it is known.
+    /// * `session` - The session the call presented, when it has one. It is
+    ///   wrapped in the proxy the subject holds sessions behind.
+    /// * `session_creation_enabled` - Whether the subject may open a session of
+    ///   its own.
+    /// * `security_manager` - The manager the subject does its work through.
     #[cfg(not(feature = "web"))]
     pub fn new(
         principals: Option<Arc<dyn PrincipalCollection>>,
@@ -151,6 +220,8 @@ impl DelegatingSubject {
     ) -> Self {
         let mut subject = Self {
             principals,
+            run_as_principals: None,
+            released_run_as_principals: None,
             authenticated,
             host,
             session_creation_enabled,
@@ -167,16 +238,38 @@ impl DelegatingSubject {
         subject
     }
 
+    /// Wraps the session in the proxy the subject holds it behind.
+    ///
+    /// # Arguments
+    ///
+    /// * `session` - The session the subject is to use.
+    ///
+    /// # Returns
+    ///
+    /// The same session behind a [`StoppingAwareProxiedSession`], which hands
+    /// every call to it. The wrapper is how a session is stopped and forgotten
+    /// by the subject in one step; a `stop` through the [`Session`] trait ends
+    /// the session alone, because the wrapper holds no reference to the subject.
     pub fn decorate(&self, session: Arc<dyn Session>) -> Arc<dyn Session> {
         let session = StoppingAwareProxiedSession::new(session);
         Arc::new(session)
     }
 
+    /// Returns the manager the subject does its work through.
+    ///
+    /// The borrow ends with the borrow of the subject. A caller that has to keep
+    /// the manager beyond it calls
+    /// [`DelegatingSubject::get_owned_security_manager`].
     #[cfg(feature = "web")]
     pub fn get_security_manager(&self) -> &dyn WebSecurityManager {
         self.security_manager.as_ref()
     }
 
+    /// Returns the manager the subject does its work through.
+    ///
+    /// The borrow ends with the borrow of the subject. A caller that has to keep
+    /// the manager beyond it calls
+    /// [`DelegatingSubject::get_owned_security_manager`].
     #[cfg(not(feature = "web"))]
     pub fn get_security_manager(&self) -> &dyn SecurityManager {
         self.security_manager.as_ref()
@@ -192,11 +285,22 @@ impl DelegatingSubject {
         self.security_manager.clone()
     }
 
+    /// Returns the manager the subject works through.
+    ///
+    /// The subject a login builds works through the manager of the subject it
+    /// was built from, so the manager is handed over as the shared value both
+    /// of them hold.
     #[cfg(not(feature = "web"))]
     pub fn get_owned_security_manager(&self) -> Arc<dyn SecurityManager> {
         self.security_manager.clone()
     }
 
+    /// Returns whether the subject holds an identity.
+    ///
+    /// An empty collection counts as no identity, so a collection that was
+    /// resolved to nothing answers `false`. Every authorization check of the
+    /// subject starts from this answer: an anonymous subject is refused before
+    /// the manager is asked.
     pub fn has_principals(&self) -> bool {
         match self.principals.as_ref() {
             Some(principals) => !principals.is_empty(),
@@ -204,14 +308,31 @@ impl DelegatingSubject {
         }
     }
 
+    /// Returns the host the call came from, when the subject was given one.
+    ///
+    /// The host is fixed when the subject is built from its context; it is not
+    /// read from the request of the call and it does not change afterwards.
     pub fn get_host(&self) -> Option<&str> {
         self.host.as_deref()
     }
 
+    /// Returns the primary principal of a collection of principals.
+    ///
+    /// # Arguments
+    ///
+    /// * `principals` - The collection to read, normally the principals of the
+    ///   subject.
+    ///
+    /// # Returns
+    ///
+    /// The first principal of the collection, or [`None`] when the collection is
+    /// absent or empty. Its lifetime is tied to both the subject and the
+    /// collection, so a caller has to keep both alive while it holds the
+    /// principal.
     pub fn get_primary_principal<'a>(
         &'a self,
         principals: Option<&'a dyn PrincipalCollection>,
-    ) -> Option<&'a Object> {
+    ) -> Option<&'a AnyValue> {
         if let Some(principals) = principals {
             if !principals.is_empty() {
                 return principals.get_primary_principal();
@@ -221,10 +342,21 @@ impl DelegatingSubject {
         None
     }
 
+    /// Returns whether the subject may open a session of its own.
+    ///
+    /// A subject built with the flag off works without a session until one is
+    /// given to it, and a call that asks for a session gets [`None`] rather than
+    /// a new one.
     pub fn is_session_creation_enabled(&self) -> bool {
         self.session_creation_enabled
     }
 
+    /// Drops the reference of the subject to its session, after the session was
+    /// stopped.
+    ///
+    /// The subject stays usable: it keeps its principals and its host, and a
+    /// permission or role check does not need the session the identity once
+    /// had. A call that needs a session again has to open one.
     pub fn session_stopped(&mut self) {
         self.session = None;
     }
@@ -255,6 +387,27 @@ impl DelegatingSubject {
         None
     }
 
+    /// Rehydrates the effective identity from an existing session when a new
+    /// subject is created for a later invocation.
+    pub(crate) async fn restore_run_as_identity(&mut self) {
+        self.run_as_principals = self
+            .get_run_as_principals_stack()
+            .await
+            .and_then(|stack| stack.first().cloned());
+    }
+
+    /// Refuses when the subject has no identity for an authorization check to
+    /// work on.
+    ///
+    /// A permission or a role is checked against an identity, so a subject that
+    /// never logged in, or that logged out, cannot answer the question at all.
+    /// The message explains that the subject is anonymous and how an identity is
+    /// acquired.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AuthorizationError::Unauthorized`] when the subject holds no
+    /// principals.
     pub fn assert_authz_check_possible(&self) -> Result<(), AuthorizationError> {
         if !self.has_principals() {
             let msg = format!("This subject is anonymous - it does not have any identifying principals and
@@ -288,28 +441,30 @@ impl DelegatingSubject {
 
         stack.insert(0, principals.clone());
         let session =
-            self.get_session_or_create(false)
+            self.get_session_or_create(true)
                 .await
                 .map_err(|error| IllegalStateError {
                     msg: error.to_string(),
                 })?;
 
-        if let Some(session) = session {
-            session
-                .set_attribute(
-                    Self::RUN_AS_PRINCIPALS_SESSION_KEY,
-                    SessionValue::Object(Box::new(stack)),
-                )
-                .await
-                .map_err(|error| IllegalStateError {
-                    msg: error.to_string(),
-                })?;
-        }
+        let session = session.ok_or_else(|| IllegalStateError {
+            msg: "The session is unavailable for storing the run-as identity.".to_string(),
+        })?;
+        session
+            .set_attribute(
+                Self::RUN_AS_PRINCIPALS_SESSION_KEY,
+                SessionValue::Object(Box::new(stack)),
+            )
+            .await
+            .map_err(|error| IllegalStateError {
+                msg: error.to_string(),
+            })?;
+        self.run_as_principals = Some(principals.clone());
         Ok(())
     }
 
     async fn pop_identity(&mut self) -> Option<&dyn PrincipalCollection> {
-        let popped = None;
+        let popped = self.run_as_principals.clone();
 
         let stack = self.get_run_as_principals_stack().await;
 
@@ -321,36 +476,69 @@ impl DelegatingSubject {
             stack.remove(0);
 
             if !stack.is_empty() {
+                self.run_as_principals = stack.first().cloned();
                 let session = self.get_session_or_create(false).await.ok().flatten();
                 if let Some(session) = session {
-                    session
+                    if let Err(error) = session
                         .set_attribute(
                             Self::RUN_AS_PRINCIPALS_SESSION_KEY,
                             SessionValue::Object(Box::new(stack)),
                         )
                         .await
-                        .unwrap();
+                    {
+                        debug!("Unable to persist the remaining run-as identities: {error}");
+                    }
                 }
             } else {
                 let _ = self.clear_run_as_identities().await;
+                self.run_as_principals = None;
             }
         }
-        popped
+        self.released_run_as_principals = popped;
+        self.released_run_as_principals.as_deref()
     }
 
+    /// Forgets the identity and the session of the subject, without calling the
+    /// manager.
+    ///
+    /// The logout of the core tree calls the manager first, while the subject
+    /// still knows the identity whose state is to be removed, and then calls this
+    /// method to clear the fields. A subject that comes out of it is anonymous,
+    /// and a run-as identity it was holding is dropped with the rest.
     pub(crate) async fn _logout(&mut self) -> Result<(), BoxError> {
         self.session = None;
         self.principals = None;
+        self.run_as_principals = None;
+        self.released_run_as_principals = None;
         self.authenticated = false;
 
         Ok(())
     }
 
+    /// Takes over the subject a manager returned for a login.
+    ///
+    /// # Arguments
+    ///
+    /// * `subject` - The subject the manager built from the token.
+    ///
+    /// The principals and the host are read out of that subject, the
+    /// authenticated flag is turned on, and its session is adopted. Any run-as
+    /// identity the subject was holding is dropped, because a new identity does
+    /// not inherit the one it replaced.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AuthenticationError`] when the returned subject has no
+    /// principals, or when its session cannot be read. A refusal on the
+    /// principals leaves the subject as it was; a failure of the session leaves
+    /// the new identity in place without a session.
     pub(crate) async fn _login(
         &mut self,
         mut subject: Box<dyn Subject>,
     ) -> Result<(), AuthenticationError> {
         self.clear_run_as_identities_internal().await;
+        self.run_as_principals = None;
+        self.released_run_as_principals = None;
 
         #[allow(unused_assignments)]
         let mut principals: Option<Arc<dyn PrincipalCollection>> = None;
@@ -405,7 +593,7 @@ impl DelegatingSubject {
 
 #[async_trait]
 impl Subject for DelegatingSubject {
-    async fn get_principal(&self) -> Option<&Object> {
+    async fn get_principal(&self) -> Option<&AnyValue> {
         self.get_primary_principal(self.get_principals().await.map(|pr| pr.as_ref()))
     }
 
@@ -414,13 +602,7 @@ impl Subject for DelegatingSubject {
         // and a subject that is not answers with the principals it was given. What
         // it must never answer is nothing: every authorization check of the subject
         // starts from the principals of the subject.
-        // The principals of a `run as` identity live in the session, and the stack
-        // is read out of it as an owned value: this signature answers with the
-        // principals the subject was given. Reading the stack into the subject is
-        // what a full `run as` support would need.
-        let _ = self.get_run_as_principals_stack().await;
-
-        self.principals.as_ref()
+        self.run_as_principals.as_ref().or(self.principals.as_ref())
     }
 
     async fn is_permitted(&self, permission: &str) -> bool {
@@ -466,6 +648,40 @@ impl Subject for DelegatingSubject {
         )
     }
 
+    async fn is_permitted_any(&self, permissions: &[&str]) -> bool {
+        // The walk stops at the first permission the identity holds, so a check
+        // of a hundred permissions of which the first is held costs one lookup.
+        for permission in permissions {
+            if self.is_permitted(permission).await {
+                return true;
+            }
+        }
+
+        false
+    }
+
+    async fn check_any_permissions(&self, permissions: &[&str]) -> Result<(), AuthorizationError> {
+        // An anonymous subject is refused before the check runs: it has no
+        // identity to hold anything, which is a different answer than "it holds
+        // none of these".
+        self.assert_authz_check_possible()?;
+
+        if permissions.is_empty() {
+            return Err(AuthorizationError::forbidden(
+                "at least one permission is required, and none was given",
+            ));
+        }
+
+        if self.is_permitted_any(permissions).await {
+            Ok(())
+        } else {
+            Err(AuthorizationError::forbidden(format!(
+                "none of the permissions {} is granted",
+                permissions.join(", ")
+            )))
+        }
+    }
+
     async fn has_role(&self, role_identifier: &str) -> bool {
         self.has_principals()
             && self.security_manager.has_role(
@@ -491,6 +707,35 @@ impl Subject for DelegatingSubject {
         self.assert_authz_check_possible()?;
         self.security_manager
             .check_roles(self.get_principals().await.map(|pr| pr.as_ref()), roles)
+    }
+
+    async fn has_any_roles(&self, roles: &[&str]) -> bool {
+        for role in roles {
+            if self.has_role(role).await {
+                return true;
+            }
+        }
+
+        false
+    }
+
+    async fn check_any_roles(&self, roles: &[&str]) -> Result<(), AuthorizationError> {
+        self.assert_authz_check_possible()?;
+
+        if roles.is_empty() {
+            return Err(AuthorizationError::forbidden(
+                "at least one role is required, and none was given",
+            ));
+        }
+
+        if self.has_any_roles(roles).await {
+            Ok(())
+        } else {
+            Err(AuthorizationError::forbidden(format!(
+                "none of the roles {} is granted",
+                roles.join(", ")
+            )))
+        }
     }
 
     fn get_session(&self) -> Option<&Arc<dyn Session>> {
@@ -575,7 +820,20 @@ impl Subject for DelegatingSubject {
 
         #[cfg(feature = "web")]
         {
-            Ok(())
+            // A manager of a web build logs a subject in with the request and
+            // the response of the call, because the session of the identity is
+            // written into the response. A plain subject of a web build has no
+            // request to hand over, so the login is refused rather than answered
+            // with a success that stored nothing: an application of this build
+            // uses `DefaultWebSecurityManager` and the subject it builds.
+            let _ = (req, resp);
+
+            Err(AuthenticationError::NotImplemented(
+                "A `DelegatingSubject` of a web build cannot log in: the login of this build \
+                 writes the session into the response of the call. Build the subject with \
+                 `DefaultWebSecurityManager`, which builds a `WebDelegatingSubject`."
+                    .to_string(),
+            ))
         }
     }
 
@@ -594,7 +852,15 @@ impl Subject for DelegatingSubject {
 
         #[cfg(feature = "web")]
         {
-            Ok(())
+            // The counterpart of the login above: this build ends the session of
+            // a web subject through the manager, which needs the request and the
+            // response, and a plain subject has neither.
+            let _ = (_req, _resp);
+
+            Err("A `DelegatingSubject` of a web build cannot log out: the logout of this build \
+                 drops the session cookie in the response of the call. Build the subject with \
+                 `DefaultWebSecurityManager`, which builds a `WebDelegatingSubject`."
+                .into())
         }
     }
 
@@ -684,15 +950,27 @@ impl DelegatingSubject {
         let session = self.get_session_or_create(false).await.ok().flatten();
         match session {
             Some(session) => {
-                session
+                let removed = session
                     .remove_attribute(Self::RUN_AS_PRINCIPALS_SESSION_KEY)
-                    .await
+                    .await?;
+                self.run_as_principals = None;
+                Ok(removed)
             }
-            None => Err(SessionError::Invalid(None)),
+            None => {
+                self.run_as_principals = None;
+                Err(SessionError::Invalid(None))
+            }
         }
     }
 }
 
+/// A session wrapped so that stopping it can also clear the subject that holds
+/// it.
+///
+/// It hands every call to the session it wraps. The [`Session`] implementation
+/// forwards `stop` and ends the session alone; the inherent
+/// [`stop`](Self::stop) takes the subject as an argument and is what clears the
+/// field of the subject, because the wrapper itself holds no reference to it.
 #[derive(Clone)]
 pub struct StoppingAwareProxiedSession
 where
@@ -709,6 +987,15 @@ impl StoppingAwareProxiedSession {
         Self { proxied_session }
     }
 
+    /// Stops the wrapped session and clears the session of the subject.
+    ///
+    /// # Arguments
+    ///
+    /// * `subject` - The subject the session belongs to.
+    ///
+    /// A failure of the store is ignored: the subject drops the session either
+    /// way, because a session that could not be stopped is of no further use to
+    /// it.
     pub async fn stop(&mut self, subject: &mut DelegatingSubject) {
         self.proxied_session.stop().await.ok();
         subject.session_stopped();
@@ -795,11 +1082,20 @@ impl DerefMut for StoppingAwareProxiedSession {
         self.get_mut_object()
     }
 }
+/// The part of a subject that says whether it may open a session.
+///
+/// It gives the one answer the code that builds sessions needs, to a caller that
+/// holds a subject as a trait object and has no interest in the rest of the
+/// [`Subject`] contract.
 pub trait DelegatingSubjectSupport
 where
     Self: Send + Sync,
     Self: Subject,
 {
+    /// Returns whether the subject may open a session of its own.
+    ///
+    /// A subject built with the flag off answers `false`, and the code that asks
+    /// for a session on its behalf has to work without one.
     fn is_session_creation_enabled(&self) -> bool;
 }
 

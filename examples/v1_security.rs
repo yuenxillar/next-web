@@ -13,7 +13,7 @@
 //! Try it with:
 //!
 //! ```text
-//! cargo run -p next-web-examples --bin security
+//! cargo run -p next-web-examples --bin v1_security
 //! curl http://127.0.0.1:11000/app/auth/hello                          # 200
 //! curl http://127.0.0.1:11000/app/auth/user                          # 403
 //! curl -H "X-User: user" http://127.0.0.1:11000/app/auth/user        # 200

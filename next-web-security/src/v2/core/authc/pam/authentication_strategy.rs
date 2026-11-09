@@ -161,8 +161,8 @@ impl AuthenticationStrategy for AllSuccessfulStrategy {
 
 /// A strategy that stops at the first realm that authenticates the token.
 ///
-/// It is the strategy of a deployment whose realms are ordered by preference 鈥?a
-/// directory first, the local accounts second 鈥?so that the login costs one lookup
+/// It is the strategy of a deployment whose realms are ordered by preference — a
+/// directory first, the local accounts second — so that the login costs one lookup
 /// and not one per realm.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FirstSuccessfulStrategy;
@@ -202,16 +202,18 @@ impl AuthenticationStrategy for FirstSuccessfulStrategy {
 mod tests {
     use std::sync::Arc;
 
+    use next_web_core::any::AnyValue;
+
     use super::{AllSuccessfulStrategy, AtLeastOneSuccessfulStrategy, AuthenticationStrategy};
     use crate::core::{
         authc::simple_authentication_info::SimpleAuthenticationInfo,
-        subject::simple_principal_collection::SimplePrincipalCollection, util::object::Object,
+        subject::simple_principal_collection::SimplePrincipalCollection,
     };
 
     fn info() -> SimpleAuthenticationInfo {
         SimpleAuthenticationInfo::new(
             Arc::new(SimplePrincipalCollection::new(
-                [Object::Str("root".to_string())],
+                [AnyValue::String("root".to_string())],
                 "realm",
             )),
             None,

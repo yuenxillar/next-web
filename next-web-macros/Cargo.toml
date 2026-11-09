@@ -31,3 +31,6 @@ auto-register = []
 # `next-web-resilience` crate. Off by default, so a build that does not use them
 # pays nothing for them.
 resilience = []
+# Shiro-style v2 authorization guards. Enabled by `next-web-security/v2`; kept
+# separate from the Spring Security macros used by v1.
+v2-security = []

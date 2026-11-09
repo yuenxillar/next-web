@@ -35,7 +35,7 @@ use std::{
     panic::{self, PanicHookInfo},
     sync::{
         Arc, Mutex, Once, OnceLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicUsize, Ordering},
     },
 };
 
@@ -43,12 +43,17 @@ use std::{
 /// an application that is not starting.
 static PREVIOUS_HOOK: OnceLock<Arc<dyn Fn(&PanicHookInfo<'_>) + Send + Sync>> = OnceLock::new();
 
-/// Whether an application is starting on the process right now.
+/// How many startups are running on the process right now.
 ///
-/// The flag is what tells the hook whether the framework is about to report the
+/// The count is what tells the hook whether the framework is about to report the
 /// panic itself: a panic of a startup is reported by the framework, and a panic of
 /// anything else reaches the hook of the standard library.
-static STARTING: AtomicBool = AtomicBool::new(false);
+///
+/// It is a count rather than a flag because a process can start more than one
+/// application — a test binary starts one per test — and the first startup to
+/// finish must not hand the panics of the startup that is still running back to
+/// the hook of the standard library.
+static STARTING: AtomicUsize = AtomicUsize::new(0);
 
 /// The panic a startup stopped on, when one did.
 static RECORDED: Mutex<Option<StartupPanic>> = Mutex::new(None);
@@ -120,24 +125,29 @@ impl StartupPanicGuard {
     /// Marks the start of a startup, so that the hook of the framework reports
     /// the panics of it.
     ///
-    /// The guard is what holds the flag, so it has to be **bound for as long as
+    /// The guard is what holds the count, so it has to be **bound for as long as
     /// the startup runs**: `let _guard = StartupPanicGuard::new();` keeps it
     /// alive until the end of the enclosing scope, while `let _ = ...` drops it at
     /// the end of the statement and hands the panics back to the hook of the
     /// standard library immediately.
-    #[must_use = "the guard holds the flag only while it is alive: bind it for the whole startup"]
+    ///
+    /// The startup ends where the application starts serving: the guard is
+    /// released before the server is awaited, because a panic raised while the
+    /// server answers requests is not a panic of a startup and has to reach the
+    /// hook of the standard library, which is the only thing that prints it.
+    #[must_use = "the guard holds the count only while it is alive: bind it for the whole startup"]
     pub fn new() -> Self {
-        STARTING.store(true, Ordering::SeqCst);
+        STARTING.fetch_add(1, Ordering::SeqCst);
 
         Self { held: true }
     }
 
-    /// Releases the flag, which hands the panics of the process back to the hook
+    /// Releases the count, which hands the panics of the process back to the hook
     /// of the standard library.
     pub fn release(&mut self) {
         if self.held {
             self.held = false;
-            STARTING.store(false, Ordering::SeqCst);
+            STARTING.fetch_sub(1, Ordering::SeqCst);
         }
     }
 }
@@ -166,7 +176,7 @@ pub fn install_hook() {
         let _ = PREVIOUS_HOOK.set(Arc::new(previous));
 
         panic::set_hook(Box::new(|info| {
-            if STARTING.load(Ordering::SeqCst) {
+            if STARTING.load(Ordering::SeqCst) > 0 {
                 record(info);
 
                 return;
@@ -236,7 +246,7 @@ pub fn take_recorded() -> Option<StartupPanic> {
 /// Returns whether a startup is running on the process, which is where a panic is
 /// reported by the framework instead of by the hook of the standard library.
 pub fn is_starting() -> bool {
-    STARTING.load(Ordering::SeqCst)
+    STARTING.load(Ordering::SeqCst) > 0
 }
 
 /// Returns the message of a panic payload.
@@ -303,6 +313,17 @@ mod tests {
         // the startup has to live for the whole future.
         tokio::task::yield_now().await;
         assert!(is_starting());
+
+        // A process can start more than one application — a test binary starts
+        // one per test — and the startup that finishes first must not hand the
+        // panics of the startup that is still running back to the hook of the
+        // standard library.
+        let mut other = StartupPanicGuard::new();
+        other.release();
+        assert!(
+            is_starting(),
+            "a finished startup leaves the startup that is still running in charge"
+        );
 
         let _ = std::panic::catch_unwind(|| panic!("is panic1"));
         guard.release();

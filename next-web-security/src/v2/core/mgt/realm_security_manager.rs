@@ -1,3 +1,11 @@
+//! Shiro's `RealmSecurityManager`: the manager that holds the realms of the
+//! application.
+//!
+//! It sits at the bottom of the chain of managers, so it owns the realm list and
+//! is where a realm is handed the cache manager and the event bus of the
+//! application. A realm that never receives them caches nothing and publishes
+//! nothing, which is why the two walk the list together.
+
 use std::ops::{Deref, DerefMut};
 
 use next_web_core::Required;
@@ -16,6 +24,12 @@ use crate::core::{
     util::destroyable::Destroyable,
 };
 
+/// The manager that holds the realms of the application.
+///
+/// A realm that is set here is handed the cache manager and the event bus of the
+/// application when the manager above runs its `after_realms_set`, so it caches
+/// with the manager's source and publishes to its bus. A manager starts with no
+/// realm, and an empty list is refused rather than accepted.
 #[derive(Clone)]
 pub struct RealmSecurityManager<R, C = DefaultCacheManager, B = DefaultEventBus> {
     realms: Vec<R>,
@@ -23,10 +37,27 @@ pub struct RealmSecurityManager<R, C = DefaultCacheManager, B = DefaultEventBus>
 }
 
 impl<R: Realm, C, B> RealmSecurityManager<R, C, B> {
+    /// Sets the only realm of the application, replacing the ones that were
+    /// there.
+    ///
+    /// # Arguments
+    ///
+    /// * `realm` - The realm of the application.
     pub fn set_realm(&mut self, realm: R) {
         self.set_realms(vec![realm]);
     }
 
+    /// Sets the realms of the application, in the order they are asked.
+    ///
+    /// # Arguments
+    ///
+    /// * `realms` - The realms of the application, at least one.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the list is empty. A manager with no realm cannot authenticate
+    /// anyone, so the empty list is refused here instead of turning every later
+    /// login into an unknown account.
     pub fn set_realms(&mut self, realms: Vec<R>) {
         assert!(
             realms.len() > 0,
@@ -42,19 +73,32 @@ where
     C: CacheManager + Clone,
     B: EventBus + Clone,
 {
+    /// Returns the realms of the application, in the order they are asked.
     pub fn get_realms(&self) -> &Vec<R> {
         &self.realms
     }
 
+    /// Returns the realms for a caller that adds or replaces one in place.
+    ///
+    /// A realm added through this reference does not receive the cache manager or
+    /// the event bus until [`RealmSecurityManager::after_realms_set`] runs, so an
+    /// application that adds one calls it afterwards.
     pub fn get_mut_realms(&mut self) -> &mut Vec<R> {
         &mut self.realms
     }
 
+    /// Hands the cache manager and the event bus of the application to every
+    /// realm it holds.
+    ///
+    /// It is what a manager runs after the realm list changes, because a realm
+    /// that never receives them caches nothing and publishes nothing.
     pub fn after_realms_set(&mut self) {
         self.apply_cache_manager_to_realms();
         self.apply_event_bus_to_realms();
     }
 
+    /// Hands the cache manager of the application to every realm, and does
+    /// nothing when the application has none.
     pub fn apply_cache_manager_to_realms(&mut self) {
         let cache_manager = match self.get_owned_cache_manager() {
             Some(cache_manager) => cache_manager,
@@ -70,6 +114,8 @@ where
         }
     }
 
+    /// Hands the event bus of the application to every realm, and does nothing
+    /// when the application has none.
     pub fn apply_event_bus_to_realms(&mut self) {
         let event_bus = match self.get_event_bus() {
             Some(event_bus) => event_bus.clone(),
@@ -92,11 +138,17 @@ where
     R: Realm + CacheManagerAware<C> + EventBusAware<DefaultEventBus>,
     C: CacheManager + Clone + EventBusAware<DefaultEventBus>,
 {
+    /// Passes the cache manager the manager was given on to every realm, after
+    /// the cache manager itself received the event bus of the manager.
     pub fn after_cache_manager_set(&mut self) {
         self.caching_security_manager.after_cache_manager_set();
         self.apply_cache_manager_to_realms();
     }
 
+    /// Passes the event bus of the manager on, and hands it to every realm.
+    ///
+    /// The event bus reaches the cache manager first and the realms second, so a
+    /// cache event is published by the bus the realms were given.
     pub fn after_event_bus_set(&mut self) {
         self.caching_security_manager.after_event_bus_set();
         self.apply_event_bus_to_realms();

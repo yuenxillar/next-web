@@ -1,9 +1,19 @@
+//! A session store backed by Redis, for deployments of several processes.
+//!
+//! A session is a JSON document under `<prefix>:<id>` with the timeout as its
+//! expiry, so a session that is never touched disappears from Redis on its own.
+//! Creation refuses an identifier that is already taken, and an update is a
+//! compare-and-set on a revision counter, so a request that read a stale snapshot
+//! cannot overwrite the state another request wrote, and cannot recreate a session
+//! that a logout removed.
+
 use std::{collections::HashMap, sync::Arc};
 
+use next_web_core::any::AnyValue;
 use next_web_core::async_trait;
 use redis::{AsyncCommands, Client};
-use std::any::Any;
 use serde::{Deserialize, Serialize};
+use std::any::Any;
 
 use crate::core::{
     session::{
@@ -14,10 +24,14 @@ use crate::core::{
         principal_collection::PrincipalCollection,
         simple_principal_collection::SimplePrincipalCollection,
     },
-    util::object::Object,
 };
 
 /// A Redis-backed session DAO for applications with multiple processes.
+///
+/// It accepts only [`SimpleSession`] values, because the state it persists is the
+/// one that type exposes. An attribute it cannot serialize — an application object
+/// that is not a principal collection — is refused with
+/// [`SessionError::UnsupportedAttribute`] instead of being dropped silently.
 #[derive(Clone)]
 pub struct RedisSessionDAO {
     client: Client,
@@ -26,6 +40,20 @@ pub struct RedisSessionDAO {
 
 impl RedisSessionDAO {
     /// Creates a DAO using a Redis URL and a namespace for its keys.
+    ///
+    /// The client is not connected by this call: the URL is parsed, and the
+    /// connection is opened by the first operation that needs one.
+    ///
+    /// # Arguments
+    ///
+    /// * `url` - The URL of the Redis instance, for example `redis://127.0.0.1/`.
+    /// * `key_prefix` - The namespace every key is put under; it must not be
+    ///   blank, so two deployments cannot share a key space by accident.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Store`] when the URL cannot be parsed or the prefix
+    /// is blank.
     pub fn new(url: &str, key_prefix: impl Into<String>) -> Result<Self, SessionError> {
         let client = Client::open(url).map_err(|error| SessionError::Store(error.to_string()))?;
         let key_prefix = key_prefix.into();
@@ -50,17 +78,33 @@ impl RedisSessionDAO {
 #[async_trait]
 impl SessionDAO for RedisSessionDAO {
     async fn create(&self, session: Arc<dyn Session>) -> Result<(), SessionError> {
-        let simple = (session.as_ref() as &dyn Any).downcast_ref::<SimpleSession>()
-            .ok_or_else(|| SessionError::Store("Redis DAO requires SimpleSession snapshots".into()))?;
+        let simple = (session.as_ref() as &dyn Any)
+            .downcast_ref::<SimpleSession>()
+            .ok_or_else(|| {
+                SessionError::Store("Redis DAO requires SimpleSession snapshots".into())
+            })?;
         let mut stored = StoredSession::from_session(session.as_ref()).await?;
         stored.revision = 1;
         let encoded = serde_json::to_vec(&stored).map_err(Self::store_error)?;
-        let mut connection = self.client.get_multiplexed_async_connection().await.map_err(Self::store_error)?;
+        let mut connection = self
+            .client
+            .get_multiplexed_async_connection()
+            .await
+            .map_err(Self::store_error)?;
         let mut command = redis::cmd("SET");
         command.arg(self.key(session.id())).arg(encoded).arg("NX");
-        if let Some(ttl) = stored.remaining_ttl() { command.arg("PX").arg(ttl); }
-        let created: Option<String> = command.query_async(&mut connection).await.map_err(Self::store_error)?;
-        if created.is_none() { return Err(SessionError::Store("Session identifier already exists".into())); }
+        if let Some(ttl) = stored.remaining_ttl() {
+            command.arg("PX").arg(ttl);
+        }
+        let created: Option<String> = command
+            .query_async(&mut connection)
+            .await
+            .map_err(Self::store_error)?;
+        if created.is_none() {
+            return Err(SessionError::Store(
+                "Session identifier already exists".into(),
+            ));
+        }
         simple.set_storage_revision(1);
         Ok(())
     }
@@ -86,16 +130,26 @@ impl SessionDAO for RedisSessionDAO {
     }
 
     async fn update(&self, session: Arc<dyn Session>) -> Result<(), SessionError> {
-        let simple = (session.as_ref() as &dyn Any).downcast_ref::<SimpleSession>()
-            .ok_or_else(|| SessionError::Store("Redis DAO requires SimpleSession snapshots".into()))?;
+        let simple = (session.as_ref() as &dyn Any)
+            .downcast_ref::<SimpleSession>()
+            .ok_or_else(|| {
+                SessionError::Store("Redis DAO requires SimpleSession snapshots".into())
+            })?;
         let expected_revision = simple.storage_revision();
         let mut stored = StoredSession::from_session(session.as_ref()).await?;
-        stored.revision = expected_revision.checked_add(1).ok_or_else(|| SessionError::Store("Session revision overflow".into()))?;
+        stored.revision = expected_revision
+            .checked_add(1)
+            .ok_or_else(|| SessionError::Store("Session revision overflow".into()))?;
         let encoded = serde_json::to_vec(&stored).map_err(Self::store_error)?;
-        let mut connection = self.client.get_multiplexed_async_connection().await.map_err(Self::store_error)?;
+        let mut connection = self
+            .client
+            .get_multiplexed_async_connection()
+            .await
+            .map_err(Self::store_error)?;
         // A stale request must never recreate a session removed by logout or
         // overwrite a concurrent mutation without reporting the conflict.
-        let result: i64 = redis::Script::new(r#"
+        let result: i64 = redis::Script::new(
+            r#"
             local current = redis.call('GET', KEYS[1])
             if not current then return 0 end
             if cjson.decode(current).revision ~= tonumber(ARGV[1]) then return -1 end
@@ -105,13 +159,24 @@ impl SessionDAO for RedisSessionDAO {
                 redis.call('SET', KEYS[1], ARGV[2])
             end
             return 1
-        "#).key(self.key(session.id())).arg(expected_revision).arg(encoded)
-            .arg(stored.remaining_ttl().unwrap_or(0))
-            .invoke_async(&mut connection).await.map_err(Self::store_error)?;
+        "#,
+        )
+        .key(self.key(session.id()))
+        .arg(expected_revision)
+        .arg(encoded)
+        .arg(stored.remaining_ttl().unwrap_or(0))
+        .invoke_async(&mut connection)
+        .await
+        .map_err(Self::store_error)?;
         match result {
-            1 => { simple.set_storage_revision(stored.revision); Ok(()) },
+            1 => {
+                simple.set_storage_revision(stored.revision);
+                Ok(())
+            }
             0 => Err(SessionError::NotFound),
-            _ => Err(SessionError::Store("Session changed concurrently; retry the operation".into())),
+            _ => Err(SessionError::Store(
+                "Session changed concurrently; retry the operation".into(),
+            )),
         }
     }
 
@@ -195,17 +260,26 @@ enum StoredValue {
 
 impl StoredSession {
     fn remaining_ttl(&self) -> Option<i64> {
-        if self.timeout < 0 { return None; }
-        Some(self.last_access_time.saturating_add(self.timeout)
-            .saturating_sub(chrono::Utc::now().timestamp_millis()).max(1))
+        if self.timeout < 0 {
+            return None;
+        }
+        Some(
+            self.last_access_time
+                .saturating_add(self.timeout)
+                .saturating_sub(chrono::Utc::now().timestamp_millis())
+                .max(1),
+        )
     }
 
     async fn from_session(session: &dyn Session) -> Result<Self, SessionError> {
         let mut attributes = HashMap::new();
         for key in session.attribute_keys().await? {
-            let value = if let Some(simple) = (session as &dyn Any).downcast_ref::<SimpleSession>() {
+            let value = if let Some(simple) = (session as &dyn Any).downcast_ref::<SimpleSession>()
+            {
                 simple.attributes().get(&key).await
-            } else { session.get_attribute(&key).await? };
+            } else {
+                session.get_attribute(&key).await?
+            };
             let Some(value) = value else {
                 continue;
             };
@@ -214,8 +288,10 @@ impl StoredSession {
         }
 
         Ok(Self {
-            revision: (session as &dyn Any).downcast_ref::<SimpleSession>()
-                .map(SimpleSession::storage_revision).unwrap_or(0),
+            revision: (session as &dyn Any)
+                .downcast_ref::<SimpleSession>()
+                .map(SimpleSession::storage_revision)
+                .unwrap_or(0),
             id: session.id().to_string(),
             host: session.host().await?,
             start_time: session.start_timestamp().await?,
@@ -314,7 +390,7 @@ fn build_principals(values: Vec<(String, Vec<String>)>) -> SimplePrincipalCollec
     let mut collection = SimplePrincipalCollection::default();
     for (realm, principals) in values {
         for principal in principals {
-            collection.add(Object::Str(principal), realm.clone());
+            collection.add(AnyValue::String(principal), realm.clone());
         }
     }
     collection
@@ -323,8 +399,18 @@ fn build_principals(values: Vec<(String, Vec<String>)>) -> SimplePrincipalCollec
 #[cfg(test)]
 mod tests {
     use super::{RedisSessionDAO, StoredSession, StoredValue};
-    use crate::core::session::{SessionError, mgt::eis::session_dao::SessionDAO};
-    use std::collections::HashMap;
+    use crate::core::{
+        session::{
+            Session, SessionError, SessionId, SessionValue,
+            mgt::{eis::session_dao::SessionDAO, simple_session::SimpleSession},
+        },
+        subject::{
+            principal_collection::PrincipalCollection,
+            simple_principal_collection::SimplePrincipalCollection,
+        },
+    };
+    use next_web_core::any::AnyValue;
+    use std::{collections::HashMap, sync::Arc};
 
     #[tokio::test]
     async fn portable_session_state_round_trips_and_keeps_invalid_sessions_invalid() {
@@ -393,5 +479,110 @@ mod tests {
             .await,
             Err(SessionError::Store(_))
         ));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Redis; set NEXT_WEB_REDIS_URL and run this test with --ignored"]
+    async fn redis_sessions_survive_another_dao_and_reject_stale_writes() {
+        let url = std::env::var("NEXT_WEB_REDIS_URL")
+            .expect("set NEXT_WEB_REDIS_URL to a disposable Redis instance");
+        let prefix = format!("next-web-security:test:{}", next_web_core::Uuid::new_v4());
+        let dao = RedisSessionDAO::new(&url, &prefix).expect("the Redis DAO is configured");
+        let other_dao = RedisSessionDAO::new(&url, &prefix).expect("a second DAO is configured");
+
+        let session: Arc<dyn Session> = Arc::new(SimpleSession::new("redis-test"));
+        session
+            .set_timeout(60_000)
+            .await
+            .expect("the session timeout is set");
+        let assumed: Arc<dyn PrincipalCollection> =
+            Arc::new(SimplePrincipalCollection::from_primary(
+                AnyValue::String("guest".to_string()),
+                "testRealm",
+            ));
+        session
+            .set_attribute(
+                "run-as-stack",
+                SessionValue::Object(Box::new(vec![assumed])),
+            )
+            .await
+            .expect("the run-as identity is stored on the session");
+        dao.create(session.clone())
+            .await
+            .expect("the session is created once");
+        assert!(matches!(
+            dao.create(session.clone()).await,
+            Err(SessionError::Store(_))
+        ));
+
+        let first = dao
+            .read(session.id())
+            .await
+            .expect("the first DAO reads the session")
+            .expect("the session exists");
+        let stale = other_dao
+            .read(session.id())
+            .await
+            .expect("the second DAO reads the session")
+            .expect("the session exists on the second DAO");
+        let run_as = first
+            .get_attribute("run-as-stack")
+            .await
+            .expect("the run-as stack is read")
+            .expect("the run-as stack is persisted");
+        let stack = run_as
+            .to_value::<Vec<Arc<dyn PrincipalCollection>>>()
+            .expect("the run-as stack is reconstructed portably");
+        assert_eq!(
+            stack[0].get_primary_principal().map(ToString::to_string),
+            Some("guest".to_string())
+        );
+
+        first
+            .set_attribute("counter", SessionValue::Int(1))
+            .await
+            .expect("the current snapshot is modified");
+        dao.update(first.clone())
+            .await
+            .expect("the current snapshot is persisted");
+
+        stale
+            .set_attribute("counter", SessionValue::Int(2))
+            .await
+            .expect("the stale snapshot is modified");
+        assert!(matches!(
+            other_dao.update(stale).await,
+            Err(SessionError::Store(_))
+        ));
+
+        let persisted = other_dao
+            .read(session.id())
+            .await
+            .expect("the second DAO reads the winning state")
+            .expect("the session remains present");
+        assert!(matches!(
+            persisted
+                .get_attribute("counter")
+                .await
+                .expect("the counter is readable"),
+            Some(SessionValue::Int(1))
+        ));
+        assert_eq!(
+            dao.get_active_sessions()
+                .await
+                .expect("active sessions are listed")
+                .len(),
+            1
+        );
+
+        dao.delete(persisted.as_ref())
+            .await
+            .expect("the session is deleted");
+        assert!(
+            dao.read(&SessionId::String(session.id().to_string()))
+                .await
+                .expect("the deleted session can be looked up")
+                .is_none()
+        );
     }
 }

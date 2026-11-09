@@ -1,7 +1,16 @@
+//! Shiro's filter chain configuration: the filters an application brings, the
+//! chains of its paths, and the URLs its filters redirect to.
+//!
+//! An application fills a [`FilterProxyConfigure`] in and hands it to
+//! [`FilterProxy`](crate::web::filter_proxy::FilterProxy), which turns it into
+//! the chain manager every request is resolved against.
+
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use next_web_core::http::filter::HttpFilter;
 use next_web_core::util::indexmap::IndexMap;
+use tracing::debug;
 
 use crate::web::filter::{
     access_control_filter::AccessControlFilter,
@@ -11,6 +20,17 @@ use crate::web::filter::{
     },
 };
 
+/// The configuration a proxy is built from.
+///
+/// It collects three things: the filters the application adds by name, the map
+/// from URL patterns to chain definitions, and the three URLs the built-in
+/// filters answer with — where a login is asked for, where a successful login
+/// sends the client, and where a refused request is answered.
+///
+/// The default adds no filter and no chain. It still runs the built-in
+/// invalid-request filter globally, asks for a login at
+/// [`AccessControlFilter::DEFAULT_LOGIN_URL`] and sends a logged-in client to
+/// `/`.
 pub struct FilterProxyConfigure {
     filters: HashMap<String, Box<dyn HttpFilter>>,
     global_filters: Vec<String>,
@@ -22,6 +42,16 @@ pub struct FilterProxyConfigure {
 }
 
 impl FilterProxyConfigure {
+    /// Adds a filter under a name the chain definitions refer to.
+    ///
+    /// The chains run this instance rather than a copy of it, so an application
+    /// filter sees every request itself.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The name a chain definition names the filter with, such as
+    ///   `authc`. A later call with the same name replaces the filter.
+    /// * `filter` - The filter the chains run.
     pub fn add_filter<K, V>(&mut self, name: K, filter: V)
     where
         K: ToString,
@@ -30,6 +60,14 @@ impl FilterProxyConfigure {
         self.filters.insert(name.to_string(), Box::new(filter));
     }
 
+    /// Sets the URL of the page that asks for credentials.
+    ///
+    /// The authentication filters send a client that is not authenticated
+    /// there. An empty URL is not applied.
+    ///
+    /// # Arguments
+    ///
+    /// * `login_url` - The path of the login page of the application.
     pub fn set_login_url<T>(&mut self, login_url: T)
     where
         T: ToString,
@@ -37,6 +75,13 @@ impl FilterProxyConfigure {
         self.login_url = Some(login_url.to_string());
     }
 
+    /// Sets the URL a successful login sends the client on to.
+    ///
+    /// An empty URL is not applied.
+    ///
+    /// # Arguments
+    ///
+    /// * `success_url` - The path of the page a logged-in client lands on.
     pub fn set_success_url<T>(&mut self, success_url: T)
     where
         T: ToString,
@@ -44,6 +89,14 @@ impl FilterProxyConfigure {
         self.success_url = Some(success_url.to_string());
     }
 
+    /// Sets the URL a refused request is answered with.
+    ///
+    /// An empty URL is not applied. When no URL is set, a refusal is answered
+    /// with a status code instead of a page.
+    ///
+    /// # Arguments
+    ///
+    /// * `unauthorized_url` - The path of the page of an unauthorized client.
     pub fn set_unauthorized_url<T>(&mut self, unauthorized_url: T)
     where
         T: ToString,
@@ -51,18 +104,33 @@ impl FilterProxyConfigure {
         self.unauthorized_url = Some(unauthorized_url.to_string());
     }
 
+    /// Returns the login URL, or `None` when none is configured.
     pub fn get_login_url(&self) -> Option<&str> {
         self.login_url.as_deref()
     }
 
+    /// Returns the URL of a successful login, or `None` when none is
+    /// configured.
     pub fn get_success_url(&self) -> Option<&str> {
         self.success_url.as_deref()
     }
 
+    /// Returns the URL of an unauthorized client, or `None` when none is
+    /// configured.
     pub fn get_unauthorized_url(&self) -> Option<&str> {
         self.unauthorized_url.as_deref()
     }
 
+    /// Sets the chains of the application.
+    ///
+    /// The map is ordered: the first pattern that matches the path of a request
+    /// names the chain that guards it, and the value is the comma-separated list
+    /// of filter names of that chain, such as `authc, roles[admin]`.
+    ///
+    /// # Arguments
+    ///
+    /// * `filter_chain_definition_map` - The patterns and their chain
+    ///   definitions, in the order they are matched.
     pub fn set_filter_chain_definition_map(
         &mut self,
         filter_chain_definition_map: IndexMap<String, String>,
@@ -70,33 +138,49 @@ impl FilterProxyConfigure {
         self.filter_chain_definition_map = Some(filter_chain_definition_map);
     }
 
+    /// Returns the chains of the application, or `None` when none is set.
     pub fn get_filter_chain_definition_map(&self) -> Option<&IndexMap<String, String>> {
         self.filter_chain_definition_map.as_ref()
     }
 
+    /// Returns the filters added so far, for mutation.
     pub fn get_mut_filters(&mut self) -> &mut HashMap<String, Box<dyn HttpFilter>> {
         &mut self.filters
     }
 
+    /// Returns the filters added so far, keyed by the name a chain uses.
     pub fn get_filters(&self) -> &HashMap<String, Box<dyn HttpFilter>> {
         &self.filters
     }
 
+    /// Replaces the whole set of filters.
+    ///
+    /// # Arguments
+    ///
+    /// * `filters` - The filters, keyed by the name a chain uses.
     pub fn set_filters(&mut self, filters: HashMap<String, Box<dyn HttpFilter>>) {
         self.filters = filters;
     }
 
+    /// Builds the chain manager a proxy resolves requests against.
+    ///
+    /// The configuration is consumed: the filters are moved into the manager,
+    /// the built-in filters are added beside them, and a chain is created for
+    /// every entry of the definition map. A `/**` chain is always created from
+    /// the global filters, so a request no pattern claims still runs them. The
+    /// login, success and unauthorized URLs are applied last, to the filters of
+    /// the manager, and the chains are published once their filters are complete.
+    ///
+    /// # Returns
+    ///
+    /// The manager that holds the filters and the chains.
     pub fn create_filter_chain_manager(mut self) -> DefaultFilterChainManager {
         let mut manager = DefaultFilterChainManager::default();
 
         let len = self.get_filters().len();
         if len > 0 {
             let filters = self.filters.drain().collect::<Vec<_>>();
-            for (name, mut filter) in filters {
-                self.apply_global_properties_if_necessary(filter.as_mut());
-
-                // The filter is the property of the application, so the chains
-                // use it as it is instead of creating their own instance.
+            for (name, filter) in filters {
                 manager.add_application_filter(name, filter);
             }
         }
@@ -120,16 +204,24 @@ impl FilterProxyConfigure {
         // TODO this assumes ANT path matching, which might be OK here
         manager.create_default_chain("/**".into());
 
-        // The chains hold the filters they were built for, which are not the
-        // values of the manager: a filter was cloned into the pool of the
-        // manager and the chain runs the other copy. The global properties of
-        // the application belong to the filter of the chain, so they are
-        // applied to each chain as well.
-        for chain in manager.filter_chains.values_mut() {
-            for filter in chain.get_mut_object().iter_mut() {
-                self.apply_global_properties_if_necessary(filter.as_mut());
-            }
+        // The chains share the filters of the pool, which are not published yet,
+        // so every filter is still the only owner of itself and takes the URLs of
+        // the application. A filter is configured once, however many chains name
+        // it.
+        for filter in manager.get_filters().values_mut() {
+            let Some(filter) = Arc::get_mut(filter) else {
+                debug!(
+                    "The filter is already shared with a chain; the URLs of the application are \
+                     not applied to it."
+                );
+                continue;
+            };
+
+            self.apply_global_properties_if_necessary(filter);
         }
+
+        // Publish the chains now that every filter carries its paths and URLs.
+        manager.finalize();
 
         manager
     }
@@ -145,7 +237,9 @@ impl FilterProxyConfigure {
             if !url.is_empty() {
                 // The filter that answers the login page takes the URL of the
                 // application; every other filter has none to take.
-                filter.apply_login_url(url);
+                if let Some(config) = filter.filter_config_mut() {
+                    config.apply_login_url(url);
+                }
             }
         }
     }
@@ -156,7 +250,9 @@ impl FilterProxyConfigure {
                 // The filter that answers a login sends the client on to the
                 // page of the application; for every other filter there is no
                 // page to send it to.
-                filter.apply_success_url(url);
+                if let Some(config) = filter.filter_config_mut() {
+                    config.apply_success_url(url);
+                }
             }
         }
     }
@@ -166,7 +262,9 @@ impl FilterProxyConfigure {
             if !url.is_empty() {
                 // The filter that refuses a request answers with the page of
                 // the application; a filter that never refuses one has none.
-                filter.apply_unauthorized_url(url);
+                if let Some(config) = filter.filter_config_mut() {
+                    config.apply_unauthorized_url(url);
+                }
             }
         }
     }
@@ -176,7 +274,10 @@ impl Default for FilterProxyConfigure {
     fn default() -> Self {
         Self {
             filters: Default::default(),
-            global_filters: vec![DefaultFilter::InvalidRequest.name().to_string()],
+            global_filters: vec![
+                DefaultFilter::Headers.name().to_string(),
+                DefaultFilter::InvalidRequest.name().to_string(),
+            ],
             login_url: Some(String::from(AccessControlFilter::<()>::DEFAULT_LOGIN_URL)),
             success_url: Some(String::from("/")),
             unauthorized_url: Default::default(),

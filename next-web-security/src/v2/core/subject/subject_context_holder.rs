@@ -19,13 +19,17 @@ where
 
 /// Returns the subject bound to the current task, if it has one.
 pub fn current_subject() -> Option<Arc<dyn Subject>> {
-    CURRENT_SUBJECT.try_with(|subject| Arc::clone(&subject.borrow())).ok()
+    CURRENT_SUBJECT
+        .try_with(|subject| Arc::clone(&subject.borrow()))
+        .ok()
 }
 
 /// Replaces the identity of the current scope after login, logout, or run-as.
 /// Returns whether a scope was active.
 pub fn replace_current_subject(subject: Arc<dyn Subject>) -> bool {
-    CURRENT_SUBJECT.try_with(|current| *current.borrow_mut() = subject).is_ok()
+    CURRENT_SUBJECT
+        .try_with(|current| *current.borrow_mut() = subject)
+        .is_ok()
 }
 
 #[cfg(all(test, not(feature = "web")))]
@@ -48,7 +52,10 @@ mod tests {
     ) -> Arc<dyn Subject> {
         let mut context = DefaultSubjectContext::default();
         context.set_security_manager(manager.clone());
-        let mut subject = manager.create_subject(Arc::new(context)).await.expect("subject creation succeeds");
+        let mut subject = manager
+            .create_subject(Arc::new(context))
+            .await
+            .expect("subject creation succeeds");
         subject
             .login(&UsernamePasswordToken::new(
                 username.to_string(),
@@ -100,14 +107,13 @@ mod tests {
 mod web_tests {
     use std::sync::Arc;
 
+    use next_web_core::any::AnyValue;
+
     use super::{current_subject, with_subject};
     use crate::{
-        core::{
-            subject::{
-                Subject, principal_collection::PrincipalCollection,
-                simple_principal_collection::SimplePrincipalCollection,
-            },
-            util::object::Object,
+        core::subject::{
+            Subject, principal_collection::PrincipalCollection,
+            simple_principal_collection::SimplePrincipalCollection,
         },
         web::{
             mgt::{
@@ -120,7 +126,7 @@ mod web_tests {
 
     fn subject(username: &str) -> Arc<dyn Subject> {
         let principals: Arc<dyn PrincipalCollection> = Arc::new(SimplePrincipalCollection::new(
-            [Object::Str(username.to_string())],
+            [AnyValue::String(username.to_string())],
             "test",
         ));
         let manager: Arc<dyn WebSecurityManager> = Arc::new(DefaultWebSecurityManager::default());

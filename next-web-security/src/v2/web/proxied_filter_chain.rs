@@ -1,3 +1,6 @@
+//! Shiro's `ProxiedFilterChain`: a filter chain built from a list of filters
+//! that runs in front of another chain.
+
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
@@ -15,16 +18,24 @@ use next_web_core::{
 ///
 /// The position it reached is shared by the clones of the instance, so a filter
 /// that hands the chain on as an owned value continues the chain where it was.
+///
+/// The filters are the shared values of the chain the request is served by: the
+/// proxy holds one [`Arc`] to the list and never copies a filter.
 #[derive(Clone)]
 pub struct ProxiedFilterChain {
     orig: Box<dyn HttpFilterChain>,
-    filters: Vec<Box<dyn HttpFilter>>,
+    filters: Arc<Vec<Arc<dyn HttpFilter>>>,
     index: Arc<AtomicUsize>,
 }
 
 impl ProxiedFilterChain {
     /// Creates a chain that runs `filters` and then `orig`.
-    pub fn new(orig: Box<dyn HttpFilterChain>, filters: Vec<Box<dyn HttpFilter>>) -> Self {
+    ///
+    /// # Arguments
+    ///
+    /// * `orig` - The chain that runs once the filters of this one are done.
+    /// * `filters` - The filters of the chain, shared with the chain definition.
+    pub fn new(orig: Box<dyn HttpFilterChain>, filters: Arc<Vec<Arc<dyn HttpFilter>>>) -> Self {
         Self {
             orig,
             filters,
@@ -38,8 +49,8 @@ impl ProxiedFilterChain {
     }
 
     /// Returns the filters of this chain, in the order they run.
-    pub fn filters(&self) -> &[Box<dyn HttpFilter>] {
-        &self.filters
+    pub fn filters(&self) -> &[Arc<dyn HttpFilter>] {
+        self.filters.as_slice()
     }
 }
 

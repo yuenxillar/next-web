@@ -1,3 +1,6 @@
+//! The matcher that verifies a password against the modular crypt format Shiro
+//! writes.
+
 use std::sync::Arc;
 
 use crate::core::{
@@ -69,6 +72,8 @@ impl CredentialsMatcher for PasswordMatcher {
 mod tests {
     use std::sync::Arc;
 
+    use next_web_core::any::AnyValue;
+
     use super::PasswordMatcher;
     use crate::core::{
         authc::{
@@ -78,16 +83,15 @@ mod tests {
         },
         crypto::hash::password_service::DefaultPasswordService,
         subject::simple_principal_collection::SimplePrincipalCollection,
-        util::object::Object,
     };
 
     fn info(stored: &str) -> SimpleAuthenticationInfo {
         SimpleAuthenticationInfo::new(
             Arc::new(SimplePrincipalCollection::new(
-                [Object::Str("root".to_string())],
+                [AnyValue::String("root".to_string())],
                 "iniRealm",
             )),
-            Some(Object::Str(stored.to_string())),
+            Some(AnyValue::String(stored.to_string())),
         )
     }
 
@@ -118,7 +122,7 @@ mod tests {
         let matcher = PasswordMatcher::new();
         let info = SimpleAuthenticationInfo::new(
             Arc::new(SimplePrincipalCollection::new(
-                [Object::Str("root".to_string())],
+                [AnyValue::String("root".to_string())],
                 "iniRealm",
             )),
             None,

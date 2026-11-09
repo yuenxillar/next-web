@@ -1,7 +1,14 @@
+//! A session store that keeps its sessions in the memory of this process.
+//!
+//! It is Shiro's `MemorySessionDAO`: the store a single-node application uses and
+//! the one the tests of this crate use. A lookup is a hash-map read, so it costs
+//! nothing to put in front of the code, and everything it holds is lost when the
+//! process exits.
+
 use std::sync::Arc;
 
-use dashmap::DashMap;
 use next_web_core::async_trait;
+use next_web_core::util::dashmap::DashMap;
 
 use crate::core::session::{Session, SessionError, SessionId, mgt::eis::session_dao::SessionDAO};
 

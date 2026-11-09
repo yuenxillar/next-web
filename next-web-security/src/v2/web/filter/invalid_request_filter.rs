@@ -1,21 +1,37 @@
+//! The filter that refuses a request whose path is not a plain ASCII path:
+//! Apache Shiro's `InvalidRequestFilter`, registered as `invalidRequest`.
+//!
+//! The filter looks for the spellings a path traversal or a parameter injection
+//! needs — a semicolon, a backslash, a byte outside printable ASCII, a `..`
+//! segment, and the percent-encoded forms of `.` and `/` — and answers `400`
+//! when it finds one. It does not decode the path and does not look at the query
+//! string, so it is a barrier in front of the routing, not a substitute for it.
+
 use std::ops::{Deref, DerefMut};
 
+use next_web_core::any::AnyValue;
 use next_web_core::http::StatusCode;
 use next_web_core::{
     Named, Required, async_trait,
     http::{HttpRequest, HttpResponse},
 };
 
-use crate::{
-    core::util::object::Object,
-    web::filter::{
-        access_control_filter::{AccessControlFilter, AccessControlFilterExt},
-        advice_filter::AdviceFilterExt,
-        once_per_request_filter::OncePerRequestFilter,
-        path_matching_filter::{PathMatchingFilter, PathMatchingFilterExt},
-    },
+use crate::web::filter::{
+    access_control_filter::{AccessControlFilter, AccessControlFilterExt},
+    advice_filter::AdviceFilterExt,
+    once_per_request_filter::OncePerRequestFilter,
+    path_matching_filter::{PathMatchingFilter, PathMatchingFilterExt},
 };
 
+/// The filter that answers `400` to a path it considers malformed.
+///
+/// Apache Shiro's `InvalidRequestFilter`, the `invalidRequest` name of a chain
+/// definition. Each check is a switch; the default turns every one of them on
+/// except the backslash check on Windows, where a backslash separates the
+/// segments of a path and refusing it would refuse legitimate requests.
+///
+/// The refused answer is a `400` with the body `Invalid request`, and the chain
+/// stops there. An empty path is accepted.
 #[derive(Clone)]
 pub struct InvalidRequestFilter {
     block_semicolon: bool,
@@ -108,17 +124,17 @@ impl InvalidRequestFilter {
         let mut i = bytes.len();
 
         while i > 0 {
-            // 从右向左查找最后一个 '/'
+            // Walk the path from the end, looking for the last '/'.
             let slash_index = bytes[..i].iter().rposition(|&b| b == b'/').unwrap_or(0);
 
             let gap = i - slash_index;
 
-            // 检查 "." 模式
+            // Check the "." segment.
             if gap == 2 && bytes.get(slash_index + 1) == Some(&b'.') {
                 return false;
             }
 
-            // 检查 ".." 模式
+            // Check the ".." segment.
             if gap == 3
                 && bytes.get(slash_index + 1) == Some(&b'.')
                 && bytes.get(slash_index + 2) == Some(&b'.')
@@ -136,26 +152,54 @@ impl InvalidRequestFilter {
         self.block_rewrite_traversal
     }
 
+    /// Returns whether a path with a semicolon is refused.
+    ///
+    /// A semicolon starts the matrix parameters of a path segment of the servlet
+    /// specification, which Apache Shiro blocks because a path can hide there
+    /// from a rule that only looks at the segment itself.
     pub fn is_block_semicolon(&self) -> bool {
         self.block_semicolon
     }
 
+    /// Returns whether a path with a backslash is refused.
+    ///
+    /// The check is off by default on Windows, where a backslash separates the
+    /// segments of a path.
     pub fn is_block_backslash(&self) -> bool {
         self.block_backslash
     }
 
+    /// Returns whether a path with a character outside printable ASCII is
+    /// refused.
+    ///
+    /// The accepted bytes are `0x20` to `0x7E`, so a tab, a control byte, a
+    /// non-ASCII letter or an encoded byte outside the range is refused.
     pub fn is_block_non_ascii(&self) -> bool {
         self.block_non_ascii
     }
 
+    /// Returns whether a path that is not normalized is refused.
+    ///
+    /// The path is not normalized when a segment of it is `.` or `..`, and, when
+    /// the rewrite check is on, when it contains `/..;` or `/.;`, the form a
+    /// rewritten request uses to hide a traversal.
     pub fn is_block_traversal(&self) -> bool {
         self.block_traversal
     }
 
+    /// Returns whether a percent-encoded period is refused.
+    ///
+    /// `%2e` and `%2E` are the encodings of `.`; a path that carries one can
+    /// become a traversal after a later decoding step that this filter does not
+    /// perform.
     pub fn is_block_encoded_period(&self) -> bool {
         self.block_encoded_period
     }
 
+    /// Returns whether a percent-encoded forward slash is refused.
+    ///
+    /// `%2f` and `%2F` are the encodings of `/`; they hide a segment boundary
+    /// from a rule that matches on the segments of the path it is given.
     pub fn is_block_encoded_forward_slash(&self) -> bool {
         self.block_encoded_forward_slash
     }
@@ -167,7 +211,7 @@ impl AccessControlFilterExt for InvalidRequestFilter {
         &self,
         request: &mut dyn HttpRequest,
         _response: &mut dyn HttpResponse,
-        _mapped_value: Option<Object>,
+        _mapped_value: Option<AnyValue>,
     ) -> bool {
         // The path the request is served with is the path within the
         // application, which is what Shiro's `getPathWithinApplication` returns
@@ -179,7 +223,7 @@ impl AccessControlFilterExt for InvalidRequestFilter {
         &self,
         _request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        _mapped_value: Option<Object>,
+        _mapped_value: Option<AnyValue>,
     ) -> bool {
         response.set_status_code(StatusCode::BAD_REQUEST);
         response.set_body("Invalid request".into());
@@ -188,7 +232,6 @@ impl AccessControlFilterExt for InvalidRequestFilter {
     }
 }
 
-#[async_trait]
 #[async_trait]
 impl AdviceFilterExt for InvalidRequestFilter {
     async fn pre_handle(

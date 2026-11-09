@@ -148,7 +148,7 @@ impl RetryListener for MetricsRetryListener {
         let name = resolve_metric_name(context);
         let elapsed = context
             .get_attribute(retry_context_constants::ELAPSED)
-            .and_then(|value| value.as_ref_value::<Duration>().copied())
+            .and_then(|value| value.as_value::<Duration>().copied())
             .unwrap_or_else(|| {
                 warn!(
                     "no block duration was published for the retry context; reporting zero elapsed time"

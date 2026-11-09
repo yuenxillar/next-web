@@ -102,12 +102,12 @@ mod tests {
         assert_eq!(
             context
                 .get_attribute(METHOD)
-                .and_then(|value| value.as_string()),
+                .and_then(|value| value.to_owned_string()),
             Some("Service::call".to_owned())
         );
         let args = context
             .get_attribute(METHOD_ARGS)
-            .and_then(|value| value.as_ref_value::<Args>().cloned())
+            .and_then(|value| value.as_value::<Args>().cloned())
             .expect("the arguments should be published");
         assert_eq!(args.len(), 1);
     }

@@ -2,10 +2,11 @@
 
 use std::{any::Any, collections::HashMap, sync::Arc};
 
-use next_web_core::async_trait;
+use next_web_core::{any::AnyValue, async_trait};
 
 use crate::core::{
     authc::{
+        AuthenticationError,
         authentication_info::AuthenticationInfo,
         authentication_token::AuthenticationToken,
         credential::{
@@ -17,7 +18,6 @@ use crate::core::{
     },
     authz::{
         authorization_error::AuthorizationError,
-        authorization_info::AuthorizationInfo,
         authorizer::Authorizer,
         permission::{
             Permission, permission_resolver::PermissionResolver,
@@ -32,7 +32,6 @@ use crate::core::{
         principal_collection::PrincipalCollection,
         simple_principal_collection::SimplePrincipalCollection,
     },
-    util::object::Object,
 };
 use tracing::debug;
 
@@ -41,10 +40,14 @@ use tracing::debug;
 #[derive(Clone, Default)]
 pub struct SimpleAccount {
     username: String,
-    password: Option<Object>,
+    password: Option<AnyValue>,
     password_salt: Option<Vec<u8>>,
     roles: Vec<String>,
     permissions: Vec<String>,
+    disabled: bool,
+    locked: bool,
+    credentials_expired: bool,
+    concurrent_login_limit: Option<usize>,
 }
 
 impl SimpleAccount {
@@ -66,7 +69,7 @@ impl SimpleAccount {
     ///
     /// * `password` - The credentials a login is matched against.
     pub fn with_password(mut self, password: impl ToString) -> Self {
-        self.password = Some(Object::Str(password.to_string()));
+        self.password = Some(AnyValue::String(password.to_string()));
         self
     }
 
@@ -105,13 +108,89 @@ impl SimpleAccount {
         self
     }
 
+    /// Marks the account as disabled, so a login is refused with
+    /// [`AuthenticationError::DisabledAccount`].
+    ///
+    /// A disabled account is one an administrator turned off: it keeps its
+    /// roles and its password, and it cannot log in.
+    pub fn with_disabled(mut self) -> Self {
+        self.disabled = true;
+        self
+    }
+
+    /// Marks the account as locked, so a login is refused with
+    /// [`AuthenticationError::AccountLocked`].
+    ///
+    /// It is the state an application reaches after an administrator suspends
+    /// the account, or after its own attempt counter gives up.
+    pub fn with_locked(mut self) -> Self {
+        self.locked = true;
+        self
+    }
+
+    /// Marks the credentials of the account as expired, so a login is refused
+    /// with [`AuthenticationError::ExpiredCredentials`] until they are changed.
+    pub fn with_credentials_expired(mut self) -> Self {
+        self.credentials_expired = true;
+        self
+    }
+
+    /// Limits how many logins of the account are in flight at once.
+    ///
+    /// # Arguments
+    ///
+    /// * `limit` - The number of concurrent logins, or `None` for no limit.
+    pub fn with_concurrent_login_limit(mut self, limit: Option<usize>) -> Self {
+        self.concurrent_login_limit = limit;
+        self
+    }
+
+    /// Returns whether the account is disabled.
+    pub fn is_disabled(&self) -> bool {
+        self.disabled
+    }
+
+    /// Returns whether the account is locked.
+    pub fn is_locked(&self) -> bool {
+        self.locked
+    }
+
+    /// Returns whether the credentials of the account have expired.
+    pub fn are_credentials_expired(&self) -> bool {
+        self.credentials_expired
+    }
+
+    /// Returns the number of logins of the account that may be in flight at
+    /// once, when the account limits them.
+    pub fn concurrent_login_limit(&self) -> Option<usize> {
+        self.concurrent_login_limit
+    }
+
+    /// Returns the state of the account that refuses a login, once the
+    /// credentials are known to be the stored ones.
+    ///
+    /// The credentials are checked before the state is reported, so that a
+    /// caller who does not know the password cannot learn from the answer
+    /// whether the account is disabled or locked.
+    fn refusal(&self) -> Option<AuthenticationError> {
+        if self.disabled {
+            Some(AuthenticationError::DisabledAccount)
+        } else if self.locked {
+            Some(AuthenticationError::AccountLocked)
+        } else if self.credentials_expired {
+            Some(AuthenticationError::ExpiredCredentials)
+        } else {
+            None
+        }
+    }
+
     /// Returns the name the account is looked up by.
     pub fn username(&self) -> &str {
         &self.username
     }
 
     /// Returns the password of the account.
-    pub fn password(&self) -> Option<&Object> {
+    pub fn password(&self) -> Option<&AnyValue> {
         self.password.as_ref()
     }
 
@@ -245,22 +324,44 @@ impl SimpleAccountRealm {
         ))
     }
 
+    /// Returns the account the principals name, when the realm holds it.
+    ///
+    /// The lookup borrows the account rather than building the authorization
+    /// info of the principal, so a check of a permission copies neither the roles
+    /// nor the permissions of the account.
+    ///
+    /// # Arguments
+    ///
+    /// * `principal` - The principals of the subject.
+    fn account_of<'a>(
+        &'a self,
+        principal: Option<&dyn PrincipalCollection>,
+    ) -> Option<&'a SimpleAccount> {
+        let username = principal?.get_primary_principal()?.to_string();
+
+        self.accounts.get(&username)
+    }
+
     /// Returns whether the account of the principal holds the permission.
+    ///
+    /// # Arguments
+    ///
+    /// * `principal` - The principals of the subject.
+    /// * `permission` - The permission a caller asks for.
     fn account_is_permitted(
         &self,
         principal: Option<&dyn PrincipalCollection>,
         permission: &dyn Permission,
     ) -> bool {
-        let Some(principal) = principal else {
-            return false;
-        };
-        let Some(info) = self.get_authorization_info(principal) else {
+        let Some(account) = self.account_of(principal) else {
             return false;
         };
 
-        info.get_dyn_permissions()
-            .iter()
-            .any(|granted| granted.implies(permission))
+        account.permissions.iter().any(|granted| {
+            self.permission_resolver
+                .resolve_permission(granted)
+                .implies(permission)
+        })
     }
 }
 
@@ -280,7 +381,7 @@ impl EventBusAware<DefaultEventBus> for SimpleAccountRealm {
 
 #[async_trait]
 impl Realm for SimpleAccountRealm {
-    fn get_name(&self) -> &str {
+    fn name(&self) -> &str {
         &self.name
     }
 
@@ -294,16 +395,27 @@ impl Realm for SimpleAccountRealm {
         Some(Arc::new(self.clone()))
     }
 
-    async fn get_authentication_info(
+    async fn authentication_info(
         &self,
         token: &dyn AuthenticationToken,
     ) -> Option<Box<dyn AuthenticationInfo>> {
+        self.authenticate(token).await.ok()
+    }
+
+    async fn authenticate(
+        &self,
+        token: &dyn AuthenticationToken,
+    ) -> Result<Box<dyn AuthenticationInfo>, AuthenticationError> {
         let username = token.get_principal().to_string();
-        let account = self.accounts.get(&username)?;
+        let Some(account) = self.accounts.get(&username) else {
+            // The realm reads this token and holds no account for it, which is
+            // not the same as a token of a type no realm reads.
+            return Err(AuthenticationError::UnknownAccount);
+        };
 
         let principals: Arc<dyn PrincipalCollection> =
             Arc::new(SimplePrincipalCollection::from_primary(
-                Object::Str(account.username.clone()),
+                AnyValue::String(account.username.clone()),
                 self.name.clone(),
             ));
 
@@ -320,10 +432,21 @@ impl Realm for SimpleAccountRealm {
                 "The submitted credentials did not match the stored ones for [{}].",
                 account.username
             );
-            return None;
+            return Err(AuthenticationError::InvalidCredentials);
         }
 
-        Some(Box::new(info))
+        // The state of the account is reported only after the credentials were
+        // found to be the stored ones, so a caller that does not know the
+        // password learns nothing about the state of the account.
+        if let Some(refusal) = account.refusal() {
+            debug!(
+                "The account [{}] cannot log in: {}",
+                account.username, refusal
+            );
+            return Err(refusal);
+        }
+
+        Ok(Box::new(info))
     }
 }
 
@@ -440,12 +563,10 @@ impl Authorizer for SimpleAccountRealm {
     }
 
     fn has_role(&self, principal: Option<&dyn PrincipalCollection>, role_identifier: &str) -> bool {
-        let Some(principal) = principal else {
-            return false;
-        };
-
-        self.get_authorization_info(principal)
-            .map(|info| info.has_role(role_identifier))
+        // The role is compared with the names the account holds, so a check of a
+        // role copies nothing.
+        self.account_of(principal)
+            .map(|account| account.roles.iter().any(|role| role == role_identifier))
             .unwrap_or_default()
     }
 
@@ -499,6 +620,8 @@ impl Authorizer for SimpleAccountRealm {
 mod tests {
     use std::sync::Arc;
 
+    use next_web_core::any::AnyValue;
+
     use super::{SimpleAccount, SimpleAccountRealm};
     use crate::core::{
         authc::username_password_token::UsernamePasswordToken,
@@ -508,7 +631,6 @@ mod tests {
             principal_collection::PrincipalCollection,
             simple_principal_collection::SimplePrincipalCollection,
         },
-        util::object::Object,
     };
 
     fn realm() -> SimpleAccountRealm {
@@ -526,7 +648,7 @@ mod tests {
 
     fn principals(username: &str) -> Arc<dyn PrincipalCollection> {
         Arc::new(SimplePrincipalCollection::new(
-            [Object::Str(username.to_string())],
+            [AnyValue::String(username.to_string())],
             "iniRealm",
         ))
     }
@@ -561,7 +683,7 @@ mod tests {
             UsernamePasswordToken::new("root".to_string(), "secret".to_string(), false, None);
 
         let info = realm
-            .get_authentication_info(&token)
+            .authentication_info(&token)
             .await
             .expect("the account is known");
 
@@ -582,7 +704,7 @@ mod tests {
         let realm = realm();
         let token = UsernamePasswordToken::new("nobody".to_string(), String::new(), false, None);
 
-        assert!(realm.get_authentication_info(&token).await.is_none());
+        assert!(realm.authentication_info(&token).await.is_none());
     }
 
     #[test]

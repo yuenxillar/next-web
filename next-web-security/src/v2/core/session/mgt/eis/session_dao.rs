@@ -1,3 +1,10 @@
+//! Shiro's `SessionDAO`: the interface a session manager reads and writes
+//! sessions through.
+//!
+//! The interface is deliberately small — create, read, update, delete, list — so
+//! that a deployment can put anything behind it, from a map in memory to a table
+//! in a database, without the manager knowing which.
+
 use std::sync::Arc;
 
 use next_web_core::async_trait;
@@ -43,6 +50,9 @@ where
     /// * `session` - The session to remove.
     async fn delete(&self, session: &dyn Session) -> Result<(), SessionError>;
 
-    /// Returns every session the store holds.
+    /// Returns every session the store itself holds.
+    ///
+    /// A store that sits in front of another one reports what it holds, which may
+    /// be less than the store behind it: `CachingSessionDAO` reports its cache.
     async fn get_active_sessions(&self) -> Result<Vec<Arc<dyn Session>>, SessionError>;
 }

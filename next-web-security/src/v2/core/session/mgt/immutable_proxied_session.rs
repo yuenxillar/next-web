@@ -1,3 +1,11 @@
+//! Shiro's `ImmutableProxiedSession`: a read-only view of a session.
+//!
+//! A listener is told about a session that stopped or expired, and it has no
+//! business changing it. This wrapper forwards the reads and rejects every write
+//! with [`SessionError::Invalid`], so a listener that tries to revive a session
+//! finds out at once instead of corrupting the state of one the manager has
+//! already given up.
+
 use std::sync::Arc;
 
 use next_web_core::async_trait;
@@ -6,14 +14,28 @@ use crate::core::session::{
     Session, SessionError, SessionId, SessionValue, proxied_session::ProxiedSession,
 };
 
+/// A session that can be read but not changed.
+///
+/// Every read is forwarded to the wrapped session, and every write fails. The
+/// identifier is the one of the wrapped session, so a listener can still key its
+/// own records by it.
 #[derive(Clone)]
 pub struct ImmutableProxiedSession(pub(crate) ProxiedSession);
 
 impl ImmutableProxiedSession {
+    /// Creates a read-only view of the given session.
+    ///
+    /// # Arguments
+    ///
+    /// * `delegate` - The session every read is forwarded to.
     pub fn new(delegate: Arc<dyn Session>) -> Self {
         Self(ProxiedSession::new(delegate))
     }
 
+    /// Returns the error every write of this view reports.
+    ///
+    /// The error is [`SessionError::Invalid`] with a fixed explanation, which the
+    /// methods that cannot change the session return.
     pub fn error<T>(&self) -> Result<T, SessionError> {
         Err(SessionError::Invalid(Some(
             "This session is immutable and read-only - it cannot be altered.

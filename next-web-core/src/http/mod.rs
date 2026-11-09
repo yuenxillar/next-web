@@ -14,15 +14,16 @@ mod request_body;
 mod request_lifecycle;
 mod resource_dispatcher;
 
+pub use axum::extract::{FromRequest, FromRequestParts, OptionalFromRequest};
 pub use axum::http::{
     HeaderMap, HeaderName, HeaderValue, Method as HttpMethod, StatusCode, Uri,
-    Version as HttpVersion, header,
+    Version as HttpVersion, header, request::Parts,
 };
 pub use cookie::{
     Cookie, CookieBuilder, CookieError, CookieValidationError, Rfc6265Utils, SameSite,
 };
 pub use default_resource_dispatcher::DefaultResourceDispatcher;
-pub use http_request::HttpRequest;
+pub use http_request::{HttpRequest, HttpRequestAttributes, SecureConnection};
 pub use http_request_share::HttpRequestShare;
 pub use http_response::HttpResponse;
 pub use http_response_share::HttpResponseShare;

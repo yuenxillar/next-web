@@ -5,7 +5,7 @@ use next_web_core::{
     http::{HttpRequest, HttpResponse},
 };
 use std::sync::Arc;
-use tracing::{debug, enabled, trace, warn, Level};
+use tracing::{Level, debug, enabled, trace, warn};
 
 use crate::{
     authentication::AuthenticationTrustResolverImpl,
@@ -135,9 +135,9 @@ impl HttpSessionSecurityContextRepository {
             Some(ctx) => ctx,
             None => {
                 trace!(
-                   "Did not find SecurityContext in HttpSession {} using the NEXT_SECURITY_CONTEXT session attribute",
-                   http_session.id()
-               );
+                    "Did not find SecurityContext in HttpSession {} using the NEXT_SECURITY_CONTEXT session attribute",
+                    http_session.id()
+                );
                 return None;
             }
         };
@@ -145,8 +145,7 @@ impl HttpSessionSecurityContextRepository {
         // We now have the security context object from the session.
         // Check if it's actually a SecurityContext (would need Any downcast in Rust)
         // For now, assume it's properly typed
-        let context_from_session = match context_from_session
-            .as_ref_value::<Arc<dyn SecurityContext>>()
+        let context_from_session = match context_from_session.as_value::<Arc<dyn SecurityContext>>()
         {
             Some(s) => s,
             None => {

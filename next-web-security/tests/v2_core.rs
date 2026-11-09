@@ -8,14 +8,77 @@
 
 #![cfg(all(feature = "v2", not(feature = "web")))]
 
-use std::sync::Arc;
+use std::{any::Any, sync::Arc};
+
+use next_web_core::{any::AnyValue, async_trait};
 
 use next_web_security::core::{
-    authc::{AuthenticationError, username_password_token::UsernamePasswordToken},
-    mgt::{default_security_manager::DefaultSecurityManager, security_manager::SecurityManager},
-    realm::simple_account_realm::{SimpleAccount, SimpleAccountRealm},
-    subject::{Subject, support::default_subject_context::DefaultSubjectContext},
+    authc::{
+        AuthenticationError, authentication_info::AuthenticationInfo,
+        authentication_token::AuthenticationToken,
+        simple_authentication_info::SimpleAuthenticationInfo,
+        username_password_token::UsernamePasswordToken,
+    },
+    mgt::{
+        default_security_manager::{CoreSecurityManager, DefaultSecurityManager},
+        security_manager::SecurityManager,
+    },
+    realm::{
+        Realm,
+        simple_account_realm::{SimpleAccount, SimpleAccountRealm},
+    },
+    subject::{
+        Subject, principal_collection::PrincipalCollection,
+        simple_principal_collection::SimplePrincipalCollection, subject_context::SubjectContext,
+        support::default_subject_context::DefaultSubjectContext,
+    },
 };
+
+/// A minimal application-owned realm exercises the public non-web integration
+/// point without relying on the built-in account realm.
+struct ApplicationRealm;
+
+#[async_trait]
+impl Realm for ApplicationRealm {
+    fn name(&self) -> &str {
+        "applicationRealm"
+    }
+
+    fn supports(&self, token: &dyn AuthenticationToken) -> bool {
+        (token as &dyn Any).is::<UsernamePasswordToken>()
+    }
+
+    fn as_authorizer(
+        &self,
+    ) -> Option<Arc<dyn next_web_security::core::authz::authorizer::Authorizer>> {
+        let mut authorizer = SimpleAccountRealm::with_name(self.name());
+        authorizer.add_account(
+            SimpleAccount::new("app-user")
+                .with_role("operator")
+                .with_permission("app:read"),
+        );
+        Some(Arc::new(authorizer))
+    }
+
+    async fn authentication_info(
+        &self,
+        token: &dyn AuthenticationToken,
+    ) -> Option<Box<dyn AuthenticationInfo>> {
+        if token.get_principal().to_string() != "app-user" {
+            return None;
+        }
+
+        let principals: Arc<dyn PrincipalCollection> =
+            Arc::new(SimplePrincipalCollection::from_primary(
+                AnyValue::String("app-user".to_string()),
+                self.name(),
+            ));
+        Some(Box::new(SimpleAuthenticationInfo::new(
+            principals,
+            Some(AnyValue::String("app-secret".to_string())),
+        )))
+    }
+}
 
 /// The realm of the tests: one account with a role and a permission.
 fn realm() -> SimpleAccountRealm {
@@ -36,7 +99,10 @@ async fn subject(manager: &Arc<dyn SecurityManager>) -> Box<dyn Subject> {
     let mut context = DefaultSubjectContext::default();
     context.set_security_manager(manager.clone());
 
-    manager.create_subject(Arc::new(context)).await.expect("subject creation succeeds")
+    manager
+        .create_subject(Arc::new(context))
+        .await
+        .expect("subject creation succeeds")
 }
 
 /// Returns the token of the account of the tests.
@@ -54,7 +120,10 @@ async fn readme_example() -> Result<(), Box<dyn std::error::Error + Send + Sync>
 
     let mut context = DefaultSubjectContext::default();
     context.set_security_manager(manager.clone());
-    let mut subject = manager.create_subject(Arc::new(context)).await.expect("subject creation succeeds");
+    let mut subject = manager
+        .create_subject(Arc::new(context))
+        .await
+        .expect("subject creation succeeds");
 
     subject.login(&token("secret")).await?;
 
@@ -71,6 +140,33 @@ async fn readme_example() -> Result<(), Box<dyn std::error::Error + Send + Sync>
 #[tokio::test]
 async fn the_core_example_of_the_readme_runs() {
     readme_example().await.expect("the example runs");
+}
+
+#[tokio::test]
+async fn an_application_realm_can_be_used_without_the_web_feature() {
+    let manager: Arc<dyn SecurityManager> =
+        Arc::new(CoreSecurityManager::with_realms(vec![Arc::new(
+            ApplicationRealm,
+        )]));
+    let mut subject = subject(&manager).await;
+
+    subject
+        .login(&UsernamePasswordToken::new(
+            "app-user".to_string(),
+            "app-secret".to_string(),
+            false,
+            None,
+        ))
+        .await
+        .expect("the application realm accepts its account");
+
+    assert!(subject.is_authenticated().await);
+    assert_eq!(
+        subject.get_principal().await.map(ToString::to_string),
+        Some("app-user".to_string())
+    );
+    assert!(subject.has_role("operator").await);
+    assert!(subject.is_permitted("app:read").await);
 }
 
 #[tokio::test]
@@ -139,7 +235,7 @@ async fn a_wrong_password_leaves_the_subject_anonymous() {
         .err()
         .expect("the password does not match the stored one");
 
-    assert!(matches!(error, AuthenticationError::Custom(message) if message.contains("iniRealm")));
+    assert_eq!(error, AuthenticationError::InvalidCredentials);
     assert!(!subject.is_authenticated().await);
     assert!(subject.get_principal().await.is_none());
     assert!(subject.get_session().is_none());
@@ -164,4 +260,118 @@ async fn a_logout_returns_the_subject_to_anonymous() {
         subject.get_session().is_none(),
         "a logged out subject holds no session"
     );
+}
+
+#[tokio::test]
+async fn a_new_subject_restores_the_authenticated_identity_from_its_session() {
+    let manager: Arc<dyn SecurityManager> = Arc::new(DefaultSecurityManager::from(realm()));
+    let mut logged_in = subject(&manager).await;
+
+    logged_in
+        .login(&token("secret"))
+        .await
+        .expect("the account is known and the password matches");
+    let session_id = logged_in
+        .get_session()
+        .expect("login opens a session")
+        .id()
+        .clone();
+
+    let mut context = DefaultSubjectContext::default();
+    context.set_security_manager(manager.clone());
+    context.set_session_id(session_id);
+    let restored = manager
+        .create_subject(Arc::new(context))
+        .await
+        .expect("the session can be resolved");
+
+    assert!(restored.is_authenticated().await);
+    assert_eq!(
+        restored.get_principal().await.map(ToString::to_string),
+        Some("root".to_string())
+    );
+    assert!(restored.has_role("admin").await);
+}
+
+#[tokio::test]
+async fn run_as_switches_authorization_and_release_restores_the_original_identity() {
+    let manager: Arc<dyn SecurityManager> = Arc::new(DefaultSecurityManager::from(realm()));
+    let mut subject = subject(&manager).await;
+    subject
+        .login(&token("secret"))
+        .await
+        .expect("the account is known and the password matches");
+
+    let assumed: Arc<dyn PrincipalCollection> = Arc::new(SimplePrincipalCollection::from_primary(
+        AnyValue::String("guest".to_string()),
+        "iniRealm",
+    ));
+    subject
+        .run_as(&assumed)
+        .await
+        .expect("an authenticated subject can assume another identity");
+
+    assert!(subject.is_run_as().await);
+    assert_eq!(
+        subject.get_principal().await.map(ToString::to_string),
+        Some("guest".to_string())
+    );
+    assert!(!subject.has_role("admin").await);
+
+    let _ = subject.release_run_as().await;
+
+    assert!(!subject.is_run_as().await);
+    assert_eq!(
+        subject.get_principal().await.map(ToString::to_string),
+        Some("root".to_string())
+    );
+    assert!(subject.has_role("admin").await);
+}
+
+#[tokio::test]
+async fn a_new_subject_restores_a_run_as_identity_from_its_session() {
+    let manager: Arc<dyn SecurityManager> = Arc::new(DefaultSecurityManager::from(realm()));
+    let mut acting_subject = subject(&manager).await;
+    acting_subject
+        .login(&token("secret"))
+        .await
+        .expect("the account is known and the password matches");
+
+    let assumed: Arc<dyn PrincipalCollection> = Arc::new(SimplePrincipalCollection::from_primary(
+        AnyValue::String("guest".to_string()),
+        "iniRealm",
+    ));
+    acting_subject
+        .run_as(&assumed)
+        .await
+        .expect("the identity is persisted in the session");
+    let session_id = acting_subject
+        .get_session()
+        .expect("run-as has a session")
+        .id()
+        .clone();
+
+    let mut context = DefaultSubjectContext::default();
+    context.set_security_manager(manager.clone());
+    context.set_session_id(session_id);
+    let mut restored = manager
+        .create_subject(Arc::new(context))
+        .await
+        .expect("the session can be resolved");
+
+    assert!(restored.is_run_as().await);
+    assert_eq!(
+        restored.get_principal().await.map(ToString::to_string),
+        Some("guest".to_string())
+    );
+    assert!(!restored.has_role("admin").await);
+
+    let _ = restored.release_run_as().await;
+
+    assert!(!restored.is_run_as().await);
+    assert_eq!(
+        restored.get_principal().await.map(ToString::to_string),
+        Some("root".to_string())
+    );
+    assert!(restored.has_role("admin").await);
 }

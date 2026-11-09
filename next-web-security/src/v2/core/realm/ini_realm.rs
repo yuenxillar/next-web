@@ -197,8 +197,8 @@ impl IniRealm {
 
     /// Sets how the submitted credentials are compared with the stored ones.
     ///
-    /// A document that stores hashed passwords 鈥?the modular crypt format of the
-    /// password service 鈥?needs the matcher that reads that format: without one the
+    /// A document that stores hashed passwords — the modular crypt format of the
+    /// password service — needs the matcher that reads that format: without one the
     /// realm compares the stored value as text, which no password can match.
     ///
     /// # Arguments
@@ -221,14 +221,14 @@ impl IniRealm {
 
 impl Display for IniRealm {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.account_realm.get_name())
+        write!(f, "{}", self.account_realm.name())
     }
 }
 
 #[async_trait]
 impl Realm for IniRealm {
-    fn get_name(&self) -> &str {
-        self.account_realm.get_name()
+    fn name(&self) -> &str {
+        self.account_realm.name()
     }
 
     fn supports(&self, authentication_token: &dyn AuthenticationToken) -> bool {
@@ -239,11 +239,11 @@ impl Realm for IniRealm {
         Some(Arc::new(self.account_realm.clone()))
     }
 
-    async fn get_authentication_info(
+    async fn authentication_info(
         &self,
         token: &dyn AuthenticationToken,
     ) -> Option<Box<dyn AuthenticationInfo>> {
-        self.account_realm.get_authentication_info(token).await
+        self.account_realm.authentication_info(token).await
     }
 }
 
@@ -251,12 +251,13 @@ impl Realm for IniRealm {
 mod tests {
     use std::sync::Arc;
 
+    use next_web_core::any::AnyValue;
+
     use super::{IniRealm, IniRealmError};
     use crate::core::{
         authc::{authenticator::Authenticator, username_password_token::UsernamePasswordToken},
         authz::{authorizer::Authorizer, modular_realm_authorizer::ModularRealmAuthorizer},
         realm::Realm,
-        util::object::Object,
     };
 
     const DOCUMENT: &str = r#"
@@ -281,7 +282,7 @@ auditor = audit:read
     fn the_accounts_and_the_roles_of_the_document_are_read() {
         let realm = IniRealm::new(DOCUMENT).expect("the document is read");
 
-        assert_eq!(realm.get_name(), "iniRealm");
+        assert_eq!(realm.name(), "iniRealm");
         assert_eq!(realm.account_realm().accounts().len(), 3);
         assert_eq!(
             realm
@@ -395,7 +396,7 @@ auditor = audit:read
         let token = token("root", "secret");
 
         let info = realm
-            .get_authentication_info(&token)
+            .authentication_info(&token)
             .await
             .expect("the account is in the document");
 
@@ -409,6 +410,6 @@ auditor = audit:read
             info.get_credentials().map(ToString::to_string),
             Some("secret".to_string())
         );
-        assert_eq!(Object::Str("root".to_string()).to_string(), "root");
+        assert_eq!(AnyValue::String("root".to_string()).to_string(), "root");
     }
 }

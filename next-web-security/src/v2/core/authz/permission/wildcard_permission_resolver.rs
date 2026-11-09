@@ -1,3 +1,5 @@
+//! The resolver that parses the wildcard grammar of Shiro.
+
 use crate::core::authz::permission::{
     Permission, permission_resolver::PermissionResolver, wildcard_permission::WildcardPermission,
 };

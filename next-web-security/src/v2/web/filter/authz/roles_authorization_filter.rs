@@ -1,12 +1,22 @@
+//! The filter behind `roles[...]` in a chain definition: Apache Shiro's
+//! `RolesAuthorizationFilter`.
+//!
+//! The subject of the request must hold every role the path names; a path that
+//! names none admits everyone. A refused request is answered by the
+//! [`AuthorizationFilter`] underneath — a redirect to the unauthorized URL of the
+//! application, or `401` — and the chain stops there.
+
 use std::collections::HashSet;
 
 use next_web_core::{
-    Named, Required, async_trait,
+    Named, Required,
+    any::AnyValue,
+    async_trait,
     http::{HttpRequest, HttpResponse},
 };
 
 use crate::{
-    core::util::{object::Object, web::WebUtils},
+    core::util::web::WebUtils,
     web::filter::{
         access_control_filter::AccessControlFilterExt,
         advice_filter::AdviceFilterExt,
@@ -16,6 +26,17 @@ use crate::{
     },
 };
 
+/// The filter that requires the roles a path names.
+///
+/// Apache Shiro's `RolesAuthorizationFilter`, the `roles` name of a chain
+/// definition with the roles in brackets: `roles[admin]`. The subject must hold all
+/// of the roles the configuration names, not one of them, and duplicate names are
+/// removed before the check.
+///
+/// A request under a path that names no role is allowed, and so is a path the
+/// filter was never configured for. The check reads the roles of the subject, not
+/// the roles of a token, so a subject authenticated in this request and one
+/// restored from a session are treated alike.
 #[derive(Clone)]
 pub struct RolesAuthorizationFilter {
     authorization_filter: AuthorizationFilter,
@@ -27,14 +48,14 @@ impl AccessControlFilterExt for RolesAuthorizationFilter {
         &self,
         request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        mapped_value: Option<Object>,
+        mapped_value: Option<AnyValue>,
     ) -> bool {
         let Some(value) = mapped_value else {
             return true;
         };
 
-        let roles = match value.as_list_str() {
-            Some(roles) => roles,
+        let roles = match value.as_str_iter() {
+            Some(roles) => roles.collect::<Vec<_>>(),
             None => return true,
         };
 
@@ -52,7 +73,7 @@ impl AccessControlFilterExt for RolesAuthorizationFilter {
         &self,
         request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        mapped_value: Option<Object>,
+        mapped_value: Option<AnyValue>,
     ) -> bool {
         // The chain requires a role the subject does not hold: the answer of an
         // authorization filter — a redirect to the page of the application, or
@@ -131,7 +152,7 @@ impl Default for RolesAuthorizationFilter {
     }
 }
 
-/// 根据数据特征选择最优去重策略
+/// Removes duplicate role names, with the strategy that suits the input size.
 fn smart_deduplicate(mut roles: Vec<&str>) -> Vec<&str> {
     match roles.len() {
         0 | 1 => roles,
@@ -143,7 +164,7 @@ fn smart_deduplicate(mut roles: Vec<&str>) -> Vec<&str> {
             }
         }
         len if len <= 5 => {
-            // 小数据集：使用简单的 Vec 去重
+            // A small input: de-duplicate with a plain `Vec`.
             let mut result: Vec<&str> = Vec::with_capacity(len);
             for role in roles {
                 if !result.contains(&role) {
@@ -153,7 +174,7 @@ fn smart_deduplicate(mut roles: Vec<&str>) -> Vec<&str> {
             result
         }
         len if len <= 20 => {
-            // 中等数据集：使用 HashSet（保持插入顺序）
+            // A medium input: de-duplicate with a `HashSet`, keeping the order.
             let mut seen = HashSet::with_capacity(len);
             roles
                 .iter()
@@ -162,7 +183,8 @@ fn smart_deduplicate(mut roles: Vec<&str>) -> Vec<&str> {
                 .collect()
         }
         _ => {
-            // 大数据集：排序去重（不保持顺序但内存效率高）
+            // A large input: sort and de-duplicate. The order is not kept, which
+            // costs nothing here because the check asks for all roles at once.
             roles.sort_unstable();
             roles.dedup();
             roles
@@ -180,7 +202,7 @@ mod tests {
 
     use super::RolesAuthorizationFilter;
     use crate::{
-        core::util::{object::Object, web::WebUtils},
+        core::util::web::WebUtils,
         web::{
             mgt::{
                 default_web_security_manager::DefaultWebSecurityManager,
@@ -212,9 +234,9 @@ mod tests {
         request
     }
 
-    fn roles(roles: &[&str]) -> Option<Object> {
-        Some(Object::ListStr(
-            roles.iter().map(ToString::to_string).collect(),
+    fn roles(roles: &[&str]) -> Option<AnyValue> {
+        Some(AnyValue::from(
+            roles.iter().map(ToString::to_string).collect::<Vec<_>>(),
         ))
     }
 
@@ -233,7 +255,7 @@ mod tests {
         );
         assert!(
             filter
-                .is_access_allowed(&mut request, &mut response, Some(Object::ListStr(vec![])))
+                .is_access_allowed(&mut request, &mut response, Some(AnyValue::Vec(vec![])))
                 .await
         );
     }
@@ -277,7 +299,7 @@ mod allow_branch_tests {
     use crate::{
         core::{
             realm::simple_account_realm::{SimpleAccount, SimpleAccountRealm},
-            util::{object::Object, web::WebUtils},
+            util::web::WebUtils,
         },
         web::{
             filter::access_control_filter::AccessControlFilterExt,
@@ -295,7 +317,7 @@ mod allow_branch_tests {
         let principals: Arc<dyn crate::core::subject::principal_collection::PrincipalCollection> =
             Arc::new(
                 crate::core::subject::simple_principal_collection::SimplePrincipalCollection::new(
-                    [Object::Str("root".to_string())],
+                    [AnyValue::String("root".to_string())],
                     "iniRealm",
                 ),
             );
@@ -327,9 +349,9 @@ mod allow_branch_tests {
         Arc::new(DefaultWebSecurityManager::from(realm))
     }
 
-    fn roles(roles: &[&str]) -> Option<Object> {
-        Some(Object::ListStr(
-            roles.iter().map(ToString::to_string).collect(),
+    fn roles(roles: &[&str]) -> Option<AnyValue> {
+        Some(AnyValue::from(
+            roles.iter().map(ToString::to_string).collect::<Vec<_>>(),
         ))
     }
 

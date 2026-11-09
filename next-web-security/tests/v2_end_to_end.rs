@@ -11,17 +11,34 @@
 
 #![cfg(all(feature = "v2", feature = "web"))]
 
-use std::sync::{Arc, Mutex};
+use std::{
+    any::Any,
+    sync::{Arc, Mutex},
+};
 
 use axum::{
     body::Body,
     http::{Request, Response, StatusCode},
 };
-use next_web_core::http::filter::{FilterError, HttpFilter, HttpFilterChain};
 use next_web_core::http::{HttpRequest, HttpResponse, RequestBody, RequestLifecycle};
 use next_web_core::util::indexmap::IndexMap;
-use next_web_core::{async_trait, Named};
+use next_web_core::{Named, async_trait};
+use next_web_core::{
+    any::AnyValue,
+    http::filter::{FilterError, HttpFilter, HttpFilterChain},
+};
 use next_web_security::core::realm::simple_account_realm::{SimpleAccount, SimpleAccountRealm};
+use next_web_security::core::{
+    authc::{
+        authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken,
+        bearer_token::BearerToken, simple_authentication_info::SimpleAuthenticationInfo,
+    },
+    realm::Realm,
+    subject::{
+        principal_collection::PrincipalCollection,
+        simple_principal_collection::SimplePrincipalCollection,
+    },
+};
 use next_web_security::web::{
     filter_proxy::FilterProxy, filter_proxy_configure::FilterProxyConfigure,
     mgt::default_web_security_manager::DefaultWebSecurityManager,
@@ -122,6 +139,26 @@ async fn call(
     lifecycle.end(&mut request, &mut response);
 
     response
+}
+
+/// Returns the `name=value` part of the `Set-Cookie` header of `name`.
+///
+/// A response can carry several session cookies — the `JSESSIONID` of the
+/// subject and the `NEXT_SESSION` of the framework — so the first one is not
+/// necessarily the one a test is asking for.
+///
+/// # Arguments
+///
+/// * `response` - The response to read.
+/// * `name` - The name of the cookie.
+fn cookie_named(response: &Response<Body>, name: &str) -> Option<String> {
+    response
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find(|value| value.starts_with(&format!("{name}=")))
+        .and_then(|value| value.split(';').next().map(str::to_string))
 }
 
 /// The session cookie of a response, as the browser would send it back.
@@ -395,6 +432,83 @@ async fn a_bearer_chain_refuses_a_token_no_realm_accepts() {
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
 
+/// A minimal application realm that accepts one bearer credential.
+#[derive(Clone)]
+struct BearerRealm;
+
+#[async_trait]
+impl Realm for BearerRealm {
+    fn name(&self) -> &str {
+        "bearerRealm"
+    }
+
+    fn supports(&self, token: &dyn AuthenticationToken) -> bool {
+        (token as &dyn Any).is::<BearerToken>()
+    }
+
+    async fn authentication_info(
+        &self,
+        token: &dyn AuthenticationToken,
+    ) -> Option<Box<dyn AuthenticationInfo>> {
+        let token = (token as &dyn Any).downcast_ref::<BearerToken>()?;
+        if token.get_token() != "valid-api-token" {
+            return None;
+        }
+
+        let principals: Arc<dyn PrincipalCollection> =
+            Arc::new(SimplePrincipalCollection::from_primary(
+                AnyValue::String("service-account".to_string()),
+                self.name(),
+            ));
+
+        Some(Box::new(SimpleAuthenticationInfo::new(principals, None)))
+    }
+}
+
+#[tokio::test]
+async fn a_bearer_chain_authenticates_with_an_application_realm() {
+    let mut chains = IndexMap::new();
+    chains.insert("/api/**".to_string(), "authcBearer".to_string());
+    chains.insert("/**".to_string(), "anon".to_string());
+
+    let mut configure = FilterProxyConfigure::default();
+    configure.set_filter_chain_definition_map(chains);
+
+    let realm: Arc<dyn Realm> = Arc::new(BearerRealm);
+    let proxy = FilterProxy::new(
+        DefaultWebSecurityManager::with_realms(vec![realm]),
+        configure,
+    );
+    let calls = Arc::new(Mutex::new(Vec::new()));
+
+    let refused = call(
+        &proxy,
+        "GET",
+        "/api/data",
+        None,
+        &[("authorization", "Bearer invalid-api-token")],
+        &calls,
+    )
+    .await;
+    assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
+    assert!(calls.lock().expect("the log is not poisoned").is_empty());
+
+    let accepted = call(
+        &proxy,
+        "GET",
+        "/api/data",
+        None,
+        &[("authorization", "Bearer valid-api-token")],
+        &calls,
+    )
+    .await;
+    assert_eq!(accepted.status(), StatusCode::OK);
+    assert_eq!(
+        *calls.lock().expect("the log is not poisoned"),
+        vec!["application"]
+    );
+}
+
 #[tokio::test]
 async fn a_logged_in_account_without_the_role_is_still_refused() {
     let proxy = proxy();
@@ -483,9 +597,9 @@ async fn diagnostic_the_chains_of_the_proxy() {
         "the roles filter of the chain was configured for a path"
     );
     assert_eq!(
-        applied_paths
-            .get("/admin/**")
-            .and_then(|config| config.as_list_str()),
+        applied_paths.get("/admin/**").and_then(|config| config
+            .as_str_iter()
+            .map(|values| values.collect::<Vec<_>>())),
         Some(vec!["admin"]),
         "the roles filter of the chain requires the role the chain declares"
     );
@@ -646,4 +760,80 @@ async fn diagnostic_the_login_request() {
     lifecycle.end(&mut request, &mut response);
 
     assert!(result.is_ok(), "the login chain runs: {result:?}");
+}
+
+#[tokio::test]
+async fn a_path_that_cannot_be_served_safely_is_refused_before_the_chain() {
+    // `invalidRequest` is a global filter of every chain, the way Shiro's
+    // `DefaultFilterChainManager` hands it to each chain it builds. A path that
+    // carries a path parameter is refused with `400`, and the application is
+    // never reached, whatever chain the path would otherwise match.
+    let proxy = proxy();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+
+    let response = call(&proxy, "GET", "/admin;x", None, &[], &calls).await;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(
+        calls.lock().expect("the log is not poisoned").is_empty(),
+        "a refused path never reaches the application"
+    );
+}
+
+#[tokio::test]
+async fn a_login_returns_the_client_to_the_page_it_was_refused() {
+    let mut chains = IndexMap::new();
+    chains.insert("/login.jsp".to_string(), "authc".to_string());
+    chains.insert("/account".to_string(), "user".to_string());
+    chains.insert("/**".to_string(), "anon".to_string());
+
+    let mut configure = FilterProxyConfigure::default();
+    configure.set_success_url("/home");
+    configure.set_filter_chain_definition_map(chains);
+
+    let proxy = FilterProxy::new(security_manager(), configure);
+    let calls = Arc::new(Mutex::new(Vec::new()));
+
+    // The `user` filter refuses the anonymous request. It leaves the URL in the
+    // session of the framework, which the lifecycle reports with its own cookie —
+    // the subject has no session yet, so there is no `JSESSIONID` to put it in.
+    let refused = call(&proxy, "GET", "/account?tab=orders", None, &[], &calls).await;
+
+    assert_eq!(refused.status(), StatusCode::FOUND);
+    assert_eq!(location_of(&refused), Some("/login.jsp"));
+    let session = cookie_named(&refused, "NEXT_SESSION")
+        .expect("the refusal leaves the framework session that holds the URL");
+
+    let login = call(
+        &proxy,
+        "POST",
+        "/login.jsp",
+        Some("username=root&password=secret"),
+        &[("cookie", session.as_str())],
+        &calls,
+    )
+    .await;
+
+    assert_eq!(login.status(), StatusCode::FOUND);
+    assert_eq!(
+        location_of(&login),
+        Some("/account?tab=orders"),
+        "the login returns to the page that sent the client to it"
+    );
+
+    // The URL is consumed, and a login the client started on its own falls back.
+    // The framework session may have been renewed during the first login, so the
+    // latest cookie of that response is the one the browser would send.
+    let session = cookie_named(&login, "NEXT_SESSION").unwrap_or(session);
+    let again = call(
+        &proxy,
+        "POST",
+        "/login.jsp",
+        Some("username=root&password=secret"),
+        &[("cookie", session.as_str())],
+        &calls,
+    )
+    .await;
+
+    assert_eq!(location_of(&again), Some("/home"));
 }

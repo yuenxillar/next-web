@@ -8,8 +8,8 @@ use crate::{
     config::{
         security_configurer::SecurityConfigurer,
         web::{
-            configurers::{BaseHttpConfigurer, ErrorHandlingConfigurer, LogoutConfigurer},
             HttpSecurityBuilder,
+            configurers::{BaseHttpConfigurer, ErrorHandlingConfigurer, LogoutConfigurer},
         },
     },
     web::{
@@ -74,7 +74,7 @@ where
     fn hidden_inputs(request: &dyn HttpRequest) -> HashMap<String, String> {
         let token = request
             .get_attribute(std::any::type_name::<&dyn CsrfToken>())
-            .and_then(|value| value.as_ref_value::<Arc<dyn CsrfToken>>());
+            .and_then(|value| value.as_value::<Arc<dyn CsrfToken>>());
 
         match token {
             Some(token) => HashMap::from([(

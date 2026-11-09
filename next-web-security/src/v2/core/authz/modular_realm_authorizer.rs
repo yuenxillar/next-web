@@ -1,3 +1,5 @@
+//! The authorizer that asks every authorizing realm of the application.
+
 use std::sync::Arc;
 
 use crate::core::{
@@ -242,7 +244,7 @@ impl Authorizer for ModularRealmAuthorizer {
 mod tests {
     use std::sync::Arc;
 
-    use next_web_core::Id;
+    use next_web_core::{Id, any::AnyValue};
 
     use super::ModularRealmAuthorizer;
     use crate::core::{
@@ -259,7 +261,6 @@ mod tests {
             principal_collection::PrincipalCollection,
             simple_principal_collection::SimplePrincipalCollection,
         },
-        util::object::Object,
     };
 
     /// An authorizing realm that grants a fixed set of roles and permissions.
@@ -278,10 +279,14 @@ mod tests {
                 return false;
             }
 
+            // The stub keeps its grants as wildcard strings, the way a realm
+            // that reads them from a document does, so they are resolved here.
+            let resolver = WildcardPermissionResolver::default();
+
             self.info
-                .get_dyn_permissions()
+                .get_permissions()
                 .iter()
-                .any(|granted| granted.implies(permission))
+                .any(|granted| resolver.resolve_permission(granted).implies(permission))
         }
 
         fn is_permitted_from_str(
@@ -456,7 +461,7 @@ mod tests {
 
     fn principals(name: &str) -> Arc<dyn PrincipalCollection> {
         Arc::new(SimplePrincipalCollection::new(
-            [Object::Str(name.to_string())],
+            [AnyValue::String(name.to_string())],
             "stubRealm",
         ))
     }
@@ -464,7 +469,7 @@ mod tests {
     fn authorizer(name: &str, roles: &[&str], permissions: &[&str]) -> StubAuthorizer {
         StubAuthorizer {
             principals: SimplePrincipalCollection::new(
-                [Object::Str(name.to_string())],
+                [AnyValue::String(name.to_string())],
                 "stubRealm",
             ),
             info: SimpleAuthorizationInfo::new(

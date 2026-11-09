@@ -1,3 +1,11 @@
+//! Shiro's `DefaultWebSecurityManager`: the security manager of an HTTP
+//! application.
+//!
+//! It is the core [`DefaultSecurityManager`] wired for the web — a web subject
+//! factory, a web session manager, a cookie remember-me manager and a web
+//! session storage evaluator — and it adds the one thing the core cannot know:
+//! which session a request names.
+
 use std::{any::Any, fmt::Display, sync::Arc};
 
 use next_web_core::{
@@ -22,7 +30,7 @@ use crate::{
             default_security_manager::DefaultSecurityManager,
             default_subject_dao::DefaultSubjectDAO, security_manager::SecurityManager,
         },
-        realm::simple_account_realm::SimpleAccountRealm,
+        realm::{Realm, simple_account_realm::SimpleAccountRealm},
         session::{
             Session, SessionError, SessionId,
             mgt::{session_context::SessionContext, session_manager::SessionManager},
@@ -58,21 +66,109 @@ use crate::{
 // C = DefaultCacheManager,
 // B = DefaultEventBus,
 
+/// The security manager an HTTP application builds its subjects through.
+///
+/// It owns a [`DefaultSecurityManager`] whose components are the web ones: a
+/// [`DefaultWebSubjectFactory`] builds a `WebDelegatingSubject`, a
+/// [`DefaultWebSessionManager`] reads and writes the session cookie, a
+/// [`CookieRememberMeManager`] keeps a remembered identity in its own cookie,
+/// and a [`DefaultWebSessionStorageEvaluator`] decides whether the state of a
+/// subject is worth a session at all.
+///
+/// Because the components are fixed, the session manager is reachable through
+/// the accessors of this type: [`Self::set_session_manager`] and
+/// [`Self::set_session_cookie_secure`] keep the storage evaluator pointed at the
+/// manager that is actually in use.
 #[derive(Clone)]
 pub struct DefaultWebSecurityManager {
-    default_security_manager: DefaultSecurityManager<
-        DefaultSubjectDAO,
-        DefaultWebSubjectFactory,
-        DefaultWebSessionManager,
-        ModularRealmAuthorizer,
-        ModularRealmAuthenticator,
-        SimpleAccountRealm,
-        DefaultCacheManager,
-        DefaultEventBus,
-    >,
+    default_security_manager: WebDefaultSecurityManager,
+}
+
+type WebDefaultSecurityManager = DefaultSecurityManager<
+    DefaultSubjectDAO,
+    DefaultWebSubjectFactory,
+    DefaultWebSessionManager,
+    ModularRealmAuthorizer,
+    ModularRealmAuthenticator,
+    WebRealm,
+    DefaultCacheManager,
+    DefaultEventBus,
+>;
+
+/// Erases the concrete realm type while preserving the manager's ability to
+/// authenticate against application-provided realms.
+#[derive(Clone)]
+struct WebRealm(Arc<dyn Realm>);
+
+impl Default for WebRealm {
+    fn default() -> Self {
+        Self(Arc::new(SimpleAccountRealm::default()))
+    }
+}
+
+impl From<SimpleAccountRealm> for WebRealm {
+    fn from(realm: SimpleAccountRealm) -> Self {
+        Self(Arc::new(realm))
+    }
+}
+
+impl From<Arc<dyn Realm>> for WebRealm {
+    fn from(realm: Arc<dyn Realm>) -> Self {
+        Self(realm)
+    }
+}
+
+#[async_trait]
+impl Realm for WebRealm {
+    fn name(&self) -> &str {
+        self.0.name()
+    }
+
+    fn supports(&self, token: &dyn AuthenticationToken) -> bool {
+        self.0.supports(token)
+    }
+
+    fn as_authorizer(&self) -> Option<Arc<dyn Authorizer>> {
+        self.0.as_authorizer()
+    }
+
+    async fn authentication_info(
+        &self,
+        token: &dyn AuthenticationToken,
+    ) -> Option<Box<dyn AuthenticationInfo>> {
+        self.0.authentication_info(token).await
+    }
+}
+
+impl crate::core::cache::cache_manager_aware::CacheManagerAware<DefaultCacheManager> for WebRealm {
+    fn set_cache_manager(&mut self, _cache_manager: DefaultCacheManager) {
+        // The concrete realm is type-erased. Configure any cache it needs before
+        // handing it to `DefaultWebSecurityManager::with_realms`.
+    }
+}
+
+impl crate::core::event::event_bus_aware::EventBusAware<DefaultEventBus> for WebRealm {
+    fn set_event_bus(&mut self, _event_bus: DefaultEventBus) {
+        // The concrete realm is type-erased. Configure any event bus it needs
+        // before handing it to `DefaultWebSecurityManager::with_realms`.
+    }
 }
 
 impl DefaultWebSecurityManager {
+    /// Builds a web security manager from application-provided realms.
+    ///
+    /// Custom realms are responsible for configuring their own cache and event
+    /// integrations before they are passed here. A realm may implement
+    /// `as_authorizer` to contribute role and permission checks as well as
+    /// authentication.
+    pub fn with_realms(realms: Vec<Arc<dyn Realm>>) -> Self {
+        let mut manager = Self::default();
+        manager
+            .default_security_manager
+            .set_realms(realms.into_iter().map(WebRealm::from).collect());
+        manager
+    }
+
     /// Configures the stable AES-256 key used by remember-me cookies.
     ///
     /// Provide the same 32-byte key to every replica and keep it stable across
@@ -129,6 +225,16 @@ impl DefaultWebSecurityManager {
             .set_session_storage_evaluator(web_evaluator);
     }
 
+    /// Replaces the DAO that saves and restores the state of a subject.
+    ///
+    /// When the session storage evaluator of the new DAO is a
+    /// [`DefaultWebSessionStorageEvaluator`], it is given the session manager of
+    /// this manager, so the two keep working on the same sessions.
+    ///
+    /// # Arguments
+    ///
+    /// * `subject_dao` - The DAO that stores the principals, the authenticated
+    ///   flag and the session of a subject.
     pub fn set_subject_dao(&mut self, subject_dao: DefaultSubjectDAO) {
         self.default_security_manager.set_subject_dao(subject_dao);
         self.apply_session_manager_to_session_storage_evaluator_if_possible();
@@ -149,6 +255,17 @@ impl DefaultWebSecurityManager {
         }
     }
 
+    /// Replaces the session manager and keeps the storage evaluator in step
+    /// with it.
+    ///
+    /// The evaluator asks the session manager whether a subject already has a
+    /// session, so it is given the new manager as well; a manager set with this
+    /// method is the one both the subjects and the evaluator use.
+    ///
+    /// # Arguments
+    ///
+    /// * `session_manager` - The manager that reads the session cookie and holds
+    ///   the sessions.
     pub fn set_session_manager(&mut self, session_manager: DefaultWebSessionManager) {
         self.default_security_manager
             .sessions_security_manager
@@ -156,6 +273,16 @@ impl DefaultWebSecurityManager {
         self.apply_session_manager_to_session_storage_evaluator_if_possible();
     }
 
+    /// Builds the session context of a subject context.
+    ///
+    /// The core manager fills the context with the host and the identifier the
+    /// subject already knows; the result is wrapped so a web session manager can
+    /// read it as a [`DefaultWebSessionContext`].
+    ///
+    /// # Arguments
+    ///
+    /// * `subject_context` - The context of the subject the session is started
+    ///   for.
     pub async fn create_session_context(
         &self,
         subject_context: &mut dyn SubjectContext,
@@ -168,10 +295,32 @@ impl DefaultWebSecurityManager {
         DefaultWebSessionContext::new(session_context)
     }
 
+    /// Returns the identifier the context names its session with.
+    ///
+    /// # Arguments
+    ///
+    /// * `context` - The context of the subject, which may already carry the
+    ///   identifier of the session it was built from.
+    ///
+    /// # Returns
+    ///
+    /// `None` when the context names no session.
     pub fn get_session_key<'a>(&'a self, context: &'a dyn SubjectContext) -> Option<&'a SessionId> {
         context.get_session_id()
     }
 
+    /// Runs the logout callbacks that have to happen before the subject is
+    /// logged out.
+    ///
+    /// That is the remember-me manager, which deletes the cookie holding the
+    /// remembered identity: the callbacks of the subject itself run later, in
+    /// the login state it is leaving.
+    ///
+    /// # Arguments
+    ///
+    /// * `subject` - The subject that is being logged out.
+    /// * `req` - The request of the call.
+    /// * `resp` - The response the cookie is deleted in.
     pub fn before_logout(
         &self,
         subject: &dyn WebSubject,
@@ -182,6 +331,12 @@ impl DefaultWebSecurityManager {
             .before_logout(subject, req, resp);
     }
 
+    /// Runs the execution filters of the manager.
+    ///
+    /// Shiro's manager exposes a chain of filters around the work of a call; the
+    /// port runs its filters through the chain resolver of
+    /// [`FilterProxy`](crate::web::filter_proxy::FilterProxy), so there is
+    /// nothing to run here and the method does nothing.
     pub fn get_execution_filters(&self) {}
 }
 
@@ -243,10 +398,18 @@ impl SecurityManager for DefaultWebSecurityManager {
 
         if web_context.resolve_session().is_none() {
             if let Some(id) = web_context.get_session_id().cloned() {
-                let sessions = self.default_security_manager.sessions_security_manager.get_session_manager();
+                let sessions = self
+                    .default_security_manager
+                    .sessions_security_manager
+                    .get_session_manager();
                 match sessions.get_session(&id).await {
                     Ok(session) => web_context.set_session(session),
-                    Err(SessionError::NotFound | SessionError::Expired(_) | SessionError::Stopped(_) | SessionError::Invalid(_)) => {
+                    Err(
+                        SessionError::NotFound
+                        | SessionError::Expired(_)
+                        | SessionError::Stopped(_)
+                        | SessionError::Invalid(_),
+                    ) => {
                         sessions.remove_session_id_cookie(req, resp);
                     }
                     Err(error) => return Err(error),
@@ -451,7 +614,9 @@ impl From<SimpleAccountRealm> for DefaultWebSecurityManager {
             default_security_manager: Default::default(),
         };
         manager.init(None);
-        manager.default_security_manager.set_realm(single_realm);
+        manager
+            .default_security_manager
+            .set_realm(WebRealm::from(single_realm));
 
         manager
     }
@@ -468,7 +633,9 @@ impl From<Vec<SimpleAccountRealm>> for DefaultWebSecurityManager {
             default_security_manager: Default::default(),
         };
         manager.init(None);
-        manager.default_security_manager.set_realms(realms);
+        manager
+            .default_security_manager
+            .set_realms(realms.into_iter().map(WebRealm::from).collect());
 
         manager
     }
@@ -482,6 +649,8 @@ impl Display for DefaultWebSecurityManager {
 
 #[cfg(test)]
 mod realm_wiring_tests {
+    use next_web_core::any::AnyValue;
+
     use super::DefaultWebSecurityManager;
     use crate::core::{
         authz::authorizer::Authorizer,
@@ -490,7 +659,6 @@ mod realm_wiring_tests {
             principal_collection::PrincipalCollection,
             simple_principal_collection::SimplePrincipalCollection,
         },
-        util::object::Object,
     };
     use std::sync::Arc;
 
@@ -505,7 +673,7 @@ mod realm_wiring_tests {
 
         let manager = DefaultWebSecurityManager::from(realm);
         let principals: Arc<dyn PrincipalCollection> = Arc::new(SimplePrincipalCollection::new(
-            [Object::Str("root".to_string())],
+            [AnyValue::String("root".to_string())],
             "iniRealm",
         ));
 

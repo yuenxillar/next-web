@@ -1,7 +1,5 @@
-use next_web_core::{DynClone, Id};
+use next_web_core::{DynClone, Id, any::AnyValue};
 use std::{collections::HashSet, fmt::Display};
-
-use crate::core::util::object::Object;
 
 /// The principals of a subject, grouped by the realm that authenticated them.
 ///
@@ -15,7 +13,7 @@ where
     Self: DynClone + Id,
 {
     /// Returns the principal that identifies the subject.
-    fn get_primary_principal(&self) -> Option<&Object>;
+    fn get_primary_principal(&self) -> Option<&AnyValue>;
 
     /// Returns the names of the realms that contributed a principal.
     fn get_realm_names(&self) -> Option<HashSet<&str>>;

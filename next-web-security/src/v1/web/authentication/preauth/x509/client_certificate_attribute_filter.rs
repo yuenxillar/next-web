@@ -10,16 +10,18 @@
 use std::sync::Arc;
 
 use next_web_core::{
+    Named,
     any::AnyValue,
     async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 
-use super::{subject_dn::subject_dn, x509_authentication_filter::DEFAULT_CLIENT_CERTIFICATE_ATTRIBUTE};
+use super::{
+    subject_dn::subject_dn, x509_authentication_filter::DEFAULT_CLIENT_CERTIFICATE_ATTRIBUTE,
+};
 
 /// Writes the subject of the certificate of the connection into the request
 /// attribute the [`X509AuthenticationFilter`] reads.
@@ -111,8 +113,8 @@ mod tests {
     use next_web_core::{
         async_trait,
         http::{
-            filter::{FilterError, HttpFilterChain},
             HttpRequest, HttpResponse, PeerCertificate,
+            filter::{FilterError, HttpFilterChain},
         },
     };
 
@@ -193,7 +195,7 @@ mod tests {
         assert!(ran, "the request continues down the chain");
         let subject = request
             .get_attribute(DEFAULT_CLIENT_CERTIFICATE_ATTRIBUTE)
-            .and_then(|value| value.as_string());
+            .and_then(|value| value.to_owned_string());
         assert_eq!(subject.as_deref(), Some("O=Example, CN=Alice"));
     }
 
@@ -226,7 +228,7 @@ mod tests {
         assert_eq!(
             request
                 .get_attribute(DEFAULT_CLIENT_CERTIFICATE_ATTRIBUTE)
-                .and_then(|value| value.as_string())
+                .and_then(|value| value.to_owned_string())
                 .as_deref(),
             Some("CN=Alice")
         );
@@ -246,7 +248,7 @@ mod tests {
         assert_eq!(
             request
                 .get_attribute(DEFAULT_CLIENT_CERTIFICATE_ATTRIBUTE)
-                .and_then(|value| value.as_string())
+                .and_then(|value| value.to_owned_string())
                 .as_deref(),
             Some("CN=From The Terminator"),
             "an attribute the application wrote is not replaced"
@@ -264,7 +266,7 @@ mod tests {
         run(&filter, &mut request).await;
         let subject = request
             .get_attribute(DEFAULT_CLIENT_CERTIFICATE_ATTRIBUTE)
-            .and_then(|value| value.as_string())
+            .and_then(|value| value.to_owned_string())
             .expect("the attribute holds the subject");
 
         // The extractor the X.509 filter uses by default reads the principal out

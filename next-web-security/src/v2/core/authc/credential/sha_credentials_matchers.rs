@@ -86,6 +86,8 @@ sha_matcher!(Sha512CredentialsMatcher, HashAlgorithm::Sha512, 1);
 mod tests {
     use std::sync::Arc;
 
+    use next_web_core::any::AnyValue;
+
     use super::{Sha256CredentialsMatcher, Sha384CredentialsMatcher, Sha512CredentialsMatcher};
     use crate::core::{
         authc::{
@@ -98,16 +100,15 @@ mod tests {
         },
         crypto::hash::simple_hash::{HashAlgorithm, SimpleHash},
         subject::simple_principal_collection::SimplePrincipalCollection,
-        util::object::Object,
     };
 
     fn info(stored: &str) -> SimpleAuthenticationInfo {
         SimpleAuthenticationInfo::new(
             Arc::new(SimplePrincipalCollection::new(
-                [Object::Str("root".to_string())],
+                [AnyValue::String("root".to_string())],
                 "iniRealm",
             )),
-            Some(Object::Str(stored.to_string())),
+            Some(AnyValue::String(stored.to_string())),
         )
     }
 

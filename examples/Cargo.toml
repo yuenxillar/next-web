@@ -13,6 +13,7 @@ next-web-ai             = { path = "../next-web-ai", version = "*", features = [
 next-web-mqtt           = { path = "../next-web-mqtt", version = "*" }
 next-web-websocket      = { path = "../next-web-websocket", version = "*" }
 next-web-security       = { path = "../next-web-security", version = "*" }
+bcrypt                  = { workspace = true }
 next-web-data-redis     = { path = "../next-web-data/next-web-data-redis", version = "*", features = []}
 next-web-data-database  = { path = "../next-web-data/next-web-data-database", version = "*" }
 next-web-state-machine  = { path = "../next-web-state-machine", version = "*" }
@@ -49,6 +50,7 @@ form_urlencoded = { workspace = true }
 # HTTP, the way a client and a resource server do.
 reqwest         = { workspace = true }
 jsonwebtoken    = { workspace = true }
+tower           = { workspace = true, features = ["util"] }
 
 [features]
 default = []
@@ -163,8 +165,8 @@ name = "scheduled"
 path = "scheduled.rs"
 
 # [[bin]]
-# name = "security"
-# path = "security.rs"
+# name = "v1_security"
+# path = "v1_security.rs"
 
 [[bin]]
 name = "singleton"
@@ -201,6 +203,10 @@ path = "template.rs"
 [[bin]]
 name = "ws"
 path = "ws.rs"
+
+[[bin]]
+name = "v2_security"
+path = "v2_security.rs"
 
 [[bin]]
 name = "xxl_job"

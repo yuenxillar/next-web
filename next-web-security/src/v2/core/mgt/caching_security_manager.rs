@@ -1,3 +1,9 @@
+//! Shiro's `CachingSecurityManager`: the base of the managers, holding the cache
+//! manager and the event bus of the application.
+//!
+//! It is the layer every manager of the chain is built on, so an application
+//! configures a cache and a bus once and the whole chain reads them.
+
 use crate::core::{
     cache::{cache_manager::CacheManager, cache_manager_aware::CacheManagerAware},
     event::{
@@ -7,6 +13,13 @@ use crate::core::{
     util::destroyable::Destroyable,
 };
 
+/// The base of the managers: the cache manager and the event bus of the
+/// application.
+///
+/// Setting one hands it to the other, so a cache manager that publishes events
+/// does it through the bus of the application rather than one of its own. Both
+/// start unset, and a manager with neither still answers every question — it just
+/// caches nothing and publishes nothing.
 #[derive(Clone)]
 pub struct CachingSecurityManager<C, B = DefaultEventBus> {
     cache_manager: Option<C>,
@@ -18,14 +31,21 @@ where
     C: CacheManager + Clone,
     B: EventBus,
 {
+    /// Returns the cache manager of the application, when one is configured.
     pub fn get_cache_manager(&self) -> Option<&C> {
         self.cache_manager.as_ref()
     }
 
+    /// Returns a clone of the cache manager, for a caller that hands it to a
+    /// realm or a session manager.
+    ///
+    /// The clone shares the store of the original, so a write through either one
+    /// is visible to the other.
     pub fn get_owned_cache_manager(&self) -> Option<C> {
         self.cache_manager.as_ref().map(Clone::clone)
     }
 
+    /// Returns the event bus of the application, when one is configured.
     pub fn get_event_bus(&self) -> Option<&B> {
         self.event_bus.as_ref()
     }
@@ -36,10 +56,17 @@ where
     C: CacheManager + EventBusAware<B>,
     B: EventBus + Clone,
 {
+    /// Passes the event bus of the application to the cache manager it was just
+    /// given.
+    ///
+    /// A cache manager that publishes events has to publish them on the bus of
+    /// the application, or a listener of the application never hears them.
     pub fn after_cache_manager_set(&mut self) {
         self.apply_event_bus_to_cache_manager();
     }
 
+    /// Sets the event bus of the application on the cache manager, and does
+    /// nothing when either of them is missing.
     pub fn apply_event_bus_to_cache_manager(&mut self) {
         let event_bus = match self.event_bus.as_ref() {
             Some(event_bus) => event_bus,
@@ -53,6 +80,8 @@ where
         cache_manager.set_event_bus(event_bus.clone());
     }
 
+    /// Sets the new event bus on the cache manager, so a bus that is replaced
+    /// does not leave the cache publishing to the old one.
     pub fn after_event_bus_set(&mut self) {
         self.apply_event_bus_to_cache_manager();
     }

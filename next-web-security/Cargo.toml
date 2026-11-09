@@ -7,29 +7,41 @@ edition.workspace = true
 repository.workspace = true
 
 [dependencies]
+# The crates both trees use: the core and the application context of the
+# framework, the attributes, and what any realm, credential matcher or session
+# store is written with — the runtime, serialization, logging, time, the
+# encodings of cookies and hashes, and the password encoders.
 next-web-core.workspace     = true
 next-web-context.workspace  = true
 next-web-macros.workspace   = true
-next-web-singletons.workspace = true
-
-# The dependencies the core of the `v1` tree needs: the filter chain, the
-# session and request cache stores, the one-time tokens, the password encoders
-# and the X.509 client certificate authentication.
 tokio.workspace         = true
 serde.workspace         = true
 serde_json.workspace    = true
 tracing.workspace       = true
 chrono.workspace        = true
-rand.workspace          = true
 base64.workspace        = true
 hex.workspace           = true
 sha2.workspace          = true
-sha1.workspace          = true
 md5.workspace           = true
 bcrypt.workspace        = true
 urlencoding.workspace   = true
-simple_asn1.workspace   = true
+rand.workspace          = true
 
+# `v1`: the singletons of a `StandaloneApplicationContext`, and the subject DN
+# of an X.509 client certificate, which the authentication provider parses with
+# `simple_asn1`. The `v2` tree has neither.
+next-web-singletons = { workspace = true, optional = true }
+simple_asn1 = { workspace = true, optional = true }
+
+# `v2`: `SimpleHash` reaches SHA-1 through it, and the caches of a realm are
+# authenticated and encrypted with AES-GCM.
+sha1 = { workspace = true, optional = true }
+aes-gcm = { workspace = true, optional = true }
+redis = { workspace = true, optional = true }
+
+# `v1` and its protocol features: `saml2`, `webauthn` and every `oauth2-*`
+# feature live in that tree, and each crate below is pulled by its own feature.
+#
 # `saml2`: the XML the asserting party posts and the DEFLATE encoding of a
 # redirect binding.
 quick-xml = { workspace = true, optional = true }
@@ -52,23 +64,18 @@ reqwest = { workspace = true, optional = true }
 # `oauth2-authorization-server`: the HMAC a symmetric key signs with.
 hmac = { workspace = true, optional = true }
 
-# `v2`: the authenticated encryption and caches of a realm.
-aes-gcm = { workspace = true, optional = true }
-redis = { workspace = true, optional = true }
-dashmap = { workspace = true, optional = true }
-
 [features]
 default = ["v2-web"]
 
 # The Spring Security style tree (`src/v1`). It is the tree the protocol
-# features below extend.
-v1 = ["web"]
+# features below extend, and it is the only tree that needs the singletons of a
+# standalone context and the ASN.1 reader of the X.509 provider.
+v1 = ["web", "dep:next-web-singletons", "dep:simple_asn1"]
 
 # The Apache Shiro style core tree (`src/v2/core`): authentication,
-# authorization, realms, sessions and caches. It does not depend on the web
-# integration — the way Apache Shiro's `shiro-core` does not — and it needs
-# `dashmap` for the caches of a realm.
-v2 = ["dep:dashmap", "dep:aes-gcm"]
+# authorization, realms, sessions and caches. It does not depend on the web, and
+# it carries none of the crates of the `v1` tree.
+v2 = ["dep:sha1", "dep:aes-gcm", "next-web-macros/v2-security"]
 
 # The web integration of the v2 tree (`src/v2/web`): the filter chain, the
 # session cookie, and the HTTP authentication and authorization filters.
@@ -78,8 +85,10 @@ v2-web = ["v2", "web"]
 v2-redis = ["v2", "dep:redis"]
 
 # The marker of the web integration: the `web` module of a tree and the filters
-# and session managers that read and write HTTP requests and responses.
-web = []
+# and session managers that read and write HTTP requests and responses. It turns
+# on the configuration hooks of a filter, which every web tree builds its chains
+# with.
+web = ["next-web-core/http-filter-config"]
 
 # SAML 2.0 relying party support: `saml2`, `web::saml2`, the `saml2*()`
 # configurers. Pulls `quick-xml`, `flate2` and `rsa`.
@@ -108,6 +117,11 @@ oauth2 = ["oauth2-client", "oauth2-resource-server", "oauth2-authorization-serve
 
 [dev-dependencies]
 axum.workspace = true
+# The router of a test is driven with `oneshot`, the way the framework layer
+# does it; `tower` is already in the graph through `axum`.
+tower = { workspace = true, features = ["util"] }
+sqlx.workspace = true
+uuid.workspace = true
 tracing-subscriber.workspace = true
 # The X.509 test serves the chain over TLS with a client certificate.
 rustls.workspace = true

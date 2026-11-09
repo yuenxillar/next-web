@@ -1,3 +1,6 @@
+//! Shiro's `WebSubject`: the subject of an HTTP call, which carries the request
+//! and the response it serves.
+
 use std::sync::{Arc, Mutex};
 
 use next_web_core::http::{HttpRequestShare, HttpResponseShare};
@@ -7,8 +10,8 @@ use crate::core::subject::Subject;
 /// The subject of a web call.
 ///
 /// Apache Shiro's `WebSubject` also gives the subject the request and the response
-/// it serves. The port hands them over as shared snapshots 鈥?`Arc<HttpRequestShare>`
-/// and `Arc<Mutex<HttpResponseShare>>` 鈥?because a request is borrowed mutably by
+/// it serves. The port hands them over as shared snapshots — `Arc<HttpRequestShare>`
+/// and `Arc<Mutex<HttpResponseShare>>` — because a request is borrowed mutably by
 /// the filter chain for as long as it runs, while the subject, a filter and a task
 /// spawned for the call all have to read the same request and write the same
 /// response.

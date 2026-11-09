@@ -1,15 +1,11 @@
-use std::{
-    collections::HashMap,
-    sync::Arc,
-};
+use std::{collections::HashMap, sync::Arc};
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpMethod, HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 
 use crate::web::{
@@ -60,13 +56,12 @@ impl DefaultWebAuthnRegistrationPageGeneratingFilter {
     fn csrf_headers(request: &dyn HttpRequest) -> String {
         let token = request
             .get_attribute(std::any::type_name::<&dyn CsrfToken>())
-            .and_then(|value| value.as_ref_value::<Arc<dyn CsrfToken>>());
+            .and_then(|value| value.as_value::<Arc<dyn CsrfToken>>());
 
         let headers = match token {
-            Some(token) => HashMap::from([(
-                token.header_name().to_string(),
-                token.token().to_string(),
-            )]),
+            Some(token) => {
+                HashMap::from([(token.header_name().to_string(), token.token().to_string())])
+            }
             None => HashMap::new(),
         };
 
@@ -133,8 +128,8 @@ const REGISTRATION_PAGE_TEMPLATE: &str = r#"<!DOCTYPE html>
 #[cfg(test)]
 mod tests {
     use std::sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     };
 
     use axum::{body::Body, extract::Request, response::Response};
@@ -142,8 +137,8 @@ mod tests {
         any::AnyValue,
         async_trait,
         http::{
-            filter::{FilterError, HttpFilterChain},
             HttpRequest, HttpResponse,
+            filter::{FilterError, HttpFilterChain},
         },
     };
 
@@ -185,7 +180,10 @@ mod tests {
     }
 
     /// Runs the filter against the request.
-    async fn run(filter: &DefaultWebAuthnRegistrationPageGeneratingFilter, request: &mut Request) -> (Response, bool) {
+    async fn run(
+        filter: &DefaultWebAuthnRegistrationPageGeneratingFilter,
+        request: &mut Request,
+    ) -> (Response, bool) {
         let mut response = Response::default();
         let chain = RecordingChain::default();
         filter
@@ -222,8 +220,14 @@ mod tests {
         assert!(!ran, "the page is served here");
         assert_eq!(status, 200);
         assert_eq!(content_type.as_deref(), Some("text/html;charset=UTF-8"));
-        assert!(page.contains("setupRegistration("), "the page wires the script");
-        assert!(page.contains("/login/webauthn.js"), "the page loads the script");
+        assert!(
+            page.contains("setupRegistration("),
+            "the page wires the script"
+        );
+        assert!(
+            page.contains("/login/webauthn.js"),
+            "the page loads the script"
+        );
         assert!(
             page.contains(r#"id="passkey-register""#),
             "the page offers the button"
@@ -244,11 +248,8 @@ mod tests {
     async fn the_page_carries_the_csrf_header_of_the_request() {
         let filter = DefaultWebAuthnRegistrationPageGeneratingFilter::new();
         let mut request = request("GET");
-        let token: Arc<dyn CsrfToken> = Arc::new(DefaultCsrfToken::new(
-            "X-CSRF-TOKEN",
-            "_csrf",
-            "the-token",
-        ));
+        let token: Arc<dyn CsrfToken> =
+            Arc::new(DefaultCsrfToken::new("X-CSRF-TOKEN", "_csrf", "the-token"));
         request.set_attribute(
             std::any::type_name::<&dyn CsrfToken>(),
             AnyValue::BoxedValue(Box::new(token)),

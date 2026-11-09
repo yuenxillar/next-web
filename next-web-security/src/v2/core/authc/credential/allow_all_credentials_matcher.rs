@@ -1,3 +1,6 @@
+//! The matcher that accepts every credential, for a realm that has already
+//! verified the token.
+
 use crate::core::authc::{
     authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken,
     credential::credentials_matcher::CredentialsMatcher,
@@ -33,6 +36,8 @@ impl CredentialsMatcher for AllowAllCredentialsMatcher {
 mod tests {
     use std::sync::Arc;
 
+    use next_web_core::any::AnyValue;
+
     use super::AllowAllCredentialsMatcher;
     use crate::core::{
         authc::{
@@ -42,13 +47,12 @@ mod tests {
             username_password_token::UsernamePasswordToken,
         },
         subject::simple_principal_collection::SimplePrincipalCollection,
-        util::object::Object,
     };
 
     #[test]
     fn every_credential_is_accepted() {
         let principals = Arc::new(SimplePrincipalCollection::new(
-            [Object::Str("root".to_string())],
+            [AnyValue::String("root".to_owned())],
             "realm",
         ));
         let info = SimpleAuthenticationInfo::new(principals, None);

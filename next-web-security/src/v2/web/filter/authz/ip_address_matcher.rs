@@ -1,3 +1,6 @@
+//! The matcher of a client address against an address or a CIDR range: Apache
+//! Shiro's `IpAddressMatcher`, as used by the `ip` filter.
+
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::str::FromStr;
 
@@ -23,24 +26,48 @@ impl IpAddressMatcher {
         let parts: Vec<&str> = ip_address.split('/').collect();
 
         let (address_str, mask_bits) = match parts.len() {
-            1 => (parts[0], -1),
+            1 => (parts[0], None),
             2 => {
                 let mask = parts[1]
                     .parse::<i32>()
                     .map_err(|e| format!("Invalid mask bits: {}", e))?;
-                (parts[0], mask)
+                if mask < 0 {
+                    return Err("Mask bits cannot be negative".to_string());
+                }
+                (parts[0], Some(mask))
             }
             _ => return Err("Invalid IP address format".to_string()),
         };
 
         let required_address = Self::parse_address(address_str)?;
+        if let Some(mask_bits) = mask_bits {
+            let max_bits = match required_address {
+                IpAddr::V4(_) => 32,
+                IpAddr::V6(_) => 128,
+            };
+            if mask_bits > max_bits {
+                return Err(format!(
+                    "Mask bits {mask_bits} exceed the address width {max_bits}"
+                ));
+            }
+        }
 
         Ok(IpAddressMatcher {
-            n_mask_bits: mask_bits,
+            n_mask_bits: mask_bits.unwrap_or(-1),
             required_address,
         })
     }
 
+    /// Returns whether the address is the one the matcher was built with, or one
+    /// of the range.
+    ///
+    /// A mask of zero bits matches every address of the same family. An address
+    /// that cannot be parsed, and an address of the other family — an IPv6 peer
+    /// against an IPv4 matcher, or the reverse — never matches.
+    ///
+    /// # Arguments
+    ///
+    /// * `address` - The address of the peer, rendered as text.
     pub fn matches(&self, address: &str) -> bool {
         let remote_address = match Self::parse_address(address) {
             Ok(addr) => addr,
@@ -155,5 +182,8 @@ mod tests {
     fn test_invalid_address() {
         assert!(IpAddressMatcher::new("invalid").is_err());
         assert!(IpAddressMatcher::new("192.168.1.1/invalid").is_err());
+        assert!(IpAddressMatcher::new("192.168.1.1/-1").is_err());
+        assert!(IpAddressMatcher::new("192.168.1.1/33").is_err());
+        assert!(IpAddressMatcher::new("::1/129").is_err());
     }
 }

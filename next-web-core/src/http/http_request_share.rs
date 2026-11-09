@@ -37,8 +37,6 @@ pub struct HttpRequestShare {
     remote_addr: Option<SocketAddr>,
 }
 
-impl HttpRequestShare {}
-
 impl HttpRequest for HttpRequestShare {
     fn session(&self) -> Option<&dyn HttpSession> {
         None

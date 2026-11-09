@@ -1,51 +1,144 @@
+//! The filter behind `port` in a chain definition: Apache Shiro's `PortFilter`.
+//!
+//! The filter requires the request to arrive on the port the chain names and
+//! redirects a request on another port to the same path on the configured one.
+//! The [`SslFilter`] of the `ssl` name is built on it: it adds the requirement
+//! that the request is secure.
+
 use std::ops::{Deref, DerefMut};
 
 use next_web_core::{
-    Named, Required, async_trait,
+    Named, Required,
+    any::AnyValue,
+    async_trait,
     http::{HttpRequest, HttpResponse},
 };
 
 use crate::{
-    core::util::{object::Object, web::WebUtils},
-    web::filter::{
-        access_control_filter::AccessControlFilterExt,
-        advice_filter::AdviceFilterExt,
-        authz::{authorization_filter::AuthorizationFilter, ssl_filter::SslFilter},
-        once_per_request_filter::OncePerRequestFilter,
-        path_matching_filter::{PathMatchingFilter, PathMatchingFilterExt},
+    core::util::web::WebUtils,
+    web::{
+        filter::{
+            access_control_filter::AccessControlFilterExt,
+            advice_filter::AdviceFilterExt,
+            authz::{authorization_filter::AuthorizationFilter, ssl_filter::SslFilter},
+            once_per_request_filter::OncePerRequestFilter,
+            path_matching_filter::{PathMatchingFilter, PathMatchingFilterExt},
+        },
+        util::forwarded_headers::ForwardedHeaders,
     },
 };
 
+/// The filter that requires the request on a given port.
+///
+/// Apache Shiro's `PortFilter`, the `port` name of a chain definition:
+/// `port[443]` requires a request on `443`. A request on another port is answered
+/// with a redirect to the same path and query on the configured port, and the chain
+/// stops there. The scheme of the request is not part of the check; the `ssl` filter
+/// adds it.
+///
+/// The port that is compared is the port of the request URI, not the port of the
+/// socket the request arrived on: an origin-form request — the form every browser
+/// sends to an HTTP server — carries no port, and this filter then reads it as
+/// `80`. A deployment behind a proxy that terminates the connection sets a
+/// [`ForwardedHeaders`] policy on the filter, and the port of the request is then
+/// the one the proxy reports for the client.
+///
+/// The host of the redirect is the `Host` header of the request, or `localhost`
+/// when the request carries none, so a client that can choose that header can
+/// choose where the redirect sends it. A deployment behind a proxy trusts the
+/// `X-Forwarded-Host` of that proxy instead, through the same policy, and has to
+/// keep clients from reaching the process directly.
 #[derive(Clone)]
 pub struct PortFilter {
     port: u16,
+    forwarded_headers: ForwardedHeaders,
     authorization_filter: AuthorizationFilter,
 }
 
 impl PortFilter {
+    /// The port of plain HTTP, and the port a request is assumed to use when its
+    /// URI names none.
     pub const DEFAULT_HTTP_PORT: u16 = 80;
+    /// The scheme of plain HTTP: the scheme of the redirect to port `80`.
     pub const HTTP_SCHEME: &str = "http";
 
+    /// Returns the port the filter requires.
     pub fn get_port(&self) -> u16 {
         self.port
     }
 
+    /// Sets the port the filter requires.
+    ///
+    /// # Arguments
+    ///
+    /// * `port` - The port a request has to arrive on to continue.
     pub fn set_port(&mut self, port: u16) {
         self.port = port;
     }
 
-    fn to_port(&self, mapped_value: Option<&Object>) -> u16 {
-        match mapped_value {
-            Some(value) => {
-                if let Object::Int(port) = value {
-                    return *port as u16;
-                }
-            }
-            None => {}
+    /// Returns the policy that decides whether the forwarded headers are believed.
+    pub fn get_forwarded_headers(&self) -> &ForwardedHeaders {
+        &self.forwarded_headers
+    }
+
+    /// Sets the policy that decides whether the forwarded headers are believed.
+    ///
+    /// With the default policy the filter reads the port of the request URI, which
+    /// is the port of the socket only when the client addressed one. A deployment
+    /// that terminates TLS at a proxy sets the peers of that proxy here, and the
+    /// filter then reads the port and the host the proxy reports; without it, every
+    /// request arrives on `80` as far as the filter can tell, and a `port[443]` or
+    /// `ssl` chain redirects forever.
+    ///
+    /// # Arguments
+    ///
+    /// * `forwarded_headers` - The policy to apply.
+    pub fn set_forwarded_headers(&mut self, forwarded_headers: ForwardedHeaders) {
+        self.forwarded_headers = forwarded_headers;
+    }
+
+    /// Returns the port the filter requires for this request.
+    ///
+    /// The port of a chain definition arrives as the text between the brackets —
+    /// `port[8443]` is the string `8443` — so the first value is parsed. A value
+    /// that is not a number leaves the port of the filter in force, which is what
+    /// a filter the application configured with
+    /// [`PortFilter::set_port`] expects; the request is not refused for a
+    /// configuration the filter cannot read.
+    ///
+    /// # Arguments
+    ///
+    /// * `mapped_value` - The configuration of the path the request matched.
+    fn to_port(&self, mapped_value: Option<&AnyValue>) -> u16 {
+        let Some(value) = mapped_value else {
+            return self.get_port();
         };
+
+        if let Some(port) = value.as_u64().map(|value| value as u16) {
+            return port;
+        }
+
+        if let Some(port) = value
+            .as_str_iter()
+            .and_then(|mut values| values.next())
+            .and_then(|value| value.trim().parse::<u16>().ok())
+        {
+            return port;
+        }
+
         self.get_port()
     }
 
+    /// Returns the scheme a request on the given port is redirected with.
+    ///
+    /// Port `80` is `http` and port `443` is `https`. Any other port keeps the
+    /// scheme of the request, and falls back to `http` when the request names
+    /// none.
+    ///
+    /// # Arguments
+    ///
+    /// * `request_scheme` - The scheme of the request URI, when it has one.
+    /// * `port` - The port the redirect targets.
     pub fn get_scheme<'a>(&self, request_scheme: Option<&'a str>, port: u16) -> &'a str {
         if port == Self::DEFAULT_HTTP_PORT {
             return Self::HTTP_SCHEME;
@@ -63,27 +156,46 @@ impl AccessControlFilterExt for PortFilter {
         &self,
         request: &mut dyn HttpRequest,
         _response: &mut dyn HttpResponse,
-        mapped_value: Option<Object>,
+        mapped_value: Option<AnyValue>,
     ) -> bool {
         let port = self.to_port(mapped_value.as_ref());
-        let request_port = request.server_port();
+        let request_port = self
+            .forwarded_headers
+            .port(request)
+            .or_else(|| request.server_port());
 
-        port == request_port.unwrap_or(80)
+        port == request_port.unwrap_or(Self::DEFAULT_HTTP_PORT)
     }
 
     async fn on_access_denied(
         &self,
         request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        mapped_value: Option<Object>,
+        mapped_value: Option<AnyValue>,
     ) -> bool {
         let port = self.to_port(mapped_value.as_ref());
 
-        let scheme = self.get_scheme(request.scheme(), port);
+        // The redirect has to send the client to a URL it can reach. Behind a
+        // proxy, the scheme the client used is the one of the proxy, not the one
+        // of the plain request the application sees. The target port decides the
+        // scheme all the same: a client sent to `443` is sent to `https`.
+        let client_scheme = self
+            .forwarded_headers
+            .scheme(request)
+            .or_else(|| request.scheme());
+        let scheme = self.get_scheme(client_scheme, port).to_string();
 
-        let mut url = String::from(scheme);
+        let mut url = String::with_capacity(64);
+        url.push_str(&scheme);
         url.push_str("://");
-        url.push_str(&request.server_name().unwrap_or("localhost".to_string()));
+        url.push_str(
+            &self
+                .forwarded_headers
+                .host(request)
+                .map(str::to_string)
+                .or_else(|| request.server_name())
+                .unwrap_or_else(|| String::from("localhost")),
+        );
 
         if port != Self::DEFAULT_HTTP_PORT && port != SslFilter::DEFAULT_HTTPS_PORT {
             url.push(':');
@@ -165,6 +277,7 @@ impl Default for PortFilter {
     fn default() -> Self {
         Self {
             port: Self::DEFAULT_HTTP_PORT,
+            forwarded_headers: ForwardedHeaders::none(),
             authorization_filter: Default::default(),
         }
     }

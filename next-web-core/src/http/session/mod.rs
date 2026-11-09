@@ -19,7 +19,7 @@ mod standard_session;
 pub use default_session_manager::DefaultSessionManager;
 pub use http_session::{HttpSession, HttpSessionAccessor};
 pub use session_manager::{
-    generate_session_id, SessionHandle, SessionLifecycleListener, SessionManager,
+    SessionHandle, SessionLifecycleListener, SessionManager, generate_session_id,
 };
 pub use standard_session::{StandardSession, StandardSessionAccessor};
 

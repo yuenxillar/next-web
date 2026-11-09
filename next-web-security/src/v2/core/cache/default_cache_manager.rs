@@ -1,9 +1,12 @@
+//! The cache manager that keeps its caches in the memory of the process.
+
 use std::{collections::HashMap, fmt::Display};
+
+use next_web_core::any::AnyValue;
 
 use crate::core::{
     cache::cache_manager::CacheManager,
     event::{event_bus_aware::EventBusAware, support::default_event_bus::DefaultEventBus},
-    util::object::Object,
 };
 
 /// The cache manager of an application that keeps its caches in memory.
@@ -13,7 +16,7 @@ use crate::core::{
 /// cache handed out by [`CacheManager::get_cache`] is borrowed from the manager.
 #[derive(Clone, Default)]
 pub struct DefaultCacheManager {
-    caches: HashMap<String, HashMap<String, Object>>,
+    caches: HashMap<String, HashMap<String, AnyValue>>,
     event_bus: Option<DefaultEventBus>,
 }
 
@@ -32,8 +35,8 @@ impl DefaultCacheManager {
     pub fn add_cache(
         &mut self,
         name: impl ToString,
-        cache: HashMap<String, Object>,
-    ) -> Option<HashMap<String, Object>> {
+        cache: HashMap<String, AnyValue>,
+    ) -> Option<HashMap<String, AnyValue>> {
         self.caches.insert(name.to_string(), cache)
     }
 
@@ -42,7 +45,7 @@ impl DefaultCacheManager {
     /// # Arguments
     ///
     /// * `name` - The name of the cache.
-    pub fn get_or_create_cache(&mut self, name: &str) -> &mut HashMap<String, Object> {
+    pub fn get_or_create_cache(&mut self, name: &str) -> &mut HashMap<String, AnyValue> {
         self.caches.entry(name.to_string()).or_default()
     }
 
@@ -56,7 +59,7 @@ impl DefaultCacheManager {
     /// # Arguments
     ///
     /// * `name` - The name of the cache.
-    pub fn remove_cache(&mut self, name: &str) -> Option<HashMap<String, Object>> {
+    pub fn remove_cache(&mut self, name: &str) -> Option<HashMap<String, AnyValue>> {
         self.caches.remove(name)
     }
 
@@ -67,7 +70,7 @@ impl DefaultCacheManager {
 }
 
 impl CacheManager for DefaultCacheManager {
-    fn get_cache(&self, name: &str) -> Option<&HashMap<String, Object>> {
+    fn get_cache(&self, name: &str) -> Option<&HashMap<String, AnyValue>> {
         self.caches.get(name)
     }
 }
@@ -88,21 +91,23 @@ impl Display for DefaultCacheManager {
 mod tests {
     use std::collections::HashMap;
 
+    use next_web_core::any::AnyValue;
+
     use super::DefaultCacheManager;
-    use crate::core::{cache::cache_manager::CacheManager, util::object::Object};
+    use crate::core::cache::cache_manager::CacheManager;
 
     #[test]
     fn a_cache_is_readable_by_name() {
         let mut manager = DefaultCacheManager::new();
         manager.add_cache(
             "authenticationCache",
-            HashMap::from([("root".to_string(), Object::Str("info".to_string()))]),
+            HashMap::from([("root".to_string(), AnyValue::String("info".to_string()))]),
         );
 
         let cache = manager
             .get_cache("authenticationCache")
             .expect("the cache exists");
-        assert_eq!(cache.get("root").and_then(Object::as_str), Some("info"));
+        assert_eq!(cache.get("root").and_then(AnyValue::as_str), Some("info"));
         assert!(manager.get_cache("missing").is_none());
     }
 
@@ -112,7 +117,7 @@ mod tests {
 
         manager
             .get_or_create_cache("authorizationCache")
-            .insert("root".to_string(), Object::Bool(true));
+            .insert("root".to_string(), AnyValue::Boolean(true));
 
         assert_eq!(manager.cache_names(), vec!["authorizationCache"]);
         assert!(manager.get_cache("authorizationCache").is_some());
@@ -126,7 +131,10 @@ mod tests {
 
         let previous = manager.add_cache(
             "cache",
-            HashMap::from([("key".to_string(), Object::Int(1))]),
+            HashMap::from([(
+                "key".to_string(),
+                AnyValue::Number(next_web_core::any::Number::Int(1)),
+            )]),
         );
         assert!(previous.is_some());
         assert_eq!(

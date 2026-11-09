@@ -41,9 +41,10 @@ next-web-security = { version = "0.2", features = ["saml2", "webauthn", "oauth2"
 
 | Feature | What it enables | Third-party crates it adds |
 | --- | --- | --- |
-| `v2-web` *(default)* | the `v2` core tree and its web integration: `src/v2/core` and `src/v2/web` | `dashmap` |
-| `v2` | the `v2` core tree alone: `src/v2/core`, without any dependency on the web integration | `dashmap` |
-| `v1` | the whole `v1` tree below, minus the opt-in subsystems | — |
+| `v2-web` *(default)* | the `v2` core tree and its web integration: `src/v2/core` and `src/v2/web` | `sha1`, `aes-gcm` |
+| `v2` | the `v2` core tree alone: `src/v2/core`, without any dependency on the web integration | `sha1`, `aes-gcm` |
+| `v2-redis` | the `redis` session store of the `v2` tree | `redis` |
+| `v1` | the whole `v1` tree below, minus the opt-in subsystems | `next-web-singletons`, `simple_asn1` |
 | `saml2` | `saml2`, `web::saml2`, and the `saml2_login()`, `saml2_metadata()`, `saml2_logout()` configurers | `quick-xml`, `flate2`, `rsa` |
 | `webauthn` | `webauthn`, `web::webauthn`, and the `web_authn()` configurer | `ciborium`, `coset`, `p256`, `rsa` |
 | `oauth2-client` | `oauth2::client`, the `oauth2_login()` and `oauth2_client()` configurers | `reqwest`, `jsonwebtoken`, `rsa` |
@@ -66,7 +67,9 @@ Gated code is gated as a whole: with `saml2` off, the `saml2` module is not comp
 
 | Build | Crates |
 | --- | --- |
-| default (feature `v2-web`) | 129 |
+| default (feature `v2-web`) | 126 |
+| `v2` alone (no web integration) | 126 |
+| `v1` alone | 129 |
 | `saml2` | 148 |
 | `webauthn` | 165 |
 | `oauth2-authorization-server` | 147 |
@@ -77,16 +80,23 @@ Gated code is gated as a whole: with `saml2` off, the `saml2` module is not comp
 The OAuth 2.0 features pull `reqwest`, which builds a TLS backend (`aws-lc-sys` or `ring`); those
 builds need a C toolchain.
 
+Each tree also keeps its own crates out of the other. A `v2` build resolves neither `simple_asn1`
+nor the `num-bigint`, `num-integer` and `time` crates it pulls; a `v1` build resolves none of the
+AEAD of a `v2` cache (`aes`, `aes-gcm`, `ghash`, `polyval`, `universal-hash`, `ctr`, `aead`,
+`opaque-debug`). `sha1` is the `v2` tree's, and `next-web-singletons` is the `v1` tree's.
+
 ### What is not behind a feature
 
-A few crates stay unconditional, because the core chain itself needs them:
+A few crates stay unconditional, because both trees need them:
 
-- `bcrypt` — `BCryptPasswordEncoder` and the `DaoAuthenticationProvider`
-- `md5` — the remember-me token digest and HTTP Digest authentication
+- `bcrypt` — `BCryptPasswordEncoder` and the `DaoAuthenticationProvider` of `v1`, the credential
+  matchers of `v2`
+- `md5` — the remember-me token digest and HTTP Digest authentication, and `SimpleHash` of `v2`
 - `sha2`, `base64`, `hex`, `urlencoding`, `rand`, `chrono` — one-time tokens, remember-me tokens,
-  CSRF tokens, and the X.509 subject mapping
-- `simple_asn1` — the X.509 client-certificate pre-authentication, which is part of the chain
-  rather than an opt-in subsystem
+  CSRF tokens, session ids, and the hashes of both trees
+
+`simple_asn1` used to be listed here. It is the X.509 client-certificate pre-authentication of
+`v1`, so it is now behind the `v1` feature, and `v2` builds without it.
 
 `futures` used to be listed here and was not referenced by the crate at all; it is gone.
 

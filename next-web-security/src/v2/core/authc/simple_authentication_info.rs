@@ -2,9 +2,11 @@
 
 use std::{fmt::Display, sync::Arc};
 
+use next_web_core::any::AnyValue;
+
 use crate::core::{
     authc::authentication_info::AuthenticationInfo,
-    subject::principal_collection::PrincipalCollection, util::object::Object,
+    subject::principal_collection::PrincipalCollection,
 };
 
 /// The identity and the credentials a realm looked up for a token.
@@ -14,7 +16,7 @@ use crate::core::{
 #[derive(Clone)]
 pub struct SimpleAuthenticationInfo {
     principals: Arc<dyn PrincipalCollection>,
-    credentials: Option<Object>,
+    credentials: Option<AnyValue>,
     credentials_salt: Option<Vec<u8>>,
 }
 
@@ -25,7 +27,7 @@ impl SimpleAuthenticationInfo {
     ///
     /// * `principals` - The principals the realm authenticated.
     /// * `credentials` - The credentials the token is matched against.
-    pub fn new(principals: Arc<dyn PrincipalCollection>, credentials: Option<Object>) -> Self {
+    pub fn new(principals: Arc<dyn PrincipalCollection>, credentials: Option<AnyValue>) -> Self {
         Self {
             principals,
             credentials,
@@ -54,7 +56,7 @@ impl SimpleAuthenticationInfo {
     }
 
     /// Returns the credentials the token is matched against.
-    pub fn credentials(&self) -> Option<&Object> {
+    pub fn credentials(&self) -> Option<&AnyValue> {
         self.credentials.as_ref()
     }
 }
@@ -64,7 +66,7 @@ impl AuthenticationInfo for SimpleAuthenticationInfo {
         Some(&self.principals)
     }
 
-    fn get_credentials(&self) -> Option<&Object> {
+    fn get_credentials(&self) -> Option<&AnyValue> {
         self.credentials.as_ref()
     }
 
@@ -80,7 +82,7 @@ impl Display for SimpleAuthenticationInfo {
             "principals={}, credentials={}",
             self.principals,
             match &self.credentials {
-                Some(credentials) => credentials.to_string(),
+                Some(_) => "[REDACTED]".to_string(),
                 None => "null".to_string(),
             }
         )
@@ -91,6 +93,8 @@ impl Display for SimpleAuthenticationInfo {
 mod tests {
     use std::sync::Arc;
 
+    use next_web_core::any::AnyValue;
+
     use super::SimpleAuthenticationInfo;
     use crate::core::{
         authc::authentication_info::AuthenticationInfo,
@@ -98,12 +102,11 @@ mod tests {
             principal_collection::PrincipalCollection,
             simple_principal_collection::SimplePrincipalCollection,
         },
-        util::object::Object,
     };
 
-    fn info(credentials: Option<Object>) -> SimpleAuthenticationInfo {
+    fn info(credentials: Option<AnyValue>) -> SimpleAuthenticationInfo {
         let principals: Arc<dyn PrincipalCollection> = Arc::new(SimplePrincipalCollection::new(
-            [Object::Str("root".to_string())],
+            [AnyValue::String("root".to_string())],
             "iniRealm",
         ));
 
@@ -112,7 +115,7 @@ mod tests {
 
     #[test]
     fn the_principals_and_the_credentials_are_readable() {
-        let info = info(Some(Object::Str("secret".to_string())));
+        let info = info(Some(AnyValue::String("secret".to_string())));
 
         assert_eq!(
             info.get_principals()
@@ -133,5 +136,15 @@ mod tests {
 
         assert!(info.get_credentials().is_none());
         assert!(info.to_string().contains("credentials=null"));
+    }
+
+    #[test]
+    fn formatted_authentication_info_does_not_disclose_credentials() {
+        let info = info(Some(AnyValue::String("never-log-this-password".to_string())));
+
+        let formatted = info.to_string();
+
+        assert!(formatted.contains("[REDACTED]"));
+        assert!(!formatted.contains("never-log-this-password"));
     }
 }

@@ -1,3 +1,6 @@
+//! The matcher that hashes the submitted credentials and compares the hash with
+//! the one the store holds.
+
 use crate::core::{
     authc::{
         authentication_info::AuthenticationInfo,
@@ -216,6 +219,8 @@ impl CredentialsMatcher for HashedCredentialsMatcher {
 mod tests {
     use std::sync::Arc;
 
+    use next_web_core::any::AnyValue;
+
     use super::HashedCredentialsMatcher;
     use crate::core::{
         authc::{
@@ -225,16 +230,17 @@ mod tests {
         },
         crypto::hash::simple_hash::{HashAlgorithm, SimpleHash},
         subject::simple_principal_collection::SimplePrincipalCollection,
-        util::object::Object,
     };
 
     fn info(credentials: &str, salt: Option<&[u8]>) -> SimpleAuthenticationInfo {
         let principals = Arc::new(SimplePrincipalCollection::new(
-            [Object::Str("root".to_string())],
+            [AnyValue::String("root".to_string())],
             "iniRealm",
         ));
-        let info =
-            SimpleAuthenticationInfo::new(principals, Some(Object::Str(credentials.to_string())));
+        let info = SimpleAuthenticationInfo::new(
+            principals,
+            Some(AnyValue::String(credentials.to_string())),
+        );
 
         match salt {
             Some(salt) => info.with_salt(salt.to_vec()),
@@ -306,7 +312,7 @@ mod tests {
     #[test]
     fn an_account_without_stored_credentials_is_never_matched() {
         let principals = Arc::new(SimplePrincipalCollection::new(
-            [Object::Str("root".to_string())],
+            [AnyValue::String("root".to_string())],
             "iniRealm",
         ));
 

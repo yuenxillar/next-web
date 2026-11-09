@@ -1,3 +1,9 @@
+//! Shiro's `ProxiedSession`: a thin wrapper that forwards to another session.
+//!
+//! It exists so that a caller can hide the concrete type of a session behind
+//! another function layer — a listener is handed one, and the application never
+//! sees the type the manager chose.
+
 use std::sync::Arc;
 
 use next_web_core::async_trait;
@@ -5,12 +11,22 @@ use next_web_core::async_trait;
 use super::{Session, SessionError};
 use crate::core::session::{SessionId, SessionValue};
 
+/// A session that forwards every call to the session it wraps.
+///
+/// Forwarding is unconditional: the wrapper adds no validation, no locking, and
+/// no caching, so the behaviour and the errors of the wrapped session are the
+/// behaviour and the errors of this one.
 #[derive(Clone)]
 pub struct ProxiedSession {
     delegate: Arc<dyn Session>,
 }
 
 impl ProxiedSession {
+    /// Creates a wrapper around the given session.
+    ///
+    /// # Arguments
+    ///
+    /// * `delegate` - The session every call is forwarded to.
     pub fn new(delegate: Arc<dyn Session>) -> Self {
         Self { delegate }
     }

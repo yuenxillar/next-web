@@ -85,7 +85,7 @@ where
     /// Returns the reporting name of this retry block, when one was set.
     fn get_name(&self) -> Option<String> {
         self.get_attribute(retry_context_constants::NAME)
-            .and_then(|value| value.as_string())
+            .and_then(|value| value.to_owned_string())
     }
 
     /// Returns whether the context has been closed.

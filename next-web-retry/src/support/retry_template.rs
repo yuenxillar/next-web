@@ -228,7 +228,7 @@ impl RetryTemplate {
 
             let mut back_off_context = context
                 .get_attribute(BACK_OFF_CONTEXT)
-                .and_then(|value| value.as_ref_value::<Arc<dyn BackOffContext>>().cloned());
+                .and_then(|value| value.as_value::<Arc<dyn BackOffContext>>().cloned());
 
             if back_off_context.is_none() {
                 back_off_context = back_off_policy.start(context.as_ref()).await;

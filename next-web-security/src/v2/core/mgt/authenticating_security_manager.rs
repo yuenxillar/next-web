@@ -1,3 +1,11 @@
+//! Shiro's `AuthenticatingSecurityManager`: the manager that verifies the
+//! credentials of a token.
+//!
+//! It owns the authenticator above the realm manager: a login is forwarded to the
+//! authenticator, and the realms under both are the ones the realm manager holds.
+//! Setting the realms again re-points the authenticator at them, which is what
+//! Apache Shiro's `afterRealmsSet` does.
+
 use std::{any::Any, sync::Arc};
 
 use next_web_core::{Required, async_trait};
@@ -21,6 +29,12 @@ use crate::core::{
     util::destroyable::Destroyable,
 };
 
+/// The manager that verifies the credentials of a token.
+///
+/// It owns the authenticator of the application and the realm manager beneath it.
+/// A login is forwarded unchanged, so the strategy of the authenticator — whether
+/// only the first realm that supports the token is asked or every one of them —
+/// is the strategy of the configured authenticator.
 #[derive(Clone)]
 pub struct AuthenticatingSecurityManager<
     T = ModularRealmAuthenticator,
@@ -36,10 +50,20 @@ impl<T, R, C, B> AuthenticatingSecurityManager<T, R, C, B>
 where
     T: Authenticator,
 {
+    /// Returns the authenticator of the application.
     pub fn get_authenticator(&self) -> &T {
         &self.authenticator
     }
 
+    /// Sets the authenticator of the application.
+    ///
+    /// The realms of the manager are not passed to it here; they arrive the next
+    /// time the realms are set, or when
+    /// [`AuthenticatingSecurityManager::after_realms_set`] runs.
+    ///
+    /// # Arguments
+    ///
+    /// * `authenticator` - The authenticator of the application.
     pub fn set_authenticator(&mut self, authenticator: T) {
         self.authenticator = authenticator;
     }
@@ -69,6 +93,11 @@ where
     C: CacheManager + Clone,
     B: EventBus + Clone,
 {
+    /// Hands the new realms to the realm manager and, when the authenticator is a
+    /// [`ModularRealmAuthenticator`], to the authenticator as well.
+    ///
+    /// Only that authenticator is given them: any other one is taken to hold its
+    /// own realms and is left untouched.
     pub fn after_realms_set(&mut self) {
         self.realm_security_manager.after_realms_set();
         if let Some(authenticator) =

@@ -1,27 +1,43 @@
+//! The filter that runs for the paths it was configured for, with the
+//! configuration of each: Apache Shiro's `PathMatchingFilter`.
+//!
+//! A chain definition gives a filter a path and, in brackets, a requirement:
+//! `roles[admin]` on `/admin/**` asks the roles filter about every request under
+//! `/admin/`. A filter that was given no path passes every request through, so
+//! the filter alone never protects anything — the chain definition decides.
+
 use std::ops::{Deref, DerefMut};
 
-use next_web_core::util::indexmap::IndexMap;
 use next_web_core::{
-    Named, async_trait,
+    Named,
+    any::AnyValue,
+    async_trait,
     error::BoxError,
     http::{HttpRequest, HttpResponse},
+    util::{
+        indexmap::IndexMap,
+        matcher::{AntPathMatcher, PatternMatcher},
+    },
 };
 use tracing::trace;
 
-use crate::{
-    core::util::{
-        ant_path_matcher::AntPathMatcher, object::Object, pattern_matcher::PatternMatcher,
-    },
-    web::filter::{
-        access_control_filter::AccessControlFilterExt,
-        advice_filter::{AdviceFilter, AdviceFilterExt},
-    },
+use crate::web::filter::{
+    access_control_filter::AccessControlFilterExt,
+    advice_filter::{AdviceFilter, AdviceFilterExt},
 };
 
+/// The paths a filter serves, and the configuration of each.
+///
+/// Apache Shiro's `PathMatchingFilter`. The filter is asked about a request only
+/// when the path of the request matches one of the paths it holds; the first
+/// path that matches wins, in the order the chain definition listed them.
+///
+/// The type is generic over the matcher, [`AntPathMatcher`] by default, so a
+/// filter can be given another pattern grammar.
 #[derive(Clone)]
 pub struct PathMatchingFilter<T = AntPathMatcher> {
     path_matcher: T,
-    pub(crate) applied_paths: IndexMap<String, Object>,
+    pub(crate) applied_paths: IndexMap<String, AnyValue>,
     pub(crate) advice_filter: AdviceFilter,
 }
 
@@ -32,29 +48,56 @@ impl<T> PathMatchingFilter<T> {
     /// A path-matching filter holds the paths of the chains it serves — the
     /// `appliedPaths` of Apache Shiro — and a filter that was never given one
     /// passes every request through.
-    pub fn get_applied_paths(&self) -> &IndexMap<String, Object> {
+    pub fn get_applied_paths(&self) -> &IndexMap<String, AnyValue> {
         &self.applied_paths
     }
 
+    /// Records the configuration of one path.
+    ///
+    /// A configuration that is not empty is split on commas into a list — the
+    /// roles, permissions or methods the path requires — and an empty one is
+    /// stored as [`AnyValue::Null`], which a filter reads as "the path is
+    /// protected, with no requirement of its own". A path that is recorded again
+    /// replaces the earlier configuration in place.
+    ///
+    /// # Arguments
+    ///
+    /// * `path` - The path pattern the chain protects.
+    /// * `config` - The text in the brackets of the chain definition.
     pub fn process_path_config(&mut self, path: &str, config: &str) {
         if !config.is_empty() {
             let values = config
                 .split(',')
                 .map(ToString::to_string)
-                .collect::<Vec<String>>();
+                .map(AnyValue::String)
+                .collect::<Vec<_>>();
             self.applied_paths
-                .insert(path.to_string(), Object::ListStr(values));
+                .insert(path.to_string(), AnyValue::Vec(values));
         } else {
-            self.applied_paths.insert(path.to_string(), Object::Null);
+            self.applied_paths.insert(path.to_string(), AnyValue::Null);
         }
     }
 }
 impl<T> PathMatchingFilter<T>
 where
+    T: Send + Sync,
     T: PatternMatcher,
 {
     const DEFAULT_PATH_SEPARATOR: &str = "/";
 
+    /// Returns whether the path of the request matches the given pattern.
+    ///
+    /// The match is tried as it is first. When it fails and either side ends
+    /// with a single `/`, the slash is dropped from both and the match is tried
+    /// again, so `/orders/` and `/orders` are the same path. Nothing else is
+    /// normalized: a doubled slash, a `..` segment or a percent-encoded slash is
+    /// not resolved here, and the filter sees the path exactly as the request
+    /// carries it.
+    ///
+    /// # Arguments
+    ///
+    /// * `path` - The path pattern of the chain definition.
+    /// * `request` - The request whose path is matched.
     pub fn paths_match(&self, mut path: &str, request: &dyn HttpRequest) -> bool {
         let mut req_path = request.path();
 
@@ -81,6 +124,21 @@ where
         result
     }
 
+    /// The hook Apache Shiro runs once the request is over.
+    ///
+    /// The port keeps the signature so a filter can be ported as it is, but no
+    /// part of this tree calls it: the chain ends with `cleanup` of
+    /// [`AdviceFilterExt`]. The default does nothing and reports success.
+    ///
+    /// # Arguments
+    ///
+    /// * `request` - The request that was served.
+    /// * `response` - The response of the request.
+    /// * `error` - The error the request ended with.
+    ///
+    /// # Errors
+    ///
+    /// The default never fails; an override may report the error it was given.
     #[allow(unused_variables)]
     pub fn after_completion(
         &self,
@@ -96,7 +154,7 @@ where
         request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
         path: &str,
-        path_config: Option<Object>,
+        path_config: Option<AnyValue>,
         path_matching_filter_ext: Option<&dyn PathMatchingFilterExt>,
     ) -> bool {
         if self.is_enabled() {
@@ -134,6 +192,7 @@ where
 #[async_trait]
 impl<T> AdviceFilterExt for PathMatchingFilter<T>
 where
+    T: Send + Sync,
     T: PatternMatcher,
 {
     async fn pre_handle(
@@ -192,7 +251,7 @@ impl<T> DerefMut for PathMatchingFilter<T> {
 
 impl<T> Default for PathMatchingFilter<T>
 where
-    T: PatternMatcher + Default,
+    T: Default,
 {
     fn default() -> Self {
         Self {
@@ -203,17 +262,34 @@ where
     }
 }
 
+/// The check a filter runs for the path it was configured for.
+///
+/// Apache Shiro's `onPreHandle`. The blanket implementation for an
+/// [`AccessControlFilterExt`] answers with `is_access_allowed` and falls back to
+/// `on_access_denied`, so a filter implements the decision once and gets the
+/// path handling from here.
 #[async_trait]
 pub trait PathMatchingFilterExt
 where
     Self: Send + Sync,
 {
+    /// Returns whether the request may continue for the matched path.
+    ///
+    /// The default lets the request through, which is what a filter with nothing
+    /// to check does. The value is the configuration of the matched path, as
+    /// [`PathMatchingFilter::process_path_config`] stored it.
+    ///
+    /// # Arguments
+    ///
+    /// * `request` - The request being served.
+    /// * `response` - The response of the request.
+    /// * `mapped_value` - The configuration of the matched path.
     #[allow(unused_variables)]
     async fn on_pre_handle(
         &self,
         request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        mapped_value: Option<Object>,
+        mapped_value: Option<AnyValue>,
     ) -> bool {
         true
     }
@@ -229,7 +305,7 @@ where
         &self,
         request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        mapped_value: Option<Object>,
+        mapped_value: Option<AnyValue>,
     ) -> bool {
         let _mapped_value = mapped_value.clone();
         self.is_access_allowed(request, response, mapped_value)

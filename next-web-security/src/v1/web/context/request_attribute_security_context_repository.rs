@@ -1,7 +1,7 @@
 use next_web_core::{
     any::AnyValue,
     async_trait,
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
 };
 use std::sync::Arc;
 
@@ -38,7 +38,7 @@ impl RequestAttributeSecurityContextRepository {
     ) -> Option<&'a Arc<dyn SecurityContext>> {
         request
             .get_attribute(&self.request_attribute_name)
-            .and_then(|obj| obj.as_ref_value())
+            .and_then(|obj| obj.as_value())
     }
 
     /// Sets the SecurityContextHolderStrategy to use.

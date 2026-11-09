@@ -89,6 +89,7 @@ next-web-resilience = { workspace = true, features = ["autoconfigure"] }
 # application, on a real socket, with the filter chain the application context
 # resolves; the client is a real HTTP client that keeps its cookies.
 next-web-security = { path = "../next-web-security" }
+bcrypt = { workspace = true }
 reqwest = { workspace = true, features = ["cookies"] }
 
 [features]

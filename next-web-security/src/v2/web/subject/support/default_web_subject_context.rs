@@ -1,18 +1,20 @@
+//! Shiro's `DefaultWebSubjectContext`: the context a web subject is built from,
+//! backed by a [`DefaultSubjectContext`].
+
 use std::sync::Arc;
 
-use next_web_core::async_trait;
+use next_web_core::{any::AnyValue, async_trait};
 
 use crate::{
     core::{
         authc::{
             authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken,
         },
-        session::{Session, SessionId, SessionError},
+        session::{Session, SessionError, SessionId},
         subject::{
             Subject, principal_collection::PrincipalCollection, subject_context::SubjectContext,
             support::default_subject_context::DefaultSubjectContext,
         },
-        util::object::Object,
     },
     web::{
         mgt::web_security_manager::WebSecurityManager,
@@ -20,12 +22,23 @@ use crate::{
     },
 };
 
+/// The context a web subject is built from.
+///
+/// Every operation is delegated to the [`DefaultSubjectContext`] it wraps, so the
+/// principals, the session, the host and the security manager of the call live
+/// in one map, and a session identifier learned from the request can be stored
+/// beside them.
 #[derive(Clone)]
 pub struct DefaultWebSubjectContext {
     default_subject_context: DefaultSubjectContext,
 }
 
 impl DefaultWebSubjectContext {
+    /// Wraps a context of the core layer.
+    ///
+    /// # Arguments
+    ///
+    /// * `default_subject_context` - The context that holds the values.
     pub fn new(default_subject_context: DefaultSubjectContext) -> Self {
         Self {
             default_subject_context,
@@ -63,7 +76,9 @@ impl SubjectContext for DefaultWebSubjectContext {
             .await
     }
 
-    async fn resolve_principals(&self) -> Result<Option<Arc<dyn PrincipalCollection>>, SessionError> {
+    async fn resolve_principals(
+        &self,
+    ) -> Result<Option<Arc<dyn PrincipalCollection>>, SessionError> {
         self.default_subject_context.resolve_principals().await
     }
 
@@ -136,7 +151,7 @@ impl SubjectContext for DefaultWebSubjectContext {
         self.default_subject_context.is_empty()
     }
 
-    fn values(&self) -> Vec<(String, Object)> {
+    fn values(&self) -> Vec<(String, AnyValue)> {
         self.default_subject_context.values()
     }
 }

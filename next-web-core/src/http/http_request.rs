@@ -34,16 +34,33 @@ use crate::{
         session::{
             HttpSession, SESSION_COOKIE_NAME, SessionManager, StandardSession,
             global_session_manager,
-        },    },
+        },
+    },
     web::ViewModel,
 };
+
+/// Marks a request whose connection is secure at the transport level.
+///
+/// A server that terminates TLS inserts this value into the extensions of a
+/// request: the request line of HTTP/1.1 carries no scheme, so
+/// [`HttpRequest::is_secure`] cannot tell a TLS connection from a plain one by
+/// the URI alone. A reverse proxy that terminates TLS is recognized through the
+/// forwarded headers of the application instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SecureConnection;
 
 /// The request attributes of a servlet-style request.
 ///
 /// Attributes live for the duration of a single request and are stored in the
 /// request extensions. They are distinct from [`HttpSession`] attributes, which
 /// outlive the request.
-type OneMap = HashMap<String, AnyValue>;
+/// The per-request attributes stored in an Axum request's extensions.
+///
+/// This concrete type is public so Axum extractors can read attributes written
+/// by framework filters while keeping the attribute names scoped by the caller.
+pub type HttpRequestAttributes = HashMap<String, AnyValue>;
+
+type OneMap = HttpRequestAttributes;
 
 /// The servlet-style view of an HTTP request.
 ///
@@ -318,6 +335,16 @@ where
     ///
     /// The snapshot is created on first use and cached for the request.
     fn shared(&mut self) -> &HttpRequestShare;
+
+    /// Returns the snapshot of the request as a shared handle.
+    ///
+    /// A filter that builds the subject of a request attaches the snapshot to
+    /// it, and the subject outlives the filter. The transport keeps the handle,
+    /// so the snapshot is not cloned for every caller; the default builds a
+    /// handle from [`Self::shared`].
+    fn shared_arc(&mut self) -> Arc<HttpRequestShare> {
+        Arc::new(self.shared().clone())
+    }
 }
 
 /// The session identifier requested by the client, parsed from the session
@@ -611,6 +638,7 @@ impl HttpRequest for Request {
 
     fn is_secure(&self) -> bool {
         self.uri().scheme() == Some(&Scheme::HTTPS)
+            || self.extensions().get::<SecureConnection>().is_some()
     }
 
     fn remote_addr(&self) -> Option<&SocketAddr> {
@@ -630,6 +658,19 @@ impl HttpRequest for Request {
         self.extensions()
             .get::<HttpRequestShare>()
             .expect("HttpRequestShare was just inserted")
+    }
+
+    fn shared_arc(&mut self) -> Arc<HttpRequestShare> {
+        if self.extensions().get::<Arc<HttpRequestShare>>().is_none() {
+            let shared = Arc::new(HttpRequestShare::from(self as &dyn HttpRequest));
+            self.extensions_mut().insert(shared);
+        }
+
+        Arc::clone(
+            self.extensions()
+                .get::<Arc<HttpRequestShare>>()
+                .expect("the shared snapshot was just inserted"),
+        )
     }
 }
 
@@ -730,7 +771,7 @@ mod tests {
         http::header::{COOKIE, HeaderName},
     };
 
-    use super::{HttpRequest, Request, RequestContextPath};
+    use super::{HttpRequest, Request, RequestContextPath, SecureConnection};
     use crate::{
         error::BoxError,
         http::session::SESSION_COOKIE_NAME,
@@ -745,6 +786,21 @@ mod tests {
             )
             .body(Body::empty())
             .unwrap()
+    }
+
+    #[test]
+    fn a_request_marked_as_a_tls_connection_is_secure() {
+        let mut request = Request::builder().body(Body::empty()).unwrap();
+        assert!(
+            !request.is_secure(),
+            "a relative URI is not secure by itself"
+        );
+
+        request.extensions_mut().insert(SecureConnection);
+        assert!(
+            request.is_secure(),
+            "the marker of the TLS listener makes the request secure"
+        );
     }
 
     #[test]

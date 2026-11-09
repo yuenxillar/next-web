@@ -1,4 +1,7 @@
-use next_web_core::Required;
+//! Shiro's `DefaultWebSessionContext`: a session context of a web call, backed
+//! by a [`DefaultSessionContext`].
+
+use next_web_core::{Required, any::AnyValue};
 
 use crate::{
     core::session::{
@@ -8,11 +11,21 @@ use crate::{
     web::session::mgt::web_session_context::WebSessionContext,
 };
 
+/// A session context of a web call.
+///
+/// Every operation is delegated to the [`DefaultSessionContext`] it wraps, so
+/// the host and the identifier of the session live beside the values of the
+/// request and are copied with the context when it is cloned.
 pub struct DefaultWebSessionContext {
     default_session_context: DefaultSessionContext,
 }
 
 impl DefaultWebSessionContext {
+    /// Wraps a context of the core layer.
+    ///
+    /// # Arguments
+    ///
+    /// * `default_session_context` - The context that holds the values.
     pub fn new(default_session_context: DefaultSessionContext) -> Self {
         Self {
             default_session_context,
@@ -37,7 +50,7 @@ impl SessionContext for DefaultWebSessionContext {
         self.default_session_context.get_session_id()
     }
 
-    fn put_all(&mut self, values: Vec<(String, crate::core::util::object::Object)>) {
+    fn put_all(&mut self, values: Vec<(String, AnyValue)>) {
         self.default_session_context.put_all(values)
     }
 }

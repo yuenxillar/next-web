@@ -5,9 +5,9 @@ use std::{
     fmt::Display,
 };
 
-use next_web_core::Id;
+use next_web_core::{Id, any::AnyValue};
 
-use crate::core::{subject::principal_collection::PrincipalCollection, util::object::Object};
+use crate::core::subject::principal_collection::PrincipalCollection;
 
 /// The principals of a subject, kept in memory and grouped by realm name.
 ///
@@ -19,10 +19,10 @@ use crate::core::{subject::principal_collection::PrincipalCollection, util::obje
 ///     principal_collection::PrincipalCollection,
 ///     simple_principal_collection::SimplePrincipalCollection,
 /// };
-/// use next_web_security::core::util::object::Object;
+/// use next_web_core::any::AnyValue;
 ///
 /// let mut principals = SimplePrincipalCollection::default();
-/// principals.add(Object::Str("root".to_string()), "iniRealm");
+/// principals.add(AnyValue::String("root".to_string()), "iniRealm");
 ///
 /// assert_eq!(principals.get_primary_principal().map(|p| p.to_string()), Some("root".into()));
 /// assert!(!principals.is_empty());
@@ -30,7 +30,7 @@ use crate::core::{subject::principal_collection::PrincipalCollection, util::obje
 #[derive(Clone, Default)]
 pub struct SimplePrincipalCollection {
     /// The principals of each realm, in the order they were added.
-    principals_by_realm: Vec<(String, Vec<Object>)>,
+    principals_by_realm: Vec<(String, Vec<AnyValue>)>,
     /// The identifier of the collection, derived from its principals.
     identifier: String,
 }
@@ -42,7 +42,7 @@ impl SimplePrincipalCollection {
     ///
     /// * `principals` - The principals the realm authenticated.
     /// * `realm_name` - The name of the realm that authenticated them.
-    pub fn new(principals: impl IntoIterator<Item = Object>, realm_name: impl ToString) -> Self {
+    pub fn new(principals: impl IntoIterator<Item = AnyValue>, realm_name: impl ToString) -> Self {
         let mut collection = Self::default();
         for principal in principals {
             collection.add(principal, realm_name.to_string());
@@ -57,7 +57,7 @@ impl SimplePrincipalCollection {
     ///
     /// * `principal` - The principal the realm authenticated.
     /// * `realm_name` - The name of the realm that authenticated it.
-    pub fn from_primary(principal: Object, realm_name: impl ToString) -> Self {
+    pub fn from_primary(principal: AnyValue, realm_name: impl ToString) -> Self {
         Self::new([principal], realm_name)
     }
 
@@ -67,7 +67,7 @@ impl SimplePrincipalCollection {
     ///
     /// * `principal` - The principal the realm authenticated.
     /// * `realm_name` - The name of the realm that authenticated it.
-    pub fn add(&mut self, principal: Object, realm_name: impl ToString) {
+    pub fn add(&mut self, principal: AnyValue, realm_name: impl ToString) {
         let realm_name = realm_name.to_string();
 
         match self
@@ -88,7 +88,7 @@ impl SimplePrincipalCollection {
     }
 
     /// Returns every principal of the collection, in the order they were added.
-    pub fn principals(&self) -> Vec<&Object> {
+    pub fn principals(&self) -> Vec<&AnyValue> {
         self.principals_by_realm
             .iter()
             .flat_map(|(_, principals)| principals.iter())
@@ -100,7 +100,7 @@ impl SimplePrincipalCollection {
     /// # Arguments
     ///
     /// * `realm_name` - The name of the realm.
-    pub fn from_realm(&self, realm_name: &str) -> Option<&[Object]> {
+    pub fn from_realm(&self, realm_name: &str) -> Option<&[AnyValue]> {
         self.principals_by_realm
             .iter()
             .find(|(name, _)| name == realm_name)
@@ -108,7 +108,7 @@ impl SimplePrincipalCollection {
     }
 
     /// Returns the principals keyed by the realm that contributed them.
-    pub fn by_realm(&self) -> HashMap<&str, &[Object]> {
+    pub fn by_realm(&self) -> HashMap<&str, &[AnyValue]> {
         self.principals_by_realm
             .iter()
             .map(|(name, principals)| (name.as_str(), principals.as_slice()))
@@ -117,7 +117,7 @@ impl SimplePrincipalCollection {
 }
 
 impl PrincipalCollection for SimplePrincipalCollection {
-    fn get_primary_principal(&self) -> Option<&Object> {
+    fn get_primary_principal(&self) -> Option<&AnyValue> {
         self.principals_by_realm
             .first()
             .and_then(|(_, principals)| principals.first())
@@ -170,11 +170,11 @@ impl Display for SimplePrincipalCollection {
 #[cfg(test)]
 mod tests {
     use super::SimplePrincipalCollection;
-    use crate::core::{subject::principal_collection::PrincipalCollection, util::object::Object};
-    use next_web_core::Id;
+    use crate::core::subject::principal_collection::PrincipalCollection;
+    use next_web_core::{Id, any::AnyValue};
 
-    fn name(value: &str) -> Object {
-        Object::Str(value.to_string())
+    fn name(value: &str) -> AnyValue {
+        AnyValue::String(value.to_string())
     }
 
     #[test]

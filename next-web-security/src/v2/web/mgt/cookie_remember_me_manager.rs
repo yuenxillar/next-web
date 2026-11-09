@@ -1,3 +1,10 @@
+//! Shiro's `CookieRememberMeManager`: keeps the identity of a remembered
+//! subject in a cookie.
+//!
+//! The principals are serialized, encrypted and base 64 encoded, and the result
+//! becomes the value of the cookie. A later request presents that cookie, and
+//! the manager turns it back into the principals it was made from.
+
 use std::{ops::Deref, sync::Arc};
 
 use base64::{Engine, prelude::BASE64_STANDARD};
@@ -26,6 +33,17 @@ use crate::{
     },
 };
 
+/// Shiro's `CookieRememberMeManager`: an identity that outlives the browser
+/// session, carried in a cookie.
+///
+/// The cookie this manager writes is `HttpOnly`, lasts a year and is not marked
+/// `Secure` by default; [`CookieRememberMeManager::set_cookie_secure`] should be
+/// enabled when the application is served over HTTPS.
+///
+/// A cookie that cannot be decoded, or whose value cannot be decrypted or
+/// deserialized, is deleted and treated as absent — an attacker who edits the
+/// value gains nothing, and the client is left logged out rather than in an
+/// undefined state.
 #[derive(Clone)]
 pub struct CookieRememberMeManager {
     cookie: Arc<dyn Cookie>,
@@ -33,8 +51,18 @@ pub struct CookieRememberMeManager {
 }
 
 impl CookieRememberMeManager {
+    /// The name of the cookie the identity is written to by default.
     pub const DEFAULT_REMEMBER_ME_COOKIE_NAME: &'static str = "rememberMe";
 
+    /// Creates a manager that seals identities with the given key.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The AES key that encrypts and decrypts the remembered identity.
+    ///   Provide the same key to every replica and keep it stable across
+    ///   restarts: a cookie sealed with one key cannot be opened with another,
+    ///   and a key that is not a valid AES length makes sealing fail, which
+    ///   leaves the identity unremembered.
     pub fn new(key: Vec<u8>) -> Self {
         Self {
             cookie: Arc::new(Self::create_default_cookie()),
@@ -42,10 +70,21 @@ impl CookieRememberMeManager {
         }
     }
 
+    /// Returns the cookie that holds the identity.
     pub fn get_cookie(&self) -> &dyn Cookie {
         self.cookie.as_ref()
     }
 
+    /// Replaces the cookie the identity is written to.
+    ///
+    /// The attributes of the new cookie — its name, path, domain, maximum age,
+    /// `Secure`, `HttpOnly` and `SameSite` — are copied into the cookie each
+    /// identity is written as, so replacing it changes where and how the
+    /// identity is stored.
+    ///
+    /// # Arguments
+    ///
+    /// * `cookie` - The cookie to copy the attributes from.
     pub fn set_cookie<T: Cookie + 'static>(&mut self, cookie: T) {
         self.cookie = Arc::new(cookie);
     }

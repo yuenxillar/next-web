@@ -1,9 +1,10 @@
+//! The bus that delivers events in process.
+
 use std::sync::Arc;
 
-use crate::core::{
-    event::{event_bus::EventBus, event_listener::EventListener},
-    util::{destroyable::Destroyable, object::Object},
-};
+use next_web_core::any::AnyValue;
+
+use crate::core::event::{event_bus::EventBus, event_listener::EventListener};
 
 /// The event bus of an application that delivers events in process.
 ///
@@ -33,7 +34,7 @@ impl DefaultEventBus {
 }
 
 impl EventBus for DefaultEventBus {
-    fn publish(&self, event: Object) {
+    fn publish(&self, event: AnyValue) {
         for listener in &self.listeners {
             listener.on_event(&event);
         }
@@ -49,22 +50,14 @@ impl EventBus for DefaultEventBus {
     }
 }
 
-impl Destroyable for DefaultEventBus {
-    fn destroy(self) {
-        // The listeners belong to the application, the bus only drops its hold on
-        // them; dropping the bus is what makes it forget them.
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};
 
+    use next_web_core::any::AnyValue;
+
     use super::DefaultEventBus;
-    use crate::core::{
-        event::{event_bus::EventBus, event_listener::EventListener},
-        util::object::Object,
-    };
+    use crate::core::event::{event_bus::EventBus, event_listener::EventListener};
 
     /// A listener that records the events it was told about.
     #[derive(Default)]
@@ -73,7 +66,7 @@ mod tests {
     }
 
     impl EventListener for Recorder {
-        fn on_event(&self, event: &Object) {
+        fn on_event(&self, event: &AnyValue) {
             self.events
                 .lock()
                 .expect("the recorder is not poisoned")
@@ -98,7 +91,7 @@ mod tests {
         bus.register(first.clone());
         bus.register(second.clone());
 
-        bus.publish(Object::Str("session started".to_string()));
+        bus.publish(AnyValue::String("session started".to_string()));
 
         assert_eq!(first.events(), vec!["session started".to_string()]);
         assert_eq!(second.events(), vec!["session started".to_string()]);
@@ -111,10 +104,10 @@ mod tests {
         let recorder = Arc::new(Recorder::default());
         let listener: Arc<dyn EventListener> = recorder.clone();
         bus.register(listener.clone());
-        bus.publish(Object::Int(1));
+        bus.publish(AnyValue::Number(next_web_core::any::Number::Int(1)));
 
         bus.unregister(&listener);
-        bus.publish(Object::Int(2));
+        bus.publish(AnyValue::Number(next_web_core::any::Number::Int(2)));
 
         assert_eq!(recorder.events(), vec!["1".to_string()]);
         assert!(bus.is_empty());
@@ -124,7 +117,7 @@ mod tests {
     fn a_bus_without_a_listener_publishes_into_nothing() {
         let bus = DefaultEventBus::default();
 
-        bus.publish(Object::Bool(true));
+        bus.publish(AnyValue::Boolean(true));
 
         assert!(bus.is_empty());
     }

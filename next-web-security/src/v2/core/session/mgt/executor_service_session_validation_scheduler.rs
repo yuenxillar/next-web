@@ -10,6 +10,8 @@ use std::{
     time::Duration,
 };
 
+use tracing::error;
+
 use tracing::{debug, info, warn};
 
 use crate::core::session::mgt::{
@@ -84,6 +86,18 @@ impl SessionValidationScheduler for ExecutorServiceSessionValidationScheduler {
             return;
         }
 
+        // The sweep runs on the runtime of the caller. A configuration that
+        // enables it from a place that has no runtime — a `main` before the
+        // runtime starts, or a test that builds the manager without one — is
+        // refused here rather than panicking inside `tokio::spawn`.
+        let Ok(handle) = tokio::runtime::Handle::try_current() else {
+            error!(
+                "The session validation scheduler needs a Tokio runtime, and none is running in \
+                 this thread. Enable it from an async context."
+            );
+            return;
+        };
+
         let session_manager = self.session_manager.clone();
         let interval = self.interval;
 
@@ -92,7 +106,7 @@ impl SessionValidationScheduler for ExecutorServiceSessionValidationScheduler {
             interval.as_millis()
         );
 
-        *task = Some(tokio::spawn(async move {
+        *task = Some(handle.spawn(async move {
             let mut ticker = tokio::time::interval(interval);
             // The first tick of a `tokio` interval fires immediately; the sweep of
             // a fresh store has nothing to do, but skipping it keeps the first run

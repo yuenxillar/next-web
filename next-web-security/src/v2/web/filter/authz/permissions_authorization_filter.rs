@@ -1,12 +1,22 @@
+//! The filter behind `perms[...]` in a chain definition: Apache Shiro's
+//! `PermissionsAuthorizationFilter`.
+//!
+//! The subject of the request must hold the permissions the path names — one
+//! alone when the path names one, all of them when it names several — and a path
+//! that names none admits everyone. A refused request is answered by the
+//! [`AuthorizationFilter`] underneath, with a redirect or a `401`.
+
 use std::ops::{Deref, DerefMut};
 
 use next_web_core::{
-    Named, Required, async_trait,
+    Named, Required,
+    any::AnyValue,
+    async_trait,
     http::{HttpRequest, HttpResponse},
 };
 
 use crate::{
-    core::util::{object::Object, web::WebUtils},
+    core::util::web::WebUtils,
     web::filter::{
         access_control_filter::AccessControlFilterExt,
         advice_filter::AdviceFilterExt,
@@ -16,6 +26,15 @@ use crate::{
     },
 };
 
+/// The filter that requires the permissions a path names.
+///
+/// Apache Shiro's `PermissionsAuthorizationFilter`, the `perms` name of a chain
+/// definition: `perms[printer:print]`. When the configuration names several
+/// permissions, all of them are required.
+///
+/// The check is asked of the subject, so a wildcard permission it holds implies
+/// the ones the path names. A subject that cannot be resolved is anonymous and
+/// holds nothing, so the request is refused rather than admitted.
 #[derive(Clone)]
 pub struct PermissionsAuthorizationFilter {
     authorization_filter: AuthorizationFilter,
@@ -27,7 +46,7 @@ impl AccessControlFilterExt for PermissionsAuthorizationFilter {
         &self,
         request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        mapped_value: Option<Object>,
+        mapped_value: Option<AnyValue>,
     ) -> bool {
         let subject = WebUtils::get_subject(request, response).await;
 
@@ -35,7 +54,8 @@ impl AccessControlFilterExt for PermissionsAuthorizationFilter {
 
         match mapped_value {
             Some(value) => {
-                if let Some(perms) = value.as_list_str() {
+                if let Some(perms) = value.as_str_iter() {
+                    let perms = perms.collect::<Vec<_>>();
                     if !perms.is_empty() {
                         if perms.len() == 1 {
                             if !subject.is_permitted(&perms[0]).await {
@@ -59,7 +79,7 @@ impl AccessControlFilterExt for PermissionsAuthorizationFilter {
         &self,
         request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        mapped_value: Option<Object>,
+        mapped_value: Option<AnyValue>,
     ) -> bool {
         // The chain requires a permission the subject does not hold: the answer
         // of an authorization filter is the answer of this filter.
@@ -149,7 +169,7 @@ mod tests {
 
     use super::PermissionsAuthorizationFilter;
     use crate::{
-        core::util::{object::Object, web::WebUtils},
+        core::util::web::WebUtils,
         web::{
             filter::access_control_filter::AccessControlFilterExt,
             mgt::{
@@ -180,9 +200,12 @@ mod tests {
         request
     }
 
-    fn permissions(permissions: &[&str]) -> Option<Object> {
-        Some(Object::ListStr(
-            permissions.iter().map(ToString::to_string).collect(),
+    fn permissions(permissions: &[&str]) -> Option<AnyValue> {
+        Some(AnyValue::from(
+            permissions
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
         ))
     }
 
@@ -237,7 +260,7 @@ mod allow_branch_tests {
     use crate::{
         core::{
             realm::simple_account_realm::{SimpleAccount, SimpleAccountRealm},
-            util::{object::Object, web::WebUtils},
+            util::web::WebUtils,
         },
         web::{
             filter::access_control_filter::AccessControlFilterExt,
@@ -255,7 +278,7 @@ mod allow_branch_tests {
         let principals: Arc<dyn crate::core::subject::principal_collection::PrincipalCollection> =
             Arc::new(
                 crate::core::subject::simple_principal_collection::SimplePrincipalCollection::new(
-                    [Object::Str("root".to_string())],
+                    [AnyValue::String("root".to_string())],
                     "iniRealm",
                 ),
             );
@@ -287,9 +310,12 @@ mod allow_branch_tests {
         Arc::new(DefaultWebSecurityManager::from(realm))
     }
 
-    fn permissions(permissions: &[&str]) -> Option<Object> {
-        Some(Object::ListStr(
-            permissions.iter().map(ToString::to_string).collect(),
+    fn permissions(permissions: &[&str]) -> Option<AnyValue> {
+        Some(AnyValue::from(
+            permissions
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
         ))
     }
 

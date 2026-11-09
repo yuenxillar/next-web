@@ -1,3 +1,5 @@
+//! The contract of the component that resolves a token against the realms.
+
 use next_web_core::async_trait;
 
 use super::{

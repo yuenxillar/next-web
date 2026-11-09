@@ -1,20 +1,24 @@
+//! Shiro's `DefaultSubjectContext`: the state of a subject held in a map.
+//!
+//! It is the context a manager fills in while it resolves a call. Every value it
+//! holds is an entry of a map, keyed by a constant of the type, except the
+//! manager, which is the object the built subject works through rather than
+//! state of the call.
+
 use std::{any::Any, fmt::Display, sync::Arc};
 
-use next_web_core::async_trait;
+use next_web_core::{any::AnyValue, async_trait};
 
 use crate::core::{
     authc::{
         authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken,
         bearer_token::BearerToken, host_authentication_token::HostAuthenticationToken,
     },
-    session::{Session, SessionId, SessionError},
+    session::{Session, SessionError, SessionId},
     subject::{
         Subject, principal_collection::PrincipalCollection, subject_context::SubjectContext,
     },
-    util::{
-        map_context::MapContext,
-        object::{AnyObject, Object},
-    },
+    util::map_context::MapContext,
 };
 
 #[cfg(not(feature = "web"))]
@@ -22,6 +26,21 @@ use crate::core::mgt::security_manager::SecurityManager;
 #[cfg(feature = "web")]
 use crate::web::mgt::web_security_manager::WebSecurityManager;
 
+/// The subject context of the port: a map of values beside the manager.
+///
+/// A context is the bag of state a subject is built from. The identity, the
+/// session, the authenticated flag, the host and the token of a login are all
+/// entries of the [`MapContext`], each under the key of the constant that names
+/// it; the manager is a field, because it is the object the subject works
+/// through rather than something the call resolved.
+///
+/// A value is read back as the type it was written with. A reader that names
+/// another type reads an absent value rather than an error, so a context is only
+/// as typed as the code that fills it in: a key written with one type and read
+/// as another looks the same as a key that was never written.
+///
+/// Cloning the context copies the map and the manager handle, and the two copies
+/// are then independent.
 #[derive(Clone)]
 pub struct DefaultSubjectContext {
     map_context: MapContext,
@@ -34,16 +53,32 @@ pub struct DefaultSubjectContext {
 }
 
 impl DefaultSubjectContext {
+    /// The key of the entry that records whether a session may be opened for
+    /// the subject.
+    ///
+    /// A context that does not hold the entry answers `true`, so only a caller
+    /// that turns sessions off writes it.
     pub const SESSION_CREATION_ENABLED: &str = stringify!(format!(
         "{}.SESSION_CREATION_ENABLED",
         std::any::type_name::<Self>()
     ));
 
+    /// The session attribute that records the principals of the identity.
+    ///
+    /// A later call that presents the same session is built from this value, so
+    /// an identity survives a request that carries nothing but a session
+    /// identifier. It is public because the code that writes the attribute of a
+    /// login and the code that reads it back are not always in this crate.
     pub const PRINCIPALS_SESSION_KEY: &str = stringify!(format!(
         "{}_PRINCIPALS_SESSION_KEY",
         std::any::type_name::<Self>()
     ));
 
+    /// The session attribute that records whether the identity was
+    /// authenticated.
+    ///
+    /// It is what makes a subject of a later call authenticated without a new
+    /// login: the session says that the credentials were checked in it.
     pub const AUTHENTICATED_SESSION_KEY: &str = stringify!(format!(
         "{}_AUTHENTICATED_SESSION_KEY",
         std::any::type_name::<Self>()
@@ -72,6 +107,17 @@ impl DefaultSubjectContext {
 
     const HOST: &str = stringify!(format!("{}.HOST", std::any::type_name::<Self>()));
 
+    /// Creates a context that starts from the values of another one.
+    ///
+    /// # Arguments
+    ///
+    /// * `context` - The context to copy. Every entry of it is copied, and so is
+    ///   the manager it answers with.
+    ///
+    /// The entries are shared rather than deep-copied: changing a value in the
+    /// new context leaves the context it was copied from untouched, but a value
+    /// that itself holds shared state is shared by both. It is `async` because
+    /// the manager of the source context is resolved before it is taken over.
     pub async fn new(context: &dyn SubjectContext) -> Self {
         Self {
             map_context: MapContext::from_context(context),
@@ -79,6 +125,11 @@ impl DefaultSubjectContext {
         }
     }
 
+    /// Creates a context that holds nothing but the manager it is given.
+    ///
+    /// # Arguments
+    ///
+    /// * `manager` - The manager the built subject is to work through.
     #[cfg(not(feature = "web"))]
     pub fn from_security_manager(manager: Arc<dyn SecurityManager>) -> Self {
         Self {
@@ -87,6 +138,11 @@ impl DefaultSubjectContext {
         }
     }
 
+    /// Creates a context that holds nothing but the manager it is given.
+    ///
+    /// # Arguments
+    ///
+    /// * `manager` - The manager the built subject is to work through.
     #[cfg(feature = "web")]
     pub fn from_security_manager(manager: Arc<dyn WebSecurityManager>) -> Self {
         Self {
@@ -95,21 +151,45 @@ impl DefaultSubjectContext {
         }
     }
 
-    fn get_type_value<T: AnyObject>(&self, key: &str) -> Option<&T> {
+    /// Reads an entry back as the type it was written with.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The key the value was written under.
+    ///
+    /// A value that was written as another type reads as [`None`] rather than
+    /// as an error, and so does an entry that was never written.
+    fn get_type_value<T: 'static>(&self, key: &str) -> Option<&T> {
         self.map_context
             .get(key)
-            .map(|value| value.to_value::<T>())?
+            .and_then(|value| value.as_value::<T>())
     }
 
-    fn set_value(&mut self, key: impl ToString, value: Object) {
+    /// Writes an entry, replacing the value under the same key.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The key of the entry.
+    /// * `value` - The value to write.
+    fn set_value(&mut self, key: impl ToString, value: AnyValue) {
         self.map_context.insert(key.to_string(), value);
     }
 
+    /// Replaces the manager the built subject works through.
+    ///
+    /// # Arguments
+    ///
+    /// * `manager` - The manager to hand the subject to.
     #[cfg(not(feature = "web"))]
     pub fn set_security_manager(&mut self, manager: Arc<dyn SecurityManager>) {
         self.security_manager = Some(manager);
     }
 
+    /// Replaces the manager the built subject works through.
+    ///
+    /// # Arguments
+    ///
+    /// * `manager` - The manager to hand the subject to.
     #[cfg(feature = "web")]
     pub fn set_security_manager(&mut self, manager: Arc<dyn WebSecurityManager>) {
         self.security_manager = Some(manager);
@@ -123,7 +203,7 @@ impl SubjectContext for DefaultSubjectContext {
     }
 
     fn set_session_id(&mut self, session_id: SessionId) {
-        self.set_value(Self::SESSION_ID, Object::Obj(Box::new(session_id)));
+        self.set_value(Self::SESSION_ID, AnyValue::BoxedValue(Box::new(session_id)));
     }
 
     fn get_subject(&self) -> Option<&dyn Subject> {
@@ -132,7 +212,7 @@ impl SubjectContext for DefaultSubjectContext {
     }
 
     fn set_subject(&mut self, subject: Box<dyn Subject>) {
-        self.set_value(Self::SUBJECT, Object::Obj(Box::new(subject)));
+        self.set_value(Self::SUBJECT, AnyValue::BoxedValue(Box::new(subject)));
     }
 
     fn get_principals(&self) -> Option<&Arc<dyn PrincipalCollection>> {
@@ -141,7 +221,7 @@ impl SubjectContext for DefaultSubjectContext {
 
     fn set_principals(&mut self, principals: Arc<dyn PrincipalCollection>) {
         if !principals.is_empty() {
-            self.set_value(Self::PRINCIPALS, Object::Obj(Box::new(principals)));
+            self.set_value(Self::PRINCIPALS, AnyValue::BoxedValue(Box::new(principals)));
         }
     }
 
@@ -155,7 +235,9 @@ impl SubjectContext for DefaultSubjectContext {
         self.security_manager.as_ref()
     }
 
-    async fn resolve_principals(&self) -> Result<Option<Arc<dyn PrincipalCollection>>, SessionError> {
+    async fn resolve_principals(
+        &self,
+    ) -> Result<Option<Arc<dyn PrincipalCollection>>, SessionError> {
         if let Some(principals) = self.get_principals() {
             return Ok(Some(principals.clone()));
         }
@@ -194,7 +276,7 @@ impl SubjectContext for DefaultSubjectContext {
     }
 
     fn set_session(&mut self, session: Arc<dyn Session>) {
-        self.set_value(Self::SESSION, Object::Obj(Box::new(session)));
+        self.set_value(Self::SESSION, AnyValue::BoxedValue(Box::new(session)));
     }
 
     fn resolve_session(&self) -> Option<&Arc<dyn Session>> {
@@ -213,23 +295,23 @@ impl SubjectContext for DefaultSubjectContext {
     fn is_authenticated(&self) -> bool {
         self.map_context
             .get(Self::AUTHENTICATED)
-            .map(|value| value.as_bool().unwrap_or_default())
+            .map(|value| value.as_boolean().unwrap_or_default())
             .unwrap_or_default()
     }
 
     fn set_authenticated(&mut self, authc: bool) {
-        self.set_value(Self::AUTHENTICATED, Object::Bool(authc));
+        self.set_value(Self::AUTHENTICATED, AnyValue::Boolean(authc));
     }
 
     fn is_session_creation_enabled(&self) -> bool {
         self.map_context
             .get(Self::SESSION_CREATION_ENABLED)
-            .map(|value| value.as_bool().unwrap_or(true))
+            .map(|value| value.as_boolean().unwrap_or(true))
             .unwrap_or(true)
     }
 
     fn set_session_creation_enabled(&mut self, enabled: bool) {
-        self.set_value(Self::SESSION_CREATION_ENABLED, Object::Bool(enabled));
+        self.set_value(Self::SESSION_CREATION_ENABLED, AnyValue::Boolean(enabled));
     }
 
     async fn resolve_authenticated(&self) -> Result<bool, SessionError> {
@@ -257,7 +339,7 @@ impl SubjectContext for DefaultSubjectContext {
         // the way `get_authentication_info` reads it.
         self.map_context.insert(
             Self::AUTHENTICATION_INFO.to_string(),
-            Object::Obj(Box::new(Arc::<dyn AuthenticationInfo>::from(info))),
+            AnyValue::BoxedValue(Box::new(Arc::<dyn AuthenticationInfo>::from(info))),
         );
     }
 
@@ -271,7 +353,7 @@ impl SubjectContext for DefaultSubjectContext {
         // shared value `get_authentication_token` reads back.
         self.set_value(
             Self::AUTHENTICATION_TOKEN,
-            Object::Obj(Box::new(Arc::<dyn AuthenticationToken>::from(token))),
+            AnyValue::BoxedValue(Box::new(Arc::<dyn AuthenticationToken>::from(token))),
         );
     }
 
@@ -282,7 +364,7 @@ impl SubjectContext for DefaultSubjectContext {
     fn set_host(&mut self, host: String) {
         if !host.is_empty() {
             self.map_context
-                .insert(Self::HOST.to_string(), Object::Str(host));
+                .insert(Self::HOST.to_string(), AnyValue::String(host));
         }
     }
 
@@ -315,7 +397,7 @@ impl SubjectContext for DefaultSubjectContext {
         self.map_context.is_empty()
     }
 
-    fn values(&self) -> Vec<(String, Object)> {
+    fn values(&self) -> Vec<(String, AnyValue)> {
         self.map_context
             .iter()
             .map(|(key, value)| (key.clone(), value.clone()))

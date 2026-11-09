@@ -76,7 +76,18 @@ where
 
             response
         }
-        Ok(()) => next.run(request).await,
+        // The chain let the request through. The filters may still have written
+        // to the response they were given — the cookie of a session a login
+        // opened, the cookie of a remembered identity, a header a filter of the
+        // application adds to every answer — and the routes answer with a
+        // response of their own. What the filters wrote is carried over, or the
+        // client is never told about the session it was just given.
+        Ok(()) => {
+            let mut answered = next.run(request).await;
+            carry_filtered_headers(&response, &mut answered);
+
+            answered
+        }
         Err(error) => {
             let mut response = T::to_error_response(error.to_string());
             *response.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
@@ -84,6 +95,33 @@ where
 
             response
         }
+    }
+}
+
+/// Copies the headers a filter wrote onto the response of the routes.
+///
+/// The filters run before the routes and write into a response of their own, which
+/// the routes replace with theirs. Every header of the filter response is kept,
+/// except the two that describe the body: the length and the type belong to the
+/// body the routes produced.
+///
+/// `Set-Cookie` is appended rather than inserted, because a request can leave
+/// more than one cookie behind — the session and the remembered identity — and
+/// both have to reach the client.
+///
+/// # Arguments
+///
+/// * `filtered` - The response the filters wrote into.
+/// * `answered` - The response the routes produced, which is extended in place.
+fn carry_filtered_headers(filtered: &Response, answered: &mut Response) {
+    for (name, value) in filtered.headers() {
+        if name == axum::http::header::CONTENT_LENGTH
+            || name == axum::http::header::CONTENT_TYPE
+        {
+            continue;
+        }
+
+        answered.headers_mut().append(name.clone(), value.clone());
     }
 }
 
@@ -96,9 +134,11 @@ where
 /// for the layer.
 ///
 /// The pool of filters that has to run before every other filter is read from
-/// the application context when the optional web security support contributed
-/// it, and is skipped otherwise, so this layer also works for an application
-/// that only registers filters of its own.
+/// the application context whenever the optional web security support
+/// contributed it, whatever the features of the framework are: a build that does
+/// not declare `enable-web-security` still runs a pool an application registered,
+/// because dropping it would serve every request of that application unprotected
+/// without saying so.
 ///
 /// # Arguments
 ///
@@ -115,9 +155,13 @@ where
     // run before regular business filters in the middleware chain. This ensures
     // requests are rejected as early as possible and later filters can rely on
     // an already-established security context.
+    //
+    // The pool is read whatever the features of the framework are. An application
+    // that registers a security configuration expects it to run, and a pool that
+    // is silently dropped leaves every path it was meant to protect open while
+    // the startup reports success.
     let mut http_filters = Vec::new();
 
-    #[cfg(feature = "enable-web-security")]
     if let Some(security_filters) = ctx
         .get_singleton_option_with_name::<Arc<[Arc<dyn HttpFilter>]>>(
             next_web_context::SECURITY_FILTERS_SINGLETON_NAME,

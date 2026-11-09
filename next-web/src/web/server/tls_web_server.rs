@@ -4,14 +4,7 @@
 //! feature, which enables the TLS support of the server, and is not compiled
 //! without it.
 
-use std::{
-    error::Error,
-    fmt, future::Future,
-    io,
-    net::SocketAddr,
-    path::Path,
-    sync::Arc,
-};
+use std::{error::Error, fmt, future::Future, io, net::SocketAddr, path::Path, sync::Arc};
 
 use axum::{
     Router,
@@ -20,9 +13,12 @@ use axum::{
     response::Response,
     serve::{IncomingStream, Listener},
 };
-use next_web_core::{env::ConfigurableEnvironment, http::PeerCertificate};
-use tokio_rustls::{TlsAcceptor, server::TlsStream};
+use next_web_core::{
+    env::ConfigurableEnvironment,
+    http::{PeerCertificate, SecureConnection},
+};
 use tokio::net::{TcpListener, TcpStream};
+use tokio_rustls::{TlsAcceptor, server::TlsStream};
 
 use crate::web::server::{Server, web_server::graceful_shutdown};
 
@@ -145,8 +141,12 @@ impl TlsWebServer {
         certificate: impl AsRef<Path>,
         private_key: impl AsRef<Path>,
     ) -> Result<Self, TlsWebServerError> {
-        let certificate = tokio::fs::read(certificate).await.map_err(TlsWebServerError::Load)?;
-        let private_key = tokio::fs::read(private_key).await.map_err(TlsWebServerError::Load)?;
+        let certificate = tokio::fs::read(certificate)
+            .await
+            .map_err(TlsWebServerError::Load)?;
+        let private_key = tokio::fs::read(private_key)
+            .await
+            .map_err(TlsWebServerError::Load)?;
         let server_config = server_config_from_pem(certificate, private_key)?;
 
         Ok(Self::new(socket_addr.into(), router, server_config))
@@ -182,7 +182,11 @@ impl TlsWebServer {
     }
 
     /// Creates a server for a configuration that has already been loaded.
-    fn new(socket_addr: SocketAddr, router: Router, server_config: Arc<rustls::ServerConfig>) -> Self {
+    fn new(
+        socket_addr: SocketAddr,
+        router: Router,
+        server_config: Arc<rustls::ServerConfig>,
+    ) -> Self {
         Self {
             socket_addr,
             router: Some(router),
@@ -201,7 +205,9 @@ impl TlsWebServer {
         // after the handshake that settled it and before the router sees it: no
         // layer behind the server can reach a certificate, and an application
         // that authenticates one would never see it.
-        let app = app.layer(middleware::from_fn(hand_over_certificate));
+        let app = app
+            .layer(middleware::from_fn(hand_over_certificate))
+            .layer(middleware::from_fn(mark_secure_connection));
 
         axum::serve(
             TlsListener { listener, acceptor },
@@ -337,6 +343,15 @@ impl Listener for TlsListener {
 /// handshake settled on one. Nothing in the request itself proves a certificate,
 /// so only this server — which made the connection and verified the certificate
 /// against the configuration it was given — inserts one.
+async fn mark_secure_connection(mut request: Request, next: Next) -> Response {
+    // The request line of HTTP/1.1 carries no scheme, so a request that arrived
+    // over the TLS listener is marked here: `HttpRequest::is_secure`, the SSL
+    // filter, the session cookie and the security headers read the mark.
+    request.extensions_mut().insert(SecureConnection);
+
+    next.run(request).await
+}
+
 async fn hand_over_certificate(mut request: Request, next: Next) -> Response {
     let peer = request
         .extensions()
@@ -380,7 +395,9 @@ fn server_config_from_pem(
     let config = rustls::ServerConfig::builder()
         .with_no_client_auth()
         .with_single_cert(certificates, private_key)
-        .map_err(|error| TlsWebServerError::Load(io::Error::new(io::ErrorKind::InvalidData, error)))?;
+        .map_err(|error| {
+            TlsWebServerError::Load(io::Error::new(io::ErrorKind::InvalidData, error))
+        })?;
 
     Ok(Arc::new(config))
 }

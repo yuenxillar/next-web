@@ -1,3 +1,14 @@
+//! Shiro's `DelegatingSession`: a session handle that reads the store on every
+//! call.
+//!
+//! A manager hands an application a handle, not the session it stored. The store
+//! may replace, stop, or expire that session between two requests, and only a
+//! handle that reads the store again sees it; a snapshot taken when the handle was
+//! built would keep answering with state that no longer exists.
+//!
+//! Every write is written through: the handle reads the stored session, changes it,
+//! and calls [`SessionDAO::update`], so the next request finds the change.
+
 use std::sync::Arc;
 
 use next_web_core::async_trait;

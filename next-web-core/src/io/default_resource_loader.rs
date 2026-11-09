@@ -12,7 +12,7 @@ use tracing::{debug, error, warn};
 use crate::{
     constants::application_constants::RESOURCES,
     io::{FileResource, Resource, ResourceAccessPolicy, ResourceLoader, WebResourcePolicy},
-    util::matcher::AntPathMatcher,
+    util::matcher::{AntPathMatcher, PatternMatcher},
 };
 
 /// A default implementation of [`ResourceLoader`] that caches resources in memory.

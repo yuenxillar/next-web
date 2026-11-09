@@ -7,13 +7,18 @@
 
 use std::sync::Arc;
 
-use dashmap::DashMap;
 use next_web_core::async_trait;
+use next_web_core::util::dashmap::DashMap;
 use tracing::trace;
 
 use crate::core::session::{Session, SessionError, SessionId, mgt::eis::session_dao::SessionDAO};
 
 /// A session store that caches the sessions of another store.
+///
+/// The cache is filled by every read and every write, and an update is written to
+/// the store behind before it is cached. The sessions it lists as active are the
+/// ones in the cache, not the ones the store behind it holds, so a sweep over this
+/// store only sees what this process has touched since it started.
 #[derive(Clone)]
 pub struct CachingSessionDAO {
     delegate: Arc<dyn SessionDAO>,

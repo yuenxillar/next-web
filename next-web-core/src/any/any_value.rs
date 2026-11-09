@@ -96,7 +96,7 @@ impl AnyValue {
 
     /// Returns `true` if this is a type-erased object.
     #[must_use]
-    pub fn is_value(&self) -> bool {
+    pub fn is_boxed(&self) -> bool {
         matches!(self, AnyValue::BoxedValue(_))
     }
 
@@ -104,9 +104,20 @@ impl AnyValue {
     ///
     /// This allocates. Prefer [`Self::as_str`] when a borrow is enough.
     #[must_use]
-    pub fn as_string(&self) -> Option<String> {
+    pub fn to_owned_string(&self) -> Option<String> {
         match self {
             AnyValue::String(value) => Some(value.clone()),
+            _ => None,
+        }
+    }
+
+    /// Consumes the value and returns the owned string if this is a string value.
+    ///
+    /// This does not allocate: the string is moved out.
+    #[must_use]
+    pub fn into_string(self) -> Option<String> {
+        match self {
+            AnyValue::String(value) => Some(value),
             _ => None,
         }
     }
@@ -118,6 +129,29 @@ impl AnyValue {
     pub fn as_str(&self) -> Option<&str> {
         match self {
             AnyValue::String(value) => Some(value.as_str()),
+            _ => None,
+        }
+    }
+
+    /// Returns an iterator over `&str` if this is a vec whose elements are all
+    /// strings.
+    ///
+    /// This does not allocate. Returns `None` if this is not a vec, or if any
+    /// element is not a string.
+    ///
+    /// The check is performed eagerly, so a `Some` iterator is guaranteed to
+    /// yield exactly as many items as the underlying vec.
+    #[must_use]
+    pub fn as_str_iter(&self) -> Option<impl Iterator<Item = &str>> {
+        match self {
+            AnyValue::Vec(items) => {
+                // Validate eagerly so the returned iterator never fails mid-way.
+                if items.iter().all(AnyValue::is_string) {
+                    Some(items.iter().filter_map(AnyValue::as_str))
+                } else {
+                    None
+                }
+            }
             _ => None,
         }
     }
@@ -228,8 +262,8 @@ impl AnyValue {
 
     /// Clones the stored object and downcasts it to `T`.
     ///
-    /// This allocates and clones the object. Prefer [`Self::as_ref_value`]
-    /// to borrow without cloning, or [`Self::as_own_value`] when consuming
+    /// This allocates and clones the object. Prefer [`Self::as_value`]
+    /// to borrow without cloning, or [`Self::into_value`] when consuming
     /// this `AnyValue`.
     ///
     /// Returns `None` if this is not an object or the downcast fails.
@@ -249,7 +283,7 @@ impl AnyValue {
     /// This is allocation-free. Returns `None` if this is not an object or
     /// the downcast fails.
     #[must_use]
-    pub fn as_ref_value<T: Any>(&self) -> Option<&T> {
+    pub fn as_value<T: Any>(&self) -> Option<&T> {
         match self {
             AnyValue::BoxedValue(obj) => {
                 let any_obj: &dyn Any = obj.as_ref();
@@ -278,7 +312,7 @@ impl AnyValue {
     /// This is allocation-free. Returns `None` if this is not an object or
     /// the downcast fails.
     #[must_use]
-    pub fn as_own_value<T: Any>(self) -> Option<T> {
+    pub fn into_value<T: Any>(self) -> Option<T> {
         match self {
             AnyValue::BoxedValue(any_obj) => any_obj.into_any().downcast().map(|obj| *obj).ok(),
             _ => None,
@@ -394,6 +428,12 @@ impl From<Vec<AnyValue>> for AnyValue {
     }
 }
 
+impl From<Vec<String>> for AnyValue {
+    fn from(value: Vec<String>) -> Self {
+        AnyValue::Vec(value.into_iter().map(AnyValue::from).collect())
+    }
+}
+
 impl From<HashMap<String, AnyValue>> for AnyValue {
     fn from(value: HashMap<String, AnyValue>) -> Self {
         AnyValue::Map(value)
@@ -505,15 +545,9 @@ mod tests {
     fn object_accessors_support_clone_borrow_and_owned_access() {
         let value = AnyValue::BoxedValue(Box::new(String::from("payload")));
 
-        assert_eq!(
-            value.as_ref_value::<String>(),
-            Some(&String::from("payload"))
-        );
+        assert_eq!(value.as_value::<String>(), Some(&String::from("payload")));
         assert_eq!(value.to_value::<String>(), Some(String::from("payload")));
-        assert_eq!(
-            value.as_own_value::<String>(),
-            Some(String::from("payload"))
-        );
+        assert_eq!(value.into_value::<String>(), Some(String::from("payload")));
     }
 
     #[test]

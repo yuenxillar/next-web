@@ -2,10 +2,10 @@ extern crate proc_macro;
 
 use crate::data::application_event::impl_macro_application_event;
 use crate::data::builder::impl_macro_builder;
-use crate::util::logic::Logic;
 use crate::data::constructor::impl_macro_required_args_constructor;
 use crate::data::field_name::impl_macro_field_name;
 use crate::data::get_set::impl_macro_get_set;
+use crate::util::logic::Logic;
 use crate::web::configuration_properties::impl_macro_configuration_properties;
 use crate::web::idempotency::impl_macro_idempotency;
 use crate::web::order::generate_order;
@@ -23,15 +23,15 @@ use next_web_context::Scope;
 
 mod data;
 mod di;
+mod state_machine;
 mod util;
 mod web;
-mod state_machine;
 
 #[cfg(feature = "resilience")]
 mod resilience;
 
 #[cfg(feature = "resilience")]
-use crate::resilience::{Pattern, apply};
+use crate::resilience::{apply, Pattern};
 
 /// Automatically generate getter and setter methods for structures.
 ///
@@ -858,6 +858,168 @@ pub fn pre_authorize(attr: TokenStream, item: TokenStream) -> TokenStream {
 pub fn post_authorize(attr: TokenStream, item: TokenStream) -> TokenStream {
     let item_fn = parse_macro_input!(item as ItemFn);
     impl_macro_post_authorize(attr, item_fn)
+}
+
+/// Requires the subject passed as the `subject` argument to hold the listed
+/// Shiro roles before running the function body.
+///
+/// This macro belongs to the Shiro-style v2 tree and is only exported when the
+/// `v2-security` feature is enabled. It is intentionally separate from the
+/// Spring-style `pre_authorize` macro.
+///
+/// By default every listed role must be held, as with Shiro's
+/// `@RequiresRoles(logical = Logical.AND)`. Passing `logical = "or"` asks for at
+/// least one of them instead, the way Shiro's `logical = Logical.OR` does; the
+/// value may also be written as `logical = OR` or `logical = Or`, and the option
+/// may appear before, between or after the roles.
+///
+/// The annotated function must be async, bind an argument named `subject` that
+/// implements the v2 `Subject` trait, and return a `Result` that can receive
+/// `AuthorizationError` through `?`. An Axum route can bind the subject from an
+/// extractor such as `Extension(subject): Extension<Arc<dyn Subject>>`.
+///
+/// ```ignore
+/// use next_web_security::shiro::requires_roles;
+/// use next_web_security::core::subject::Subject;
+///
+/// // Both roles are required.
+/// #[requires_roles("admin", "billing:approver")]
+/// async fn approve(subject: &dyn Subject) -> Result<(), AuthorizationError> {
+///     Ok(())
+/// }
+///
+/// // Either role is enough.
+/// #[requires_roles("admin", "billing:approver", logical = "or")]
+/// async fn review(subject: &dyn Subject) -> Result<(), AuthorizationError> {
+///     Ok(())
+/// }
+/// ```
+#[cfg(feature = "v2-security")]
+#[proc_macro_attribute]
+pub fn requires_roles(attr: TokenStream, item: TokenStream) -> TokenStream {
+    let item_fn = parse_macro_input!(item as ItemFn);
+    crate::web::v2_security::requires_roles::expand(attr.into(), item_fn).into()
+}
+
+/// Requires the call to be anonymous before running the function body.
+///
+/// This macro is the port of Shiro's `@RequiresGuest` attribute. The annotated
+/// function must be async, must bind an argument named `subject` that
+/// implements the v2 `Subject` trait, and must return a `Result` that accepts
+/// `AuthorizationError` through `?`.
+///
+/// It is the check of a login or a registration page: a call that already has
+/// an identity — authenticated or remembered — is refused, so a logged in user
+/// is not asked to log in again.
+///
+/// ```ignore
+/// use next_web_security::shiro::requires_guest;
+/// use next_web_security::core::subject::Subject;
+///
+/// #[requires_guest]
+/// async fn login_page(subject: &dyn Subject) -> Result<(), AuthorizationError> {
+///     Ok(())
+/// }
+/// ```
+#[cfg(feature = "v2-security")]
+#[proc_macro_attribute]
+pub fn requires_guest(_attr: TokenStream, item: TokenStream) -> TokenStream {
+    let item_fn = parse_macro_input!(item as ItemFn);
+    crate::web::v2_security::requires_guest::expand(item_fn).into()
+}
+
+/// Requires the call to have an identity, authenticated or remembered, before
+/// running the function body.
+///
+/// This macro is the port of Shiro's `@RequiresUser` attribute: it accepts a
+/// remembered identity, which is what a page that only shows data of the
+/// account needs, and refuses an anonymous call.
+///
+/// The annotated function must be async, must bind an argument named `subject`
+/// that implements the v2 `Subject` trait, and must return a `Result` that
+/// accepts `AuthorizationError` through `?`.
+///
+/// ```ignore
+/// use next_web_security::shiro::requires_user;
+/// use next_web_security::core::subject::Subject;
+///
+/// #[requires_user]
+/// async fn account_summary(subject: &dyn Subject) -> Result<(), AuthorizationError> {
+///     Ok(())
+/// }
+/// ```
+#[cfg(feature = "v2-security")]
+#[proc_macro_attribute]
+pub fn requires_user(_attr: TokenStream, item: TokenStream) -> TokenStream {
+    let item_fn = parse_macro_input!(item as ItemFn);
+    crate::web::v2_security::requires_user::expand(item_fn).into()
+}
+
+/// Requires the credentials of the call to have been checked in this session
+/// before running the function body.
+///
+/// This macro is the port of Shiro's `@RequiresAuthentication` attribute. A
+/// remembered identity is not enough: the check is the one an application makes
+/// before it changes anything on behalf of the account.
+///
+/// The annotated function must be async, must bind an argument named `subject`
+/// that implements the v2 `Subject` trait, and must return a `Result` that
+/// accepts `AuthorizationError` through `?`.
+///
+/// ```ignore
+/// use next_web_security::shiro::requires_authentication;
+/// use next_web_security::core::subject::Subject;
+///
+/// #[requires_authentication]
+/// async fn change_password(subject: &dyn Subject) -> Result<(), AuthorizationError> {
+///     Ok(())
+/// }
+/// ```
+#[cfg(feature = "v2-security")]
+#[proc_macro_attribute]
+pub fn requires_authentication(_attr: TokenStream, item: TokenStream) -> TokenStream {
+    let item_fn = parse_macro_input!(item as ItemFn);
+    crate::web::v2_security::requires_authentication::expand(item_fn).into()
+}
+
+/// Requires the subject passed as the `subject` argument to hold the listed
+/// Shiro permissions before running the function body.
+///
+/// This macro belongs to the Shiro-style v2 tree and is only exported when the
+/// `v2-security` feature is enabled. It is intentionally separate from the
+/// Spring-style `pre_authorize` macro.
+///
+/// By default every listed permission must be held, as with Shiro's
+/// `@RequiresPermissions(logical = Logical.AND)`. Passing `logical = "or"` asks
+/// for at least one of them instead, the way Shiro's `logical = Logical.OR`
+/// does; the value may also be written as `logical = OR` or `logical = Or`.
+///
+/// The annotated function must be async, bind an argument named `subject` that
+/// implements the v2 `Subject` trait, and return a `Result` that can receive
+/// `AuthorizationError` through `?`. An Axum route can bind the subject from an
+/// extractor such as `Extension(subject): Extension<Arc<dyn Subject>>`.
+///
+/// ```ignore
+/// use next_web_security::shiro::requires_permissions;
+/// use next_web_security::core::subject::Subject;
+///
+/// // Both permissions are required.
+/// #[requires_permissions("invoice:read", "invoice:approve")]
+/// async fn approve_invoice(subject: &dyn Subject) -> Result<(), AuthorizationError> {
+///     Ok(())
+/// }
+///
+/// // Either permission is enough.
+/// #[requires_permissions("invoice:read", "invoice:approve", logical = "or")]
+/// async fn open_invoice(subject: &dyn Subject) -> Result<(), AuthorizationError> {
+///     Ok(())
+/// }
+/// ```
+#[cfg(feature = "v2-security")]
+#[proc_macro_attribute]
+pub fn requires_permissions(attr: TokenStream, item: TokenStream) -> TokenStream {
+    let item_fn = parse_macro_input!(item as ItemFn);
+    crate::web::v2_security::requires_permissions::expand(attr.into(), item_fn).into()
 }
 
 /// Implements `Ordered` for the annotated item with the order it is given.

@@ -1,3 +1,5 @@
+//! AES-256-GCM, the cipher that protects the cookies of this port.
+
 use aes_gcm::{
     Aes256Gcm, Nonce,
     aead::generic_array::typenum::U12,
@@ -6,7 +8,36 @@ use aes_gcm::{
 
 use crate::core::crypto::{cipher::cipher_service::CipherService, crypto_error::CryptoError};
 
-/// AES-256-GCM encryption for values stored in client cookies.
+/// Encrypts a value under a 256-bit key with AES-256-GCM.
+///
+/// Apache Shiro's `AesCipherService` of 3.0.1, whose default mode is GCM, so
+/// every ciphertext is authenticated. The port fixes the key size at 256 bits;
+/// the Java default is 128.
+///
+/// # What the caller must do
+///
+/// The key must be exactly 32 bytes, must come from a random source — take it
+/// from [`AesCipherService::generate_new_key`] — and must be kept outside the
+/// data it protects. A key derived from a password, a key shorter than 32
+/// bytes, or a key compiled into the binary is not a secret: whoever reads the
+/// binary or guesses the password decrypts every value the cipher has written.
+/// A key that all deployments share turns a forged cookie on one installation
+/// into a forged cookie on all of them. Losing the key invalidates every value
+/// encrypted under it, so it is stored and backed up the way a signing key is.
+///
+/// # The ciphertext
+///
+/// The 12-byte nonce comes first, then the encrypted bytes with their 16-byte
+/// authentication tag. The nonce is drawn from the operating system's random
+/// source on every call, so encrypting the same plaintext twice gives two
+/// different ciphertexts, and a nonce is never reused under one key — the reuse
+/// that would break GCM. Nothing is bound as associated data, so a ciphertext
+/// proves that the value was written under the key, not which cookie or which
+/// user it was written for; a caller that needs that binding must record it
+/// beside the ciphertext.
+///
+/// A value that was truncated or altered is refused by
+/// [`CipherService::decrypt`] instead of being decrypted into garbage.
 #[derive(Clone, Default)]
 pub struct AesCipherService;
 
@@ -46,6 +77,17 @@ impl CipherService for AesCipherService {
 
 impl AesCipherService {
     /// Generates a random 256-bit key from the operating system's random source.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CryptoError::EncryptionError`] when the random source is
+    /// unavailable. Do not fall back to a weaker source: a predictable key
+    /// makes every value the cipher wrote readable, and nothing in the
+    /// ciphertext shows that it happened.
+    ///
+    /// The key is not stored. The caller persists it outside the data it
+    /// protects, and reuses it for every value that must still be readable
+    /// after a restart.
     pub fn generate_new_key(&self) -> Result<Vec<u8>, CryptoError> {
         let mut key = vec![0_u8; 32];
         OsRng.try_fill_bytes(&mut key)

@@ -60,7 +60,11 @@ mod tests {
         let certificate = PeerCertificate::new(vec![0x30, 0x82]);
 
         assert_eq!(certificate.encoded(), &[0x30, 0x82]);
-        assert_eq!(certificate.subject(), None, "a transport may render no subject");
+        assert_eq!(
+            certificate.subject(),
+            None,
+            "a transport may render no subject"
+        );
     }
 
     #[test]

@@ -1,3 +1,6 @@
+//! The error a refused check returns, and the two cases an application answers
+//! differently.
+
 use std::{error::Error, fmt::Display};
 
 use crate::core::session::SessionError;

@@ -1,3 +1,11 @@
+//! Shiro's `SessionsSecurityManager`: the manager that opens the session of a
+//! subject, on top of the authorization and authentication of the managers
+//! beneath it.
+//!
+//! It owns the session manager and passes the cache manager and the event bus of
+//! the application down to it, so a session is stored in the same source the
+//! realms cache with.
+
 use std::sync::Arc;
 
 use next_web_core::{
@@ -33,6 +41,13 @@ use crate::core::{
     util::destroyable::Destroyable,
 };
 
+/// The manager that owns the session manager and the authorizing manager beneath
+/// it.
+///
+/// A session that is started here is started by the session manager of the
+/// application, which is the one that knows where a session lives. The cache
+/// manager and the event bus are passed down to it, so the store of the sessions
+/// and the store of the realms are the same.
 #[derive(Clone)]
 pub struct SessionsSecurityManager<
     S = DefaultSessionManager,
@@ -50,6 +65,7 @@ impl<S, A, T, R, C, B> SessionsSecurityManager<S, A, T, R, C, B>
 where
     S: SessionManager,
 {
+    /// Returns the session manager of the application.
     pub fn get_session_manager(&self) -> &S {
         &self.session_manager
     }
@@ -66,11 +82,18 @@ where
     C: CacheManager + EventBusAware<B> + Clone,
     B: EventBus + Clone,
 {
+    /// Hands the cache manager and the event bus of the application to the
+    /// session manager.
+    ///
+    /// A manager runs this after it received a new session manager, because a
+    /// session manager that never receives them keeps its sessions nowhere.
     pub fn after_session_manager_set(&mut self) {
         self.apply_cache_manager_to_session_manager();
         self.apply_event_bus_to_session_manager();
     }
 
+    /// Passes the cache manager to the managers beneath and then to the session
+    /// manager.
     pub fn after_cache_manager_set(&mut self) {
         self.authorizing_security_manager
             .get_mut_object()
@@ -80,11 +103,19 @@ where
         self.apply_cache_manager_to_session_manager();
     }
 
+    /// Sets the session manager, and hands it the cache manager and the event bus
+    /// of the application at once.
+    ///
+    /// # Arguments
+    ///
+    /// * `session_manager` - The session manager of the application.
     pub fn set_session_manager(&mut self, session_manager: S) {
         self.session_manager = session_manager;
         self.after_session_manager_set();
     }
 
+    /// Passes the event bus to the managers beneath and then to the session
+    /// manager.
     pub fn after_event_bus_set(&mut self) {
         self.authorizing_security_manager
             .get_mut_object()
@@ -94,6 +125,8 @@ where
         self.apply_event_bus_to_session_manager();
     }
 
+    /// Hands the cache manager of the application to the session manager, and
+    /// does nothing when there is none.
     pub fn apply_cache_manager_to_session_manager(&mut self) {
         let cache_manager = self
             .authorizing_security_manager
@@ -107,6 +140,8 @@ where
         }
     }
 
+    /// Hands the event bus of the application to the session manager, and does
+    /// nothing when there is none.
     pub fn apply_event_bus_to_session_manager(&mut self) {
         let event_bus = self
             .authorizing_security_manager

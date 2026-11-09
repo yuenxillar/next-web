@@ -1,7 +1,6 @@
 use std::any::Any;
 
 use async_trait::async_trait;
-use dyn_clone::{DynClone, clone_trait_object};
 
 use crate::{
     Named,
@@ -15,9 +14,17 @@ use crate::{
 pub trait HttpFilter
 where
     Self: Send + Sync,
-    Self: Any + DynClone,
+    Self: Any,
     Self: Named,
 {
+    /// Serves the request, and hands it to the rest of the chain when the filter
+    /// lets it through.
+    ///
+    /// This is the whole runtime contract of a filter. The configuration hooks
+    /// that a chain uses while it is built — the name, the URLs of the
+    /// application, the path a chain protects — are in `HttpFilterConfig`,
+    /// behind the `http-filter-config` feature, so a build that only runs
+    /// filters does not carry them.
     async fn do_filter(
         &self,
         request: &mut dyn HttpRequest,
@@ -25,70 +32,14 @@ where
         filter_chain: &dyn HttpFilterChain,
     ) -> Result<(), FilterError>;
 
-    #[allow(unused_variables)]
-    fn supports(&self, name: &str) -> bool {
-        false
+    /// Returns the configuration hooks of this filter, when it has any.
+    ///
+    /// A filter that is renamed, configured per path, or handed the URLs of the
+    /// application implements [`HttpFilterConfig`](crate::http::filter::HttpFilterConfig)
+    /// and returns `Some(self)`; a filter that only serves requests keeps the
+    /// default and returns [`None`].
+    #[cfg(feature = "http-filter-config")]
+    fn filter_config_mut(&mut self) -> Option<&mut dyn crate::http::filter::HttpFilterConfig> {
+        None
     }
-
-    /// Applies the login URL of the application to this filter.
-    ///
-    /// The URL of the login page is a property of the application, not of each
-    /// filter that answers it: an application configures it once, and every
-    /// filter that has a login page takes it from there.
-    ///
-    /// The default keeps the URL the filter was built with and reports `false`.
-    /// A filter that has a login page returns `true` — and keeps a login URL the
-    /// application set on the filter itself.
-    ///
-    /// # Arguments
-    ///
-    /// * `login_url` - The path of the login page of the application.
-    fn apply_login_url(&mut self, _login_url: &str) -> bool {
-        false
-    }
-
-    /// Applies the success URL of the application to this filter.
-    ///
-    /// A filter that answers a successful login sends the client on to the page
-    /// the application configured for it; that page is a property of the
-    /// application, not of the filter.
-    ///
-    /// The default keeps the URL the filter was built with and reports `false`.
-    ///
-    /// # Arguments
-    ///
-    /// * `success_url` - The path of the page a successful login returns to.
-    fn apply_success_url(&mut self, _success_url: &str) -> bool {
-        false
-    }
-
-    /// Applies the unauthorized URL of the application to this filter.
-    ///
-    /// A filter that refuses a request answers with the page the application
-    /// configured for a refused request, or with 401 when the application
-    /// configured none.
-    ///
-    /// The default keeps the URL the filter was built with and reports `false`.
-    ///
-    /// # Arguments
-    ///
-    /// * `unauthorized_url` - The path of the page a refused request returns to.
-    fn apply_unauthorized_url(&mut self, _unauthorized_url: &str) -> bool {
-        false
-    }
-
-    /// Renames this filter.
-    ///
-    /// A filter chain resolves a filter by the name it reports from
-    /// [`Named::name`], and a filter that is registered under another name is
-    /// renamed with this method. The default implementation ignores the call: a
-    /// filter that cannot be renamed keeps the name it was built with.
-    ///
-    /// # Arguments
-    ///
-    /// * `name` - The name the filter reports from now on.
-    #[allow(unused_variables)]
-    fn set_name(&mut self, name: &str) {}
 }
-
-clone_trait_object!(HttpFilter);

@@ -1,14 +1,22 @@
-use std::fmt::Display;
+//! The token of the everyday login form: a user name and a password.
 
-use crate::core::{
-    authc::{
-        authentication_token::AuthenticationToken,
-        remember_me_authentication_token::RememberMeAuthenticationToken,
-    },
-    util::object::Object,
+use std::fmt::{Debug, Display};
+
+use next_web_core::any::AnyValue;
+
+use crate::core::authc::{
+    authentication_token::AuthenticationToken,
+    remember_me_authentication_token::RememberMeAuthenticationToken,
 };
 
-#[derive(Clone, Debug)]
+/// The token a login form submits: a user name, a password, and the wish to be
+/// remembered.
+///
+/// Neither the [`Debug`] nor the [`Display`] output prints the password, so a
+/// token that reaches a log does not leak a credential; the password stays
+/// readable through [`AuthenticationToken::get_credentials`] for the matcher of
+/// the realm.
+#[derive(Clone)]
 pub struct UsernamePasswordToken {
     username: String,
     password: String,
@@ -16,7 +24,26 @@ pub struct UsernamePasswordToken {
     host: Option<String>,
 }
 
+impl Debug for UsernamePasswordToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UsernamePasswordToken")
+            .field("username", &self.username)
+            .field("password", &"[REDACTED]")
+            .field("remember_me", &self.remember_me)
+            .field("host", &self.host)
+            .finish()
+    }
+}
+
 impl UsernamePasswordToken {
+    /// Creates a token.
+    ///
+    /// # Arguments
+    ///
+    /// * `username` - The name the account is looked up by.
+    /// * `password` - The credential the login is matched against.
+    /// * `remember_me` - Whether the subject asked to be remembered.
+    /// * `host` - The host the login came from, when the caller knows it.
     pub fn new(
         username: String,
         password: String,
@@ -33,12 +60,12 @@ impl UsernamePasswordToken {
 }
 
 impl AuthenticationToken for UsernamePasswordToken {
-    fn get_principal(&self) -> Object {
-        Object::Str(self.username.clone())
+    fn get_principal(&self) -> AnyValue {
+        AnyValue::String(self.username.clone())
     }
 
-    fn get_credentials(&self) -> Option<Object> {
-        Some(Object::Str(self.password.clone()))
+    fn get_credentials(&self) -> Option<AnyValue> {
+        Some(AnyValue::String(self.password.clone()))
     }
 }
 
@@ -98,5 +125,21 @@ mod tests {
             "UsernamePasswordToken [username: root, remember_me: true, host: example.org]"
         );
         assert_eq!(token.get_principal().to_string(), "root");
+    }
+
+    #[test]
+    fn debug_output_does_not_disclose_the_password() {
+        let token = UsernamePasswordToken::new(
+            "root".to_string(),
+            "never-log-this-password".to_string(),
+            false,
+            None,
+        );
+
+        let debug = format!("{token:?}");
+
+        assert!(debug.contains("root"));
+        assert!(debug.contains("[REDACTED]"));
+        assert!(!debug.contains("never-log-this-password"));
     }
 }

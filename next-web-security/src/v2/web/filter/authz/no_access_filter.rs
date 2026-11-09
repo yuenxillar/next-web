@@ -1,11 +1,20 @@
+//! The filter behind `noAccess` in a chain definition: Apache Shiro's
+//! `NoAccessFilter`.
+//!
+//! The filter refuses every request it is asked about with `403`, and the chain
+//! stops there. A chain that names no path — or a request under a path the filter
+//! was never configured for — is not refused, so the name is only decisive where
+//! the definition applies it.
+
 use std::ops::{Deref, DerefMut};
 
 use next_web_core::{
-    Named, Required, async_trait,
+    Named, Required,
+    any::AnyValue,
+    async_trait,
     http::{HttpRequest, HttpResponse, StatusCode},
 };
 
-use crate::core::util::object::Object;
 use crate::web::filter::{
     advice_filter::AdviceFilterExt,
     once_per_request_filter::OncePerRequestFilter,
@@ -24,7 +33,7 @@ impl PathMatchingFilterExt for NoAccessFilter {
         &self,
         _request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        _mapped_value: Option<Object>,
+        _mapped_value: Option<AnyValue>,
     ) -> bool {
         response.set_status_code(StatusCode::FORBIDDEN);
         false

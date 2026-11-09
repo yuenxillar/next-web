@@ -1,12 +1,21 @@
+//! The filter behind `user` in a chain definition: Apache Shiro's `UserFilter`.
+//!
+//! A request is allowed when its subject has a principal — a subject that logged in
+//! during this request, and one restored from a remember-me cookie, both qualify.
+//! A request that has no such subject is sent to the login page, and the login page
+//! itself is let through so it can be rendered.
+
 use std::ops::{Deref, DerefMut};
 
 use next_web_core::{
-    Named, Required, async_trait,
+    Named, Required,
+    any::AnyValue,
+    async_trait,
     http::{HttpRequest, HttpResponse},
 };
 
 use crate::{
-    core::util::{object::Object, web::WebUtils},
+    core::util::web::WebUtils,
     web::filter::{
         access_control_filter::{AccessControlFilter, AccessControlFilterExt},
         advice_filter::AdviceFilterExt,
@@ -15,6 +24,15 @@ use crate::{
     },
 };
 
+/// The filter that requires a subject the application knows.
+///
+/// Apache Shiro's `UserFilter`, the `user` name of a chain definition. It asks for
+/// a principal, not for an authentication: a subject remembered from an earlier
+/// session is enough, which is the difference from `authc`, whose filter also
+/// requires the subject to be authenticated.
+///
+/// The check is not a substitute for authentication on a path that changes state: a
+/// remembered subject has not proved anything in this request.
 #[derive(Clone)]
 pub struct UserFilter {
     access_control_filter: AccessControlFilter,
@@ -26,7 +44,7 @@ impl AccessControlFilterExt for UserFilter {
         &self,
         request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        _mapped_value: Option<Object>,
+        _mapped_value: Option<AnyValue>,
     ) -> bool {
         if self.is_login_request(request, response) {
             return true;
@@ -42,7 +60,7 @@ impl AccessControlFilterExt for UserFilter {
         &self,
         request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        _mapped_value: Option<Object>,
+        _mapped_value: Option<AnyValue>,
     ) -> bool {
         self.save_request_and_redirect_to_login(request, response);
 

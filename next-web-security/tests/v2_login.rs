@@ -9,17 +9,18 @@
 
 use std::sync::Arc;
 
+use next_web_core::any::AnyValue;
 use next_web_security::core::{
     authc::{
-        authenticator::Authenticator,
+        AuthenticationError, authenticator::Authenticator,
         credential::hashed_credentials_matcher::HashedCredentialsMatcher,
-        username_password_token::UsernamePasswordToken, AuthenticationError,
+        username_password_token::UsernamePasswordToken,
     },
     authz::{authorizer::Authorizer, modular_realm_authorizer::ModularRealmAuthorizer},
     crypto::hash::simple_hash::{HashAlgorithm, SimpleHash},
     realm::{
-        simple_account_realm::{SimpleAccount, SimpleAccountRealm},
         Realm,
+        simple_account_realm::{SimpleAccount, SimpleAccountRealm},
     },
 };
 
@@ -30,9 +31,8 @@ const SALT: &[u8] = b"the-salt-of-root";
 fn account_realm() -> Arc<SimpleAccountRealm> {
     let password = SimpleHash::new(HashAlgorithm::Sha256, b"secret", Some(SALT), 1).to_hex();
 
-    let mut realm = SimpleAccountRealm::with_name("iniRealm").with_credentials_matcher(Arc::new(
-        HashedCredentialsMatcher::sha256(1),
-    ));
+    let mut realm = SimpleAccountRealm::with_name("iniRealm")
+        .with_credentials_matcher(Arc::new(HashedCredentialsMatcher::sha256(1)));
     realm.add_account(
         SimpleAccount::new("root")
             .with_password(password)
@@ -71,12 +71,16 @@ async fn a_login_authorizes_with_the_roles_and_permissions_of_the_account() {
     assert!(authorizer.is_permitted_from_str(Some(principals.as_ref()), "printer:print"));
     assert!(authorizer.is_permitted_from_str(Some(principals.as_ref()), "printer:query:color"));
     assert!(authorizer.has_role(Some(principals.as_ref()), "admin"));
-    assert!(authorizer
-        .check_permission_from_str(Some(principals.as_ref()), "user:read")
-        .is_err());
-    assert!(authorizer
-        .check_roles(Some(principals.as_ref()), &["admin", "auditor"])
-        .is_err());
+    assert!(
+        authorizer
+            .check_permission_from_str(Some(principals.as_ref()), "user:read")
+            .is_err()
+    );
+    assert!(
+        authorizer
+            .check_roles(Some(principals.as_ref()), &["admin", "auditor"])
+            .is_err()
+    );
 }
 
 #[tokio::test]
@@ -92,7 +96,7 @@ async fn a_wrong_password_never_reaches_the_authorizer() {
         .err()
         .expect("the password does not match the stored hash");
 
-    assert!(matches!(error, AuthenticationError::Custom(message) if message.contains("iniRealm")));
+    assert_eq!(error, AuthenticationError::InvalidCredentials);
 }
 
 #[tokio::test]
@@ -113,7 +117,7 @@ async fn an_unknown_account_is_refused_by_the_realms_that_support_the_token() {
         .err()
         .expect("no account is called nobody");
 
-    assert!(matches!(error, AuthenticationError::Custom(message) if message.contains("iniRealm")));
+    assert_eq!(error, AuthenticationError::UnknownAccount);
 }
 
 /// A resolver that maps the name of a shortcut to the permission it stands for.
@@ -146,11 +150,9 @@ impl next_web_security::core::authz::permission::permission_resolver::Permission
 fn a_realm_resolves_permissions_with_the_resolver_it_was_given() {
     use next_web_security::core::{
         authz::permission::{
-            permission_resolver::PermissionResolver,
-            wildcard_permission::WildcardPermission,
+            permission_resolver::PermissionResolver, wildcard_permission::WildcardPermission,
         },
         subject::simple_principal_collection::SimplePrincipalCollection,
-        util::object::Object,
     };
 
     let mut realm = SimpleAccountRealm::with_name("iniRealm")
@@ -161,7 +163,8 @@ fn a_realm_resolves_permissions_with_the_resolver_it_was_given() {
             .with_permission("article:publish"),
     );
 
-    let principals = SimplePrincipalCollection::new([Object::Str("root".to_string())], "iniRealm");
+    let principals =
+        SimplePrincipalCollection::new([AnyValue::String("root".to_string())], "iniRealm");
     let authorizer = ModularRealmAuthorizer::new(vec![Arc::new(realm) as Arc<dyn Authorizer>]);
 
     // The account holds `article:publish`; the resolver of the realm turns the
@@ -172,9 +175,11 @@ fn a_realm_resolves_permissions_with_the_resolver_it_was_given() {
 
     // The resolver itself is the one the realm reports.
     let resolved: &dyn PermissionResolver = &ShortcutResolver;
-    assert!(resolved
-        .resolve_permission("publish")
-        .implies(&WildcardPermission::new("article:publish")));
+    assert!(
+        resolved
+            .resolve_permission("publish")
+            .implies(&WildcardPermission::new("article:publish"))
+    );
 
     // A realm that was given no resolver reads the shortcut as a permission of
     // its own, which the account does not hold.
@@ -193,8 +198,7 @@ fn a_realm_resolves_permissions_with_the_resolver_it_was_given() {
 async fn an_ini_realm_verifies_the_hashed_passwords_of_its_document() {
     use next_web_security::core::{
         authc::credential::password_matcher::PasswordMatcher,
-        crypto::hash::password_service::DefaultPasswordService,
-        realm::ini_realm::IniRealm,
+        crypto::hash::password_service::DefaultPasswordService, realm::ini_realm::IniRealm,
     };
 
     let service = DefaultPasswordService::new().with_iterations(1_000);
@@ -213,14 +217,13 @@ async fn an_ini_realm_verifies_the_hashed_passwords_of_its_document() {
 
     // The document holds the hash of the password, and the matcher reads the format
     // the hash carries, so the password itself verifies.
-    assert!(authenticator
-        .authenticate(&token("secret"))
-        .await
-        .is_ok());
-    assert!(authenticator
-        .authenticate(&token("not-the-password"))
-        .await
-        .is_err());
+    assert!(authenticator.authenticate(&token("secret")).await.is_ok());
+    assert!(
+        authenticator
+            .authenticate(&token("not-the-password"))
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]
@@ -237,7 +240,12 @@ async fn the_first_successful_strategy_stops_before_the_realm_that_would_refuse(
         Arc::new(realm)
     }
 
-    let realms = || vec![realm_with("firstRealm", "secret"), realm_with("secondRealm", "other")];
+    let realms = || {
+        vec![
+            realm_with("firstRealm", "secret"),
+            realm_with("secondRealm", "other"),
+        ]
+    };
 
     // The first realm authenticates the token; the second would refuse it, and the
     // first successful strategy does not give it the chance.
@@ -246,10 +254,12 @@ async fn the_first_successful_strategy_stops_before_the_realm_that_would_refuse(
             realms(),
         )
         .with_authentication_strategy(Arc::new(FirstSuccessfulStrategy));
-    assert!(first_successful
-        .authenticate(&token("secret"))
-        .await
-        .is_ok());
+    assert!(
+        first_successful
+            .authenticate(&token("secret"))
+            .await
+            .is_ok()
+    );
 
     // The strategy that requires every realm to authenticate is refused by the same
     // realms, which shows the two strategies disagree on the same answers.
@@ -258,8 +268,5 @@ async fn the_first_successful_strategy_stops_before_the_realm_that_would_refuse(
             realms(),
         )
         .with_authentication_strategy(Arc::new(AllSuccessfulStrategy));
-    assert!(all_successful
-        .authenticate(&token("secret"))
-        .await
-        .is_err());
+    assert!(all_successful.authenticate(&token("secret")).await.is_err());
 }

@@ -106,7 +106,7 @@ impl SessionLocaleResolver {
         request
             .session()
             .and_then(|session| session.attribute(self.locale_attribute_name.as_str()))
-            .and_then(|value| value.as_ref_value::<Locale>().cloned())
+            .and_then(|value| value.to_value::<Locale>())
     }
 
     /// Returns the locale a request without a usable session is answered with.

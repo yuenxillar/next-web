@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use next_web_core::async_trait;
+use next_web_core::{any::AnyValue, async_trait};
 use tracing::{debug, warn};
 
 use crate::core::{
@@ -21,7 +21,6 @@ use crate::core::{
         principal_collection::PrincipalCollection,
         simple_principal_collection::SimplePrincipalCollection,
     },
-    util::object::Object,
 };
 
 /// An authenticator that resolves a token against the realms of the application.
@@ -126,15 +125,12 @@ impl ModularRealmAuthenticator {
 
         debug!(
             "Authenticating token against the single realm [{}].",
-            realm.get_name()
+            realm.name()
         );
 
-        realm.get_authentication_info(token).await.ok_or_else(|| {
-            AuthenticationError::Custom(format!(
-                "The realm [{}] returned no authentication info for the token [{token}].",
-                realm.get_name()
-            ))
-        })
+        // The realm answers with the reason it refused, so a wrong password and
+        // a locked account reach the caller as the cases they are.
+        realm.authenticate(token).await
     }
 
     /// Authenticates with every realm that supports the token.
@@ -151,22 +147,24 @@ impl ModularRealmAuthenticator {
             .iter()
             .filter(|realm| realm.supports(token))
             .collect();
-        let realm_names: Vec<&str> = supporting.iter().map(|realm| realm.get_name()).collect();
+        let realm_names: Vec<&str> = supporting.iter().map(|realm| realm.name()).collect();
         self.authentication_strategy
             .before_all_attempts(&realm_names);
 
         let mut infos = Vec::new();
         let mut authenticated_realms = Vec::new();
+        let mut last_refusal = None;
 
         for realm in supporting {
-            let realm_name = realm.get_name();
+            let realm_name = realm.name();
 
             if !self.authentication_strategy.before_attempt(realm_name) {
                 continue;
             }
 
-            // A strategy that has what it needs 鈥?one success, for the first
-            // successful one 鈥?stops the calls here rather than asking every realm.
+            // A strategy that has what it needs — one success, for the first
+            // successful one — stops the calls here rather than asking every
+            // realm.
             if !self
                 .authentication_strategy
                 .should_continue(&authenticated_realms)
@@ -178,7 +176,12 @@ impl ModularRealmAuthenticator {
 
             debug!("Authenticating token against the realm [{}].", realm_name);
 
-            let info = realm.get_authentication_info(token).await;
+            // The refusal of a realm is kept: when no realm authenticates the
+            // token, the most specific reason is the one the caller needs.
+            let (info, refusal) = match realm.authenticate(token).await {
+                Ok(info) => (Some(info), None),
+                Err(refusal) => (None, Some(refusal)),
+            };
 
             self.authentication_strategy
                 .after_attempt(realm_name, info.as_deref())?;
@@ -186,16 +189,28 @@ impl ModularRealmAuthenticator {
             if let Some(info) = info {
                 authenticated_realms.push(realm_name.to_string());
                 infos.push((realm_name.to_string(), info));
+            } else if let Some(refusal) = refusal {
+                last_refusal = Some(refusal);
             }
         }
 
-        self.authentication_strategy
-            .after_all_attempts(&authenticated_realms)?;
+        if let Err(error) = self
+            .authentication_strategy
+            .after_all_attempts(&authenticated_realms)
+        {
+            // A realm that answered with a reason of its own explains the refusal
+            // better than the strategy can, which only knows that no realm
+            // authenticated the token. The reason replaces the error only when
+            // nothing authenticated: a partial login keeps the error of the
+            // strategy, because that is what names the missing realm.
+            return Err(match last_refusal {
+                Some(refusal) if authenticated_realms.is_empty() => refusal,
+                _ => error,
+            });
+        }
 
         match infos.len() {
-            0 => Err(AuthenticationError::Custom(format!(
-                "No realm authenticated the token [{token}]."
-            ))),
+            0 => Err(last_refusal.unwrap_or(AuthenticationError::UnknownAccount)),
             1 => Ok(infos.remove(0).1),
             _ => Ok(Box::new(Self::merge_infos(infos))),
         }
@@ -224,7 +239,7 @@ impl ModularRealmAuthenticator {
                         principals.add(principal, realm_name.clone());
                     }
                 }
-                None => principals.add(Object::Null, realm_name),
+                None => principals.add(AnyValue::Null, realm_name),
             }
         }
 
@@ -236,7 +251,7 @@ impl ModularRealmAuthenticator {
     /// # Arguments
     ///
     /// * `principals` - The principals of the info.
-    fn principals_of(principals: &dyn PrincipalCollection) -> Vec<Object> {
+    fn principals_of(principals: &dyn PrincipalCollection) -> Vec<AnyValue> {
         match principals.get_primary_principal() {
             Some(primary) => vec![primary.clone()],
             None => Vec::new(),
@@ -270,9 +285,9 @@ impl Authenticator for ModularRealmAuthenticator {
 
 impl LogoutAware for ModularRealmAuthenticator {
     fn on_logout(&self, principals: &dyn PrincipalCollection) {
-        // The realms of the port drop the authentication they cached through
-        // their own `LogoutAware` implementation, which the security manager
-        // calls for every realm it holds.
+        // The security manager asks the authenticator, not the realms, so this
+        // only reports a logout that arrived without a principal; a realm that
+        // caches an authentication implements `LogoutAware` for itself.
         if principals.is_empty() {
             warn!("Logging out a subject without a principal.");
         }
@@ -339,9 +354,9 @@ mod tests {
             .err()
             .expect("the realm knows no account");
 
-        assert!(
-            matches!(error, AuthenticationError::Custom(message) if message.contains("iniRealm"))
-        );
+        // The realm reads the token and holds no account for it, which is a
+        // case of its own: the token is not of an unknown type.
+        assert_eq!(error, AuthenticationError::UnknownAccount);
     }
 
     #[tokio::test]
@@ -431,9 +446,9 @@ mod tests {
             .err()
             .expect("the password is not the stored one");
 
-        assert!(
-            matches!(error, AuthenticationError::Custom(message) if message.contains("iniRealm"))
-        );
+        // The password is the wrong one, so the login is refused with the case
+        // a form needs to phrase its answer.
+        assert_eq!(error, AuthenticationError::InvalidCredentials);
     }
 
     #[tokio::test]
@@ -449,8 +464,8 @@ mod tests {
             .err()
             .expect("no realm knows the account");
 
-        assert!(
-            matches!(error, AuthenticationError::Custom(message) if message.to_lowercase().contains("no realm"))
-        );
+        // Neither realm holds the account, so the refusal of the last realm that
+        // answered is the one the caller gets.
+        assert_eq!(error, AuthenticationError::UnknownAccount);
     }
 }

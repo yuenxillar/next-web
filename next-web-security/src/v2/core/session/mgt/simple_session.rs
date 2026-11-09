@@ -1,3 +1,10 @@
+//! Shiro's `SimpleSession`: the session implementation the crate ships.
+//!
+//! It keeps everything in memory — the times, the timeout, the host, and the
+//! attributes — behind atomics and a concurrent map, so one value can be shared
+//! between tasks without a lock. A store that outlives the process has to persist
+//! it and rebuild it with [`SimpleSession::restore`].
+
 use crate::core::session::{
     Session, SessionError, SessionId, SessionValue, mgt::validating_session::ValidatingSession,
 };
@@ -11,6 +18,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, atomic::AtomicI64};
 use tracing::debug;
 
+/// A session held entirely in memory.
+///
+/// Every time and the timeout live in atomics and the attributes in a concurrent
+/// map, so a value can be cloned cheaply and shared between tasks. The identifier
+/// is minted as a random UUID unless a manager sets one, and the timeout starts
+/// at the default global timeout of Shiro — thirty minutes.
 #[derive(Clone)]
 pub struct SimpleSession {
     id: SessionId,
@@ -41,6 +54,14 @@ impl SimpleSession {
     const MILLIS_PER_SECOND: i64 = 1000;
     const MILLIS_PER_MINUTE: i64 = 60 * Self::MILLIS_PER_SECOND;
 
+    /// Creates a session for the given host.
+    ///
+    /// The session gets the default global timeout and the current time as both
+    /// its creation time and its last access.
+    ///
+    /// # Arguments
+    ///
+    /// * `host` - The client host the session is created for.
     pub fn new(host: impl ToString) -> Self {
         let mut session = Self::default();
         session.host = Some(host.to_string());
@@ -48,35 +69,107 @@ impl SimpleSession {
         session
     }
 
+    /// Replaces the identifier of the session.
+    ///
+    /// A manager that mints its own identifiers calls this before the session is
+    /// stored. Changing it afterwards leaves the session reachable only under the
+    /// new identifier, so the store still holds it under the old one.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The identifier the session reports from now on.
     pub fn set_id(&mut self, id: SessionId) {
         self.id = id;
     }
 
+    /// Replaces the creation time of the session.
+    ///
+    /// # Arguments
+    ///
+    /// * `start_time` - The creation time in milliseconds since the Unix epoch.
     pub fn set_start_time(&mut self, start_time: i64) {
         self.start_time = Arc::new(AtomicI64::new(start_time));
     }
 
+    /// Replaces the time the session stopped.
+    ///
+    /// A non-zero value makes [`SimpleSession::is_stopped`] report `true`, so
+    /// setting one is equivalent to having stopped the session at that time.
+    ///
+    /// # Arguments
+    ///
+    /// * `stop_time` - The stop time in milliseconds since the Unix epoch, or `0`
+    ///   for a session that never stopped.
     pub fn set_stop_time(&mut self, stop_time: i64) {
         self.stop_time = Arc::new(AtomicI64::new(stop_time));
     }
 
+    /// Records the given time as the last access of the session.
+    ///
+    /// The session is changed in place; writing it back is the caller's job.
+    ///
+    /// # Arguments
+    ///
+    /// * `last_access_time` - The access time in milliseconds since the Unix
+    ///   epoch, or `0` for no recorded access.
     pub fn set_last_access_time(&self, last_access_time: i64) {
         self.last_access_time
             .store(last_access_time, Ordering::Relaxed);
     }
 
+    /// Sets or clears the expired flag.
+    ///
+    /// Setting it makes the validation refuse the session with
+    /// [`SessionError::Expired`]; clearing it does not bring back a session that
+    /// was stopped, which is refused with [`SessionError::Stopped`] regardless.
+    ///
+    /// # Arguments
+    ///
+    /// * `expired` - Whether the session counts as expired.
     pub fn set_expired(&self, expired: bool) {
         self.expired.store(expired, Ordering::Relaxed);
     }
 
+    /// Replaces the host of the session.
+    ///
+    /// # Arguments
+    ///
+    /// * `host` - The client host to record.
     pub fn set_host(&mut self, host: impl ToString) {
         self.host = Some(host.to_string());
     }
 
+    /// Replaces the whole attribute map of the session.
+    ///
+    /// It is what a store calls when it rebuilds a session from persisted state;
+    /// the map is taken as it is, so an attribute that is missing from it is
+    /// dropped.
+    ///
+    /// # Arguments
+    ///
+    /// * `attributes` - The attributes the session holds from now on.
     pub fn set_attributes(&mut self, attributes: AnyMap<String, SessionValue>) {
         self.attributes = attributes;
     }
 
+    /// Rebuilds a session from the state a store persisted.
+    ///
+    /// The stop time is left unset and the expired flag is left clear, so a store
+    /// that persisted an expired session has to mark the rebuilt one with
+    /// [`SimpleSession::set_expired`]. A last access time of `0` stays unrecorded,
+    /// which the validation reports as [`SessionError::Invalid`] when a timeout is
+    /// set.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The identifier of the persisted session.
+    /// * `host` - The host that was recorded, when one was.
+    /// * `start_time` - The creation time in milliseconds since the Unix epoch.
+    /// * `last_access_time` - The last access time in milliseconds since the Unix
+    ///   epoch, or `0` for none.
+    /// * `timeout` - The idle timeout in milliseconds; a negative value means the
+    ///   session never expires.
+    /// * `attributes` - The attributes to rebuild, keyed by name.
     pub async fn restore(
         id: SessionId,
         host: Option<String>,
@@ -97,6 +190,11 @@ impl SimpleSession {
         session
     }
 
+    /// Returns the attribute map of the session.
+    ///
+    /// A store that persists the session reads the map directly, which saves one
+    /// lookup per attribute; a caller that only wants one value uses
+    /// [`Session::get_attribute`].
     pub fn attributes(&self) -> &AnyMap<String, SessionValue> {
         &self.attributes
     }
@@ -112,7 +210,16 @@ impl SimpleSession {
         self.expired.store(true, Ordering::Relaxed);
     }
 
-    /// Returns whether the session has been idle for longer than its timeout.
+    /// Returns whether the session has expired or has been idle too long.
+    ///
+    /// The expired flag answers first, so a session that [`SimpleSession::expire`]
+    /// marked reports `true` even when its timeout is negative. Otherwise the idle
+    /// interval is compared with the timeout, and a negative timeout never expires.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the session has a timeout but no last access time was
+    /// recorded, because the idle interval cannot be measured.
     pub fn is_timeout(&self) -> Result<bool, BoxError> {
         if self.expired.load(Ordering::Relaxed) {
             return Ok(true);
@@ -137,11 +244,17 @@ impl SimpleSession {
     }
 
     /// Returns the timeout of the session in milliseconds.
+    ///
+    /// A negative value means the session never expires by idleness.
     pub fn timeout_value(&self) -> i64 {
         self.timeout.load(Ordering::Relaxed)
     }
 
-    /// Returns the time of the last access to the session.
+    /// Returns the time of the last access to the session, or `None` when no
+    /// access was recorded.
+    ///
+    /// A recorded access of `0` is treated as no access at all, which is what a
+    /// session restored from a store that had never recorded one holds.
     pub fn last_access_time_stamp(&self) -> Option<i64> {
         let value = self.last_access_time.load(Ordering::Relaxed);
         match value {
@@ -158,10 +271,17 @@ impl SimpleSession {
         }
     }
 
+    /// Returns whether the expired flag is set.
+    ///
+    /// The flag is set by [`SimpleSession::expire`] and by the validation when the
+    /// idle timeout has passed; it is not derived from the timeout on every call.
     pub fn is_expired(&self) -> bool {
         self.expired.load(Ordering::Relaxed)
     }
 
+    /// Returns the time the session stopped, or `0` when it never did.
+    ///
+    /// [`SimpleSession::is_stopped`] reports the same state as a boolean.
     pub fn stop_time_stamp(&self) -> i64 {
         self.stop_time.load(Ordering::Relaxed)
     }

@@ -1,24 +1,42 @@
+//! The filter behind `rest[...]` in a chain definition: Apache Shiro's
+//! `HttpMethodPermissionFilter`.
+//!
+//! The filter turns the HTTP method of the request into an action — `GET` and
+//! `HEAD` read, `POST` and `MKCOL` create, `PUT` update, `DELETE` delete — and
+//! appends it to every permission the path names. The subject then has to hold
+//! `printer:print:read` for a `GET` under `rest[printer:print]`.
+
 use std::{
     collections::HashMap,
     ops::{Deref, DerefMut},
 };
 
 use next_web_core::{
-    Named, Required, async_trait,
+    Named, Required,
+    any::AnyValue,
+    async_trait,
     http::{HttpRequest, HttpResponse},
 };
 
-use crate::{
-    core::util::object::Object,
-    web::filter::{
-        access_control_filter::AccessControlFilterExt,
-        advice_filter::AdviceFilterExt,
-        authz::permissions_authorization_filter::PermissionsAuthorizationFilter,
-        once_per_request_filter::OncePerRequestFilter,
-        path_matching_filter::{PathMatchingFilter, PathMatchingFilterExt},
-    },
+use crate::web::filter::{
+    access_control_filter::AccessControlFilterExt,
+    advice_filter::AdviceFilterExt,
+    authz::permissions_authorization_filter::PermissionsAuthorizationFilter,
+    once_per_request_filter::OncePerRequestFilter,
+    path_matching_filter::{PathMatchingFilter, PathMatchingFilterExt},
 };
 
+/// The filter that derives the action of a permission from the HTTP method.
+///
+/// Apache Shiro's `HttpMethodPermissionFilter`, the `rest` name of a chain
+/// definition: `rest[printer:print]`. The table of methods and actions is built
+/// when the filter is created and can be read — but not changed — through
+/// [`Self::get_http_method_actions`]. A method the table does not name becomes its
+/// own action in lower case, so `PATCH` asks for `printer:print:patch`.
+///
+/// The permission check itself is the one of the
+/// [`PermissionsAuthorizationFilter`] underneath, including the answer to a
+/// refused request.
 #[derive(Clone)]
 pub struct HttpMethodPermissionFilter {
     http_method_actions: HashMap<String, String>,
@@ -32,6 +50,12 @@ impl HttpMethodPermissionFilter {
     pub(super) const UPDATE_ACTION: &'static str = "update";
     pub(super) const DELETE_ACTION: &'static str = "delete";
 
+    /// Returns the table that maps an HTTP method to a permission action.
+    ///
+    /// The keys are the methods in lower case, as the filter looks them up, and
+    /// the values are the actions appended to a permission. The default table
+    /// maps `get` and `head` and `options` and `trace` to `read`, `post` and
+    /// `mkcol` to `create`, `put` to `update`, and `delete` to `delete`.
     pub fn get_http_method_actions(&self) -> &HashMap<String, String> {
         &self.http_method_actions
     }
@@ -66,22 +90,26 @@ impl AccessControlFilterExt for HttpMethodPermissionFilter {
         &self,
         request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        mapped_value: Option<Object>,
+        mut mapped_value: Option<AnyValue>,
     ) -> bool {
         let perms = mapped_value
-            .as_ref()
-            .map(|value| value.as_list_str().unwrap_or_default())
-            .unwrap_or_default()
-            .iter()
-            .map(ToString::to_string)
-            .collect();
+            .as_mut()
+            .and_then(|value| value.as_mut_vec())
+            .map(|values| {
+                values
+                    .drain(..)
+                    .into_iter()
+                    .filter_map(|value| value.into_string())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
 
         // append the http action to the end of the permissions and then back to super
         let action = self.get_http_method_action(request);
         let resolved_perms = self.build_permissions(perms, &action);
 
         self.permissions_authorization_filter
-            .is_access_allowed(request, response, Some(Object::ListStr(resolved_perms)))
+            .is_access_allowed(request, response, Some(AnyValue::from(resolved_perms)))
             .await
     }
 
@@ -89,7 +117,7 @@ impl AccessControlFilterExt for HttpMethodPermissionFilter {
         &self,
         request: &mut dyn HttpRequest,
         response: &mut dyn HttpResponse,
-        mapped_value: Option<Object>,
+        mapped_value: Option<AnyValue>,
     ) -> bool {
         self.permissions_authorization_filter
             .on_access_denied(request, response, mapped_value)

@@ -104,7 +104,10 @@ impl AccessDecisionManager for DefaultAccessDecisionManager {
 
         let authorities = authorities_of_authentication(authentication);
 
-        if self.comparison_type.evaluate_access(&required, &authorities) {
+        if self
+            .comparison_type
+            .evaluate_access(&required, &authorities)
+        {
             Ok(())
         } else {
             Err(state_machine_error(
@@ -127,7 +130,7 @@ impl AccessDecisionManager for DefaultAccessDecisionManager {
 /// # Arguments
 /// * `authentication` - the authentication value
 pub fn authorities_of_authentication(authentication: &AnyValue) -> HashSet<String> {
-    if let Some(authorities) = authentication.as_ref_value::<HashSet<String>>() {
+    if let Some(authorities) = authentication.as_value::<HashSet<String>>() {
         return authorities.clone();
     }
 
@@ -191,4 +194,3 @@ mod tests {
         assert!(decide(ComparisonType::Majority, &["a", "b", "c"], &["a"]).is_err());
     }
 }
-

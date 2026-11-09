@@ -379,12 +379,20 @@ where
 
         let future = async {
             // The guard is what keeps the hook of the framework in charge of the
-            // panics of this startup: it holds the flag while it is alive and
+            // panics of this startup: it holds the count while it is alive and
             // releases it when the startup ends, whether it ends well or unwinds.
             // The binding therefore has to live for the whole startup — `let _ =`
             // would drop it at the end of this statement, and the hook of the
             // standard library would report the panic again.
-            let _startup = crate::diagnostics::startup_panic::StartupPanicGuard::new();
+            //
+            // The startup ends before the server is awaited, not when `run`
+            // returns: a server answers requests for the rest of the life of the
+            // process, so a guard held across it would silence every panic of the
+            // process — of a request handler, of a background task, of a test
+            // thread — for good. `release` is called right before serving, and a
+            // panic raised before it still reaches `handle_run_panic` through
+            // `take_recorded`.
+            let mut startup_guard = crate::diagnostics::startup_panic::StartupPanicGuard::new();
             APPLICATION_SHUTDOWN_HOOK.get_or_init(|| Default::default());
 
             // Start
@@ -423,7 +431,14 @@ where
                 self.send_event(|handlers| handlers.ready(context.as_mut(), startup.ready()));
             }
 
-            self.run_web_server(environment.as_ref(), context).await?;
+            // Everything the startup can fail on has happened: the context is
+            // refreshed, the routes are built and the beans are resolved. The
+            // guard is handed to the server so it is released once the router is
+            // built and the server is about to answer requests: from there on a
+            // panic is an ordinary panic again, and it is the hook of the standard
+            // library that prints it.
+            self.run_web_server(environment.as_ref(), context, &mut startup_guard)
+                .await?;
             ApplicationResult::<()>::Ok(())
         };
 
@@ -435,10 +450,25 @@ where
     }
 
     /// Binds the web server to the specified environment and context.
+    ///
+    /// The `startup_guard` is released right before the server is awaited, which
+    /// is where the startup of the application ends: every step that can fail on
+    /// a panic has run by then, and the panics of the requests the server answers
+    /// have to reach the hook of the standard library instead of being kept quiet.
+    ///
+    /// # Arguments
+    ///
+    /// * `environment` - The environment the address, the port and the TLS
+    ///   settings are read from.
+    /// * `context` - The refreshed context the router and its services are built
+    ///   from.
+    /// * `startup_guard` - The guard that keeps the hook of the framework in
+    ///   charge of the panics of the startup.
     async fn run_web_server(
         &mut self,
         environment: &dyn ConfigurableEnvironment,
         mut ctx: Box<dyn ConfigurableApplicationContext>,
+        startup_guard: &mut crate::diagnostics::startup_panic::StartupPanicGuard,
     ) -> ApplicationResult<()> {
         let port = environment
             .get_property_or_default("next.server.port", "11000")
@@ -480,6 +510,10 @@ where
             let new_router = Router::new();
             router = new_router.nest(&context_path, router);
         }
+
+        // The router is built, the chain definitions of the application are
+        // parsed and the filters are resolved: the startup is over.
+        startup_guard.release();
 
         // TLS is used when it is enabled for the environment, which requires
         // the crate to be built with its TLS support.

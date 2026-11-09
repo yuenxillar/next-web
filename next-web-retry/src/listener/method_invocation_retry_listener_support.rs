@@ -78,10 +78,10 @@ impl<L> MethodInvocationRetryListenerSupport<L> {
 fn invocation_from_context(context: &dyn RetryContext) -> Option<MethodInvocation> {
     let method = context
         .get_attribute(METHOD)
-        .and_then(|value| value.as_string())?;
+        .and_then(|value| value.to_owned_string())?;
     let arguments = context
         .get_attribute(METHOD_ARGS)
-        .and_then(|value| value.as_ref_value::<Args>().cloned())
+        .and_then(|value| value.as_value::<Args>().cloned())
         .map(|args| args.get_args().to_vec())
         .unwrap_or_default();
     let label = context.get_name();

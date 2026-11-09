@@ -1,5 +1,13 @@
+//! Shiro's `DelegatingSubject` for a web call: the subject a request is served
+//! as.
+//!
+//! Every operation is delegated to the core [`DelegatingSubject`], which holds
+//! the principals, the session and the security manager; this type adds the
+//! request and the response of the call.
+
 use std::sync::Arc;
 
+use next_web_core::any::AnyValue;
 use next_web_core::http::{HttpRequest, HttpResponse};
 use next_web_core::{Required, async_trait, error::IllegalStateError};
 
@@ -13,7 +21,6 @@ use crate::{
             principal_collection::PrincipalCollection,
             support::delegating_subject::{DelegatingSubject, DelegatingSubjectSupport},
         },
-        util::object::Object,
     },
     web::{
         mgt::web_security_manager::WebSecurityManager,
@@ -22,14 +29,32 @@ use crate::{
     },
 };
 
+/// The request attribute a web subject is bound to.
 pub const DEFAULT_WEB_DELEGATING_SUBJECT_KEY: &str = "DefaultWebDelegatingSubject";
 
+/// The subject a web call is served as.
+///
+/// The principals, the authenticated flag, the session and the security manager
+/// are kept by the core [`DelegatingSubject`] this type wraps; the request and
+/// the response of the call are attached afterwards, when the call is bound to
+/// its subject. A subject that has not been attached yet still answers every
+/// authorization question — it simply cannot write a cookie.
 #[derive(Clone)]
 pub struct WebDelegatingSubject {
     delegating_subject: DelegatingSubject,
 }
 
 impl WebDelegatingSubject {
+    /// Builds the subject of a call.
+    ///
+    /// # Arguments
+    ///
+    /// * `principals` - The identities of the subject, when it has any.
+    /// * `authenticated` - Whether the identities were proven by a login.
+    /// * `host` - The host the subject connected from, when it is known.
+    /// * `session` - The session the call was resolved to, when it has one.
+    /// * `session_creation_enabled` - Whether the subject may start a session.
+    /// * `security_manager` - The manager the subject works through.
     pub fn new(
         principals: Option<Arc<dyn PrincipalCollection>>,
         authenticated: bool,
@@ -49,6 +74,11 @@ impl WebDelegatingSubject {
         Self { delegating_subject }
     }
 
+    /// Builds the context a session of this subject is started from.
+    ///
+    /// The host of the subject is carried over when it is not empty, so the
+    /// session records where the subject came from; the identifier is left to the
+    /// manager, which assigns one when the session is created.
     pub fn create_session_context(&self) -> DefaultWebSessionContext {
         let mut wsc = DefaultWebSessionContext::new(Default::default());
 
@@ -73,6 +103,11 @@ impl WebDelegatingSubject {
 }
 
 impl WebDelegatingSubject {
+    /// Rehydrates an assumed identity from the session of this invocation.
+    pub(crate) async fn restore_run_as_identity(&mut self) {
+        self.delegating_subject.restore_run_as_identity().await;
+    }
+
     /// Gives the subject the request and the response of its call.
     ///
     /// # Arguments
@@ -118,7 +153,7 @@ impl DelegatingSubjectSupport for WebDelegatingSubject {
 
 #[async_trait]
 impl Subject for WebDelegatingSubject {
-    async fn get_principal(&self) -> Option<&Object> {
+    async fn get_principal(&self) -> Option<&AnyValue> {
         self.delegating_subject.get_principal().await
     }
 
@@ -150,6 +185,16 @@ impl Subject for WebDelegatingSubject {
         self.delegating_subject.check_permissions(permissions).await
     }
 
+    async fn is_permitted_any(&self, permissions: &[&str]) -> bool {
+        self.delegating_subject.is_permitted_any(permissions).await
+    }
+
+    async fn check_any_permissions(&self, permissions: &[&str]) -> Result<(), AuthorizationError> {
+        self.delegating_subject
+            .check_any_permissions(permissions)
+            .await
+    }
+
     async fn has_role(&self, role: &str) -> bool {
         self.delegating_subject.has_role(role).await
     }
@@ -164,6 +209,14 @@ impl Subject for WebDelegatingSubject {
 
     async fn check_roles(&self, roles: &[&str]) -> Result<(), AuthorizationError> {
         self.delegating_subject.check_roles(roles).await
+    }
+
+    async fn has_any_roles(&self, roles: &[&str]) -> bool {
+        self.delegating_subject.has_any_roles(roles).await
+    }
+
+    async fn check_any_roles(&self, roles: &[&str]) -> Result<(), AuthorizationError> {
+        self.delegating_subject.check_any_roles(roles).await
     }
 
     fn get_session(&self) -> Option<&Arc<dyn Session>> {
@@ -199,7 +252,11 @@ impl Subject for WebDelegatingSubject {
         self.delegating_subject
             .clear_run_as_identities_internal()
             .await;
-        let result = self.delegating_subject.security_manager.logout(self, req, resp).await;
+        let result = self
+            .delegating_subject
+            .security_manager
+            .logout(self, req, resp)
+            .await;
         self.delegating_subject._logout().await?;
         result
     }

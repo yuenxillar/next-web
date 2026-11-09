@@ -177,6 +177,7 @@ simple_asn1 = { version = "0.6.4" }
 # CBOR and COSE, the encodings a Web Authentication ceremony carries
 ciborium = { version = "0.2.2" }
 coset    = { version = "0.4.2" }
+zip     =  { version = "9.5.0" }
 
 # data
 rbs = { version = "4.6.2" }
@@ -184,6 +185,7 @@ rbatis = { version = "4.8.1" }
 rbdc = { version = "4.6.1", default-features = false }
 rbdc-pg = { version = "4.6.2" }
 rbdc-mysql = { version = "4.6.1" }
+sqlx = { version = "0.9", features = ["runtime-tokio"] }
 rbdc-pool-fast = { version = "4.6.1" }
 
 mongodb = { version = "3.2.0", features = ["zstd-compression"] }

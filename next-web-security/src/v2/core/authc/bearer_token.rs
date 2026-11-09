@@ -1,11 +1,19 @@
-use crate::core::{
-    authc::{
-        authentication_token::AuthenticationToken,
-        host_authentication_token::HostAuthenticationToken,
-    },
-    util::object::Object,
+//! The token of a bearer request: an opaque string that names and proves the
+//! caller at once.
+
+use next_web_core::any::AnyValue;
+
+use crate::core::authc::{
+    authentication_token::AuthenticationToken, host_authentication_token::HostAuthenticationToken,
 };
 
+/// A token that carries an opaque string instead of a user name and a password.
+///
+/// The string is both the principal and the credential, because a bearer token
+/// is minted by a party that has already checked the caller: the realm only
+/// looks it up. The `Display` output masks the middle of the string, so a token
+/// that reaches a log does not expose a credential that stays valid until it
+/// expires.
 #[derive(Clone)]
 pub struct BearerToken {
     token: String,
@@ -13,22 +21,29 @@ pub struct BearerToken {
 }
 
 impl BearerToken {
+    /// Creates a token from the string a request carried.
+    ///
+    /// # Arguments
+    ///
+    /// * `token` - The opaque string of the request.
+    /// * `host` - The host the request came from, when the caller knows it.
     pub fn new(token: String, host: Option<String>) -> Self {
         Self { token, host }
     }
 
+    /// Returns the opaque string of the token.
     pub fn get_token(&self) -> &str {
         &self.token
     }
 }
 
 impl AuthenticationToken for BearerToken {
-    fn get_principal(&self) -> Object {
-        Object::Str(self.token.clone())
+    fn get_principal(&self) -> AnyValue {
+        AnyValue::String(self.token.clone())
     }
 
-    fn get_credentials(&self) -> Option<Object> {
-        Some(Object::Str(self.token.clone()))
+    fn get_credentials(&self) -> Option<AnyValue> {
+        Some(AnyValue::String(self.token.clone()))
     }
 }
 

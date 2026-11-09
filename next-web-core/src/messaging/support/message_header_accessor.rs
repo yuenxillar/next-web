@@ -220,13 +220,13 @@ impl MessageHeaderAccessor {
 
     /// Get ID.
     pub fn get_id(&self) -> Option<String> {
-        self.get_header("id").and_then(|v| v.as_string())
+        self.get_header("id").and_then(|v| v.to_owned_string())
     }
 
     /// Get timestamp.
     pub fn get_timestamp(&self) -> Option<u64> {
         self.get_header("timestamp").and_then(|value| {
-            if let Some(ts) = value.as_string() {
+            if let Some(ts) = value.to_owned_string() {
                 ts.parse().ok()
             } else if let Some(ts) = value.as_u64() {
                 Some(ts)
@@ -247,7 +247,7 @@ impl MessageHeaderAccessor {
     /// Get content type.
     pub fn get_content_type(&self) -> Option<&MimeType> {
         self.get_header("contentType")
-            .and_then(|v| v.as_ref_value::<MimeType>())
+            .and_then(|v| v.as_value::<MimeType>())
     }
 
     /// Set reply channel name.

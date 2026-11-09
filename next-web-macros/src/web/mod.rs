@@ -12,6 +12,9 @@ pub mod pre_authorize;
 pub mod routing;
 pub mod scheduled;
 
+#[cfg(feature = "v2-security")]
+pub(crate) mod v2_security;
+
 mod attrs;
 
 #[cfg(test)]

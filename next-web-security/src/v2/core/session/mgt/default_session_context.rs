@@ -1,11 +1,24 @@
+//! Shiro's `DefaultSessionContext`: a session context backed by a string-keyed
+//! map.
+//!
+//! It is the context a manager fills in before it asks a factory for a session.
+//! The host and the identifier are kept under fixed keys beside the values of the
+//! request, so a caller can hand over whatever it knows and the factory can read
+//! back the parts it needs.
+
 use std::collections::HashMap;
 
-use next_web_core::Required;
+use next_web_core::{Required, any::AnyValue};
 
-use crate::core::{session::SessionId, util::map_context::MapContext, util::object::Object};
+use crate::core::{session::SessionId, util::map_context::MapContext};
 
 use super::session_context::SessionContext;
 
+/// A session context whose values live in a map.
+///
+/// The map is a [`MapContext`], so the host and the identifier sit beside the
+/// application values and a caller can read any of them back. Cloning the context
+/// copies the map, and the two copies are then independent.
 #[derive(Clone)]
 pub struct DefaultSessionContext
 where
@@ -19,7 +32,12 @@ impl DefaultSessionContext {
 
     const SESSION_ID: &str = stringify!(format!("{}.SESSION_ID", std::any::type_name::<Self>()));
 
-    pub fn new(map: HashMap<String, Object>) -> Self {
+    /// Creates a context that starts from the given values.
+    ///
+    /// # Arguments
+    ///
+    /// * `map` - The initial values, keyed by name.
+    pub fn new(map: HashMap<String, AnyValue>) -> Self {
         Self {
             map_context: MapContext::new(map),
         }
@@ -48,45 +66,44 @@ impl SessionContext for DefaultSessionContext {
         let host = host.trim();
         if !host.is_empty() {
             self.map_context
-                .insert(Self::HOST.to_string(), Object::Str(host.to_string()));
+                .insert(Self::HOST.to_string(), AnyValue::String(host.to_string()));
         }
     }
 
     fn get_host(&self) -> Option<&str> {
         self.map_context
             .get(Self::HOST)
-            .map(Object::as_str)
-            .unwrap_or_default()
+            .and_then(AnyValue::as_str)
     }
 
     fn set_session_id(&mut self, session_id: SessionId) {
         self.map_context.insert(
             Self::SESSION_ID.to_string(),
-            Object::Obj(Box::new(session_id)),
+            AnyValue::BoxedValue(Box::new(session_id)),
         );
     }
 
     fn get_session_id(&self) -> Option<&SessionId> {
+        // The identifier is stored as a boxed value, so it is borrowed back as
+        // the type it was stored as rather than read as a value of the type the
+        // caller names: cloning it out on every read would copy the identifier
+        // of every request.
         self.map_context
             .get(Self::SESSION_ID)
-            .map(Object::to_value)
-            .unwrap_or_default()
+            .and_then(AnyValue::as_value::<SessionId>)
     }
 
-    fn put_all(&mut self, values: Vec<(String, Object)>) {
+    fn put_all(&mut self, values: Vec<(String, AnyValue)>) {
         self.map_context.extend(values);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use next_web_core::Required;
+    use next_web_core::{Required, any::AnyValue};
 
     use super::DefaultSessionContext;
-    use crate::core::{
-        session::{SessionId, mgt::session_context::SessionContext},
-        util::object::Object,
-    };
+    use crate::core::session::{SessionId, mgt::session_context::SessionContext};
 
     #[test]
     fn the_host_and_the_session_id_are_readable() {
@@ -113,16 +130,22 @@ mod tests {
     fn the_values_of_a_context_are_merged_into_it() {
         let mut context = DefaultSessionContext::default();
         context.put_all(vec![
-            ("first".to_string(), Object::Str("a".to_string())),
-            ("second".to_string(), Object::Int(2)),
+            ("first".to_string(), AnyValue::String("a".to_string())),
+            (
+                "second".to_string(),
+                AnyValue::Number(next_web_core::any::Number::Int(2)),
+            ),
         ]);
 
         assert_eq!(
-            context.get_object().get("first").and_then(Object::as_str),
+            context.get_object().get("first").and_then(AnyValue::as_str),
             Some("a")
         );
         assert_eq!(
-            context.get_object().get("second").and_then(Object::as_int),
+            context
+                .get_object()
+                .get("second")
+                .and_then(AnyValue::as_u64),
             Some(2)
         );
     }

@@ -12,6 +12,13 @@
 //! integration (the filter chain, the session cookie, the HTTP filters) on top of
 //! it. An application that only authenticates a token, or only asks whether a
 //! subject holds a role, builds with `--no-default-features --features v2`.
+//!
+//! The dependencies follow the same split. A crate that only one tree uses is
+//! optional and is pulled by the feature of that tree: the ASN.1 reader of the
+//! X.509 provider and the singletons of a standalone context are `v1`'s, and the
+//! SHA-1 of `SimpleHash` and the AEAD of a realm's cache are `v2`'s. A `v2` build
+//! therefore resolves neither `simple_asn1` nor the `num-bigint` subtree it
+//! pulls, and a `v1` build carries none of the cryptography of the caches.
 
 #[cfg(all(feature = "v1", feature = "v2"))]
 compile_error!(

@@ -18,5 +18,6 @@ pub use pattern_match::PatternMatchUtils;
 pub use string::StringUtils;
 pub use web::WebUtils;
 
+pub use dashmap;
 pub use form_urlencoded;
 pub use indexmap;
