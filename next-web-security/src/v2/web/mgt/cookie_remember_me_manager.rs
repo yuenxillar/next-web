@@ -85,8 +85,8 @@ impl CookieRememberMeManager {
     /// # Arguments
     ///
     /// * `cookie` - The cookie to copy the attributes from.
-    pub fn set_cookie<T: Cookie + 'static>(&mut self, cookie: T) {
-        self.cookie = Arc::new(cookie);
+    pub fn set_cookie(&mut self, cookie: Arc<dyn Cookie>) {
+        self.cookie = cookie;
     }
 
     /// Enables or disables the `Secure` attribute on the remember-me cookie.

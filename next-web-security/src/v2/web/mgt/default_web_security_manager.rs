@@ -9,7 +9,7 @@
 use std::{any::Any, fmt::Display, sync::Arc};
 
 use next_web_core::{
-    async_trait,
+    Required, async_trait,
     http::{HttpRequest, HttpResponse},
 };
 
@@ -24,11 +24,20 @@ use crate::{
             authorization_error::AuthorizationError, authorizer::Authorizer,
             modular_realm_authorizer::ModularRealmAuthorizer, permission::Permission,
         },
-        cache::default_cache_manager::DefaultCacheManager,
-        event::support::default_event_bus::DefaultEventBus,
+        cache::{
+            cache_manager_aware::CacheManagerAware,
+            default_cache_manager::DefaultCacheManager,
+        },
+        event::{
+            event_bus_aware::EventBusAware,
+            support::default_event_bus::DefaultEventBus,
+        },
         mgt::{
             default_security_manager::DefaultSecurityManager,
-            default_subject_dao::DefaultSubjectDAO, security_manager::SecurityManager,
+            default_subject_dao::DefaultSubjectDAO,
+            remember_me_manager::RememberMeManager,
+            security_manager::SecurityManager,
+            sessions_security_manager::SessionsSecurityManager,
         },
         realm::{Realm, simple_account_realm::SimpleAccountRealm},
         session::{
@@ -138,6 +147,10 @@ impl Realm for WebRealm {
     ) -> Option<Box<dyn AuthenticationInfo>> {
         self.0.authentication_info(token).await
     }
+
+    async fn is_principal_active(&self, principals: &dyn PrincipalCollection) -> bool {
+        self.0.is_principal_active(principals).await
+    }
 }
 
 impl crate::core::cache::cache_manager_aware::CacheManagerAware<DefaultCacheManager> for WebRealm {
@@ -167,6 +180,118 @@ impl DefaultWebSecurityManager {
             .default_security_manager
             .set_realms(realms.into_iter().map(WebRealm::from).collect());
         manager
+    }
+
+    /// Builds a web security manager the way Shiro's
+    /// `AbstractShiroConfiguration` does: with an authenticator, an authorizer,
+    /// the realms, a web session manager, an event bus and an optional cache
+    /// manager.
+    ///
+    /// The realms are adapted through [`WebRealm`], which erases their concrete
+    /// types; a realm that needs a cache manager or an event bus configures them
+    /// before it is passed here.
+    ///
+    /// # Arguments
+    ///
+    /// * `authenticator` - The authenticator of the application.
+    /// * `authorizer` - The authorizer of the application.
+    /// * `realms` - The realms of the application, at least one.
+    /// * `session_manager` - The web session manager of the application.
+    /// * `event_bus` - The event bus of the application.
+    /// * `cache_manager` - The cache manager of the application, when it has one.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the realm list is empty.
+    pub fn from_components(
+        authenticator: ModularRealmAuthenticator,
+        authorizer: ModularRealmAuthorizer,
+        realms: Vec<Arc<dyn Realm>>,
+        session_manager: DefaultWebSessionManager,
+        event_bus: DefaultEventBus,
+        cache_manager: Option<DefaultCacheManager>,
+    ) -> Self {
+        let sessions_security_manager = SessionsSecurityManager::from_components(
+            authenticator,
+            authorizer,
+            realms.into_iter().map(WebRealm::from).collect(),
+            session_manager,
+            event_bus,
+            cache_manager,
+        );
+
+        let mut manager = Self::default();
+        manager
+            .default_security_manager
+            .set_sessions_security_manager(sessions_security_manager);
+        manager
+    }
+
+    /// Replaces the realms of the application.
+    ///
+    /// The realms are adapted through [`WebRealm`]; a realm that needs a cache
+    /// manager or an event bus configures them before it is passed here.
+    ///
+    /// # Arguments
+    ///
+    /// * `realms` - The realms of the application, at least one.
+    pub fn set_realms(&mut self, realms: Vec<Arc<dyn Realm>>) {
+        self.default_security_manager
+            .set_realms(realms.into_iter().map(WebRealm::from).collect());
+    }
+
+    /// Sets the authenticator of the application.
+    pub fn set_authenticator(&mut self, authenticator: ModularRealmAuthenticator) {
+        self.default_security_manager
+            .get_mut_sessions_security_manager()
+            .get_mut_object()
+            .get_mut_object()
+            .set_authenticator(authenticator);
+    }
+
+    /// Sets the authorizer of the application.
+    pub fn set_authorizer(&mut self, authorizer: ModularRealmAuthorizer) {
+        self.default_security_manager
+            .get_mut_sessions_security_manager()
+            .get_mut_object()
+            .set_authorizer(authorizer);
+    }
+
+    /// Sets the subject factory of the application.
+    pub fn set_subject_factory(&mut self, subject_factory: DefaultWebSubjectFactory) {
+        self.default_security_manager
+            .set_subject_factory(subject_factory);
+    }
+
+    /// Sets the remember-me manager of the application.
+    pub fn set_remember_me_manager<M>(&mut self, remember_me_manager: M)
+    where
+        M: RememberMeManager + 'static,
+    {
+        self.default_security_manager
+            .set_remember_me_manager(remember_me_manager);
+    }
+
+    /// Sets the event bus of the application.
+    pub fn set_event_bus(&mut self, event_bus: DefaultEventBus) {
+        self.default_security_manager
+            .get_mut_sessions_security_manager()
+            .get_mut_object()
+            .get_mut_object()
+            .get_mut_object()
+            .get_mut_object()
+            .set_event_bus(event_bus);
+    }
+
+    /// Sets the cache manager of the application.
+    pub fn set_cache_manager(&mut self, cache_manager: DefaultCacheManager) {
+        self.default_security_manager
+            .get_mut_sessions_security_manager()
+            .get_mut_object()
+            .get_mut_object()
+            .get_mut_object()
+            .get_mut_object()
+            .set_cache_manager(cache_manager);
     }
 
     /// Configures the stable AES-256 key used by remember-me cookies.
@@ -222,7 +347,7 @@ impl DefaultWebSecurityManager {
 
         self.default_security_manager
             .subject_dao
-            .set_session_storage_evaluator(web_evaluator);
+            .set_session_storage_evaluator(Arc::new(web_evaluator));
     }
 
     /// Replaces the DAO that saves and restores the state of a subject.

@@ -1,6 +1,10 @@
 //! Shiro's in-memory realm: accounts, their roles, and their permissions.
 
-use std::{any::Any, collections::HashMap, sync::Arc};
+use std::{
+    any::Any,
+    collections::HashMap,
+    sync::{Arc, RwLock},
+};
 
 use next_web_core::{any::AnyValue, async_trait};
 
@@ -21,6 +25,7 @@ use crate::core::{
         authorizer::Authorizer,
         permission::{
             Permission, permission_resolver::PermissionResolver,
+            role_permission_resolver::RolePermissionResolver,
             wildcard_permission_resolver::WildcardPermissionResolver,
         },
         simple_authorization_info::SimpleAuthorizationInfo,
@@ -215,7 +220,8 @@ impl SimpleAccount {
 pub struct SimpleAccountRealm {
     name: String,
     accounts: HashMap<String, SimpleAccount>,
-    permission_resolver: Arc<dyn PermissionResolver>,
+    permission_resolver: Arc<RwLock<Arc<dyn PermissionResolver>>>,
+    role_permission_resolver: Arc<RwLock<Option<Arc<dyn RolePermissionResolver>>>>,
     credentials_matcher: Arc<dyn CredentialsMatcher>,
 }
 
@@ -230,7 +236,10 @@ impl SimpleAccountRealm {
         Self {
             name: name.to_string(),
             accounts: HashMap::new(),
-            permission_resolver: Arc::new(WildcardPermissionResolver::default()),
+            permission_resolver: Arc::new(RwLock::new(Arc::new(
+                WildcardPermissionResolver::default(),
+            ))),
+            role_permission_resolver: Arc::new(RwLock::new(None)),
             // A realm that is given no matcher compares the credentials as they
             // are stored, which is what Shiro's `SimpleCredentialsMatcher` does.
             credentials_matcher: Arc::new(SimpleCredentialsMatcher::default()),
@@ -243,16 +252,46 @@ impl SimpleAccountRealm {
     ///
     /// * `permission_resolver` - The resolver of the realm.
     pub fn with_permission_resolver(
-        mut self,
+        self,
         permission_resolver: Arc<dyn PermissionResolver>,
     ) -> Self {
-        self.permission_resolver = permission_resolver;
+        *self
+            .permission_resolver
+            .write()
+            .expect("the resolver lock is not poisoned") = permission_resolver;
         self
     }
 
     /// Returns the resolver that turns a permission string into a permission.
-    pub fn permission_resolver(&self) -> &dyn PermissionResolver {
-        self.permission_resolver.as_ref()
+    pub fn permission_resolver(&self) -> Arc<dyn PermissionResolver> {
+        self.permission_resolver
+            .read()
+            .expect("the resolver lock is not poisoned")
+            .clone()
+    }
+
+    /// Sets the resolver that expands the permissions of a role.
+    ///
+    /// # Arguments
+    ///
+    /// * `role_permission_resolver` - The resolver of the permissions of a role.
+    pub fn with_role_permission_resolver(
+        self,
+        role_permission_resolver: Arc<dyn RolePermissionResolver>,
+    ) -> Self {
+        *self
+            .role_permission_resolver
+            .write()
+            .expect("the resolver lock is not poisoned") = Some(role_permission_resolver);
+        self
+    }
+
+    /// Returns the resolver that expands the permissions of a role.
+    pub fn role_permission_resolver(&self) -> Option<Arc<dyn RolePermissionResolver>> {
+        self.role_permission_resolver
+            .read()
+            .expect("the resolver lock is not poisoned")
+            .clone()
     }
 
     /// Sets how the submitted credentials are compared with the stored ones.
@@ -357,10 +396,25 @@ impl SimpleAccountRealm {
             return false;
         };
 
-        account.permissions.iter().any(|granted| {
-            self.permission_resolver
+        let directly_granted = account.permissions.iter().any(|granted| {
+            self.permission_resolver()
                 .resolve_permission(granted)
                 .implies(permission)
+        });
+
+        if directly_granted {
+            return true;
+        }
+
+        let Some(role_permission_resolver) = self.role_permission_resolver() else {
+            return false;
+        };
+
+        account.roles.iter().any(|role| {
+            role_permission_resolver
+                .resolve_permissions_in_role(role)
+                .iter()
+                .any(|granted| granted.implies(permission))
         })
     }
 }
@@ -393,6 +447,20 @@ impl Realm for SimpleAccountRealm {
 
     fn as_authorizer(&self) -> Option<Arc<dyn Authorizer>> {
         Some(Arc::new(self.clone()))
+    }
+
+    fn set_permission_resolver(&self, resolver: Arc<dyn PermissionResolver>) {
+        *self
+            .permission_resolver
+            .write()
+            .expect("the resolver lock is not poisoned") = resolver;
+    }
+
+    fn set_role_permission_resolver(&self, resolver: Arc<dyn RolePermissionResolver>) {
+        *self
+            .role_permission_resolver
+            .write()
+            .expect("the resolver lock is not poisoned") = Some(resolver);
     }
 
     async fn authentication_info(
@@ -448,6 +516,23 @@ impl Realm for SimpleAccountRealm {
 
         Ok(Box::new(info))
     }
+
+    async fn is_principal_active(&self, principals: &dyn PrincipalCollection) -> bool {
+        let Some(username) = principals
+            .get_primary_principal()
+            .and_then(AnyValue::as_str)
+        else {
+            return false;
+        };
+
+        let Some(account) = self.accounts.get(username) else {
+            return false;
+        };
+
+        !account.is_disabled()
+            && !account.is_locked()
+            && !account.are_credentials_expired()
+    }
 }
 
 impl Authorizer for SimpleAccountRealm {
@@ -466,7 +551,7 @@ impl Authorizer for SimpleAccountRealm {
     ) -> bool {
         self.is_permitted(
             principal,
-            self.permission_resolver
+            self.permission_resolver()
                 .resolve_permission(permission)
                 .as_ref(),
         )
@@ -757,5 +842,19 @@ mod tests {
                 .check_roles(Some(principals.as_ref()), &["guest", "admin"])
                 .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn a_remembered_principal_is_active_only_for_an_enabled_account() {
+        let mut realm = realm();
+        realm.add_account(SimpleAccount::new("disabled").with_disabled());
+        realm.add_account(SimpleAccount::new("locked").with_locked());
+        realm.add_account(SimpleAccount::new("expired").with_credentials_expired());
+
+        assert!(realm.is_principal_active(principals("root").as_ref()).await);
+        assert!(!realm.is_principal_active(principals("nobody").as_ref()).await);
+        assert!(!realm.is_principal_active(principals("disabled").as_ref()).await);
+        assert!(!realm.is_principal_active(principals("locked").as_ref()).await);
+        assert!(!realm.is_principal_active(principals("expired").as_ref()).await);
     }
 }

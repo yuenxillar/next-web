@@ -15,19 +15,15 @@ use std::{
 use axum::{Router, routing::get};
 use next_web::{
     Application, ConfigurableApplicationContext, NextWebApplication,
-    core::{any::AnyValue, util::indexmap::IndexMap},
+    core::any::AnyValue,
     macros::bind::singleton,
 };
 use next_web_security::{
-    core::realm::simple_account_realm::{SimpleAccount, SimpleAccountRealm},
-    web::{
-        autoconfigure::V2WebSecurityAutoConfiguration,
-        filter_proxy_configure::FilterProxyConfigure,
-        mgt::{
-            default_web_security_manager::DefaultWebSecurityManager,
-            web_security_manager::WebSecurityManager,
-        },
+    core::realm::{
+        Realm,
+        simple_account_realm::{SimpleAccount, SimpleAccountRealm},
     },
+    web::config::default_filter_chain_definition::DefaultFilterChainDefinition,
 };
 use reqwest::{Client, StatusCode, redirect::Policy};
 use tokio::net::TcpStream;
@@ -48,10 +44,9 @@ impl Application for TestApplication {
     }
 }
 
-/// The security configuration the application declares. The auto-configuration
-/// of the tree finds it and installs the proxy; there is no `register` call.
+/// The realm the application declares.
 #[singleton]
-fn security_configuration() -> V2WebSecurityAutoConfiguration {
+fn account_realm() -> Arc<dyn Realm> {
     let mut realm = SimpleAccountRealm::with_name("autoConfigurationRealm");
     realm.add_account(
         SimpleAccount::new("root")
@@ -59,21 +54,16 @@ fn security_configuration() -> V2WebSecurityAutoConfiguration {
             .with_role("admin"),
     );
 
-    let mut chains = IndexMap::new();
-    chains.insert("/login.jsp".to_string(), "authc".to_string());
-    chains.insert("/admin".to_string(), "roles[admin]".to_string());
-    chains.insert("/**".to_string(), "anon".to_string());
+    Arc::new(realm)
+}
 
-    let mut configure = FilterProxyConfigure::default();
-    configure.set_login_url("/login.jsp");
-    configure.set_success_url("/home");
-    configure.set_unauthorized_url("/forbidden");
-    configure.set_filter_chain_definition_map(chains);
-
-    V2WebSecurityAutoConfiguration::with_shared_manager(
-        Arc::new(DefaultWebSecurityManager::from(realm)) as Arc<dyn WebSecurityManager>,
-        configure,
-    )
+/// The chains the application declares.
+#[singleton(eager_create)]
+fn default_filter_chain_definition() -> DefaultFilterChainDefinition {
+    DefaultFilterChainDefinition::default()
+        .add_path_definition("/login.jsp", "authc")
+        .add_path_definition("/admin", "roles[admin]")
+        .add_path_definition("/**", "anon")
 }
 
 /// Returns an address on the loopback interface that is free right now.
@@ -101,6 +91,18 @@ fn start_application(address: SocketAddr) {
                 (
                     "next.server.port".to_string(),
                     AnyValue::from(address.port().to_string()),
+                ),
+                (
+                    "next.security.login_url".to_string(),
+                    AnyValue::from("/login.jsp"),
+                ),
+                (
+                    "next.security.success_url".to_string(),
+                    AnyValue::from("/home"),
+                ),
+                (
+                    "next.security.unauthorized_url".to_string(),
+                    AnyValue::from("/forbidden"),
                 ),
             ]);
 

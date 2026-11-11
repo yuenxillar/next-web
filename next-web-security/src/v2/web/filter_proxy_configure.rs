@@ -60,6 +60,17 @@ impl FilterProxyConfigure {
         self.filters.insert(name.to_string(), Box::new(filter));
     }
 
+    /// Sets the list of filters that will be executed against every request.
+    ///
+    /// Defaults to [`InvalidRequestFilter`], which blocks known invalid request attacks.
+    ///
+    /// # Arguments
+    ///
+    /// * `global_filters` - The list of filters to execute before specific path filters.
+    pub fn set_global_filters(&mut self, global_filters: Vec<String>) {
+        self.global_filters = global_filters;
+    }
+
     /// Sets the URL of the page that asks for credentials.
     ///
     /// The authentication filters send a client that is not authenticated

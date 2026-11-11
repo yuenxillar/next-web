@@ -25,11 +25,18 @@ use crate::core::{
         authentication_info::AuthenticationInfo, authentication_token::AuthenticationToken,
         credential::credentials_matcher::CredentialsMatcher,
     },
-    authz::authorizer::Authorizer,
+    authz::{
+        authorizer::Authorizer,
+        permission::{
+            permission_resolver::PermissionResolver,
+            role_permission_resolver::RolePermissionResolver,
+        },
+    },
     realm::{
         Realm,
         simple_account_realm::{SimpleAccount, SimpleAccountRealm},
     },
+    subject::principal_collection::PrincipalCollection,
 };
 
 /// Why an ini document could not be read as the accounts of a realm.
@@ -239,11 +246,23 @@ impl Realm for IniRealm {
         Some(Arc::new(self.account_realm.clone()))
     }
 
+    fn set_permission_resolver(&self, resolver: Arc<dyn PermissionResolver>) {
+        self.account_realm.set_permission_resolver(resolver);
+    }
+
+    fn set_role_permission_resolver(&self, resolver: Arc<dyn RolePermissionResolver>) {
+        self.account_realm.set_role_permission_resolver(resolver);
+    }
+
     async fn authentication_info(
         &self,
         token: &dyn AuthenticationToken,
     ) -> Option<Box<dyn AuthenticationInfo>> {
         self.account_realm.authentication_info(token).await
+    }
+
+    async fn is_principal_active(&self, principals: &dyn PrincipalCollection) -> bool {
+        self.account_realm.is_principal_active(principals).await
     }
 }
 

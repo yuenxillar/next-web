@@ -1,216 +1,366 @@
 //! Shiro's `WebSecurityAutoConfiguration`: registers a filter proxy and its
 //! security manager with a Next Web application context.
 
-use std::error::Error;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use next_web_context::{
-    APPLICATION_ENVIRONMENT_SINGLETON_NAME, ApplicationContext, ApplicationContextExt,
-    SECURITY_FILTERS_SINGLETON_NAME,
+    ApplicationContext, ApplicationContextExt, SECURITY_FILTERS_SINGLETON_NAME,
 };
 use next_web_core::env::ConfigurableEnvironment;
 use next_web_core::http::filter::HttpFilter;
-use next_web_core::{Ordered, async_trait, config::AutoConfiguration};
-use next_web_macros::singleton;
-use tracing::{debug, info, warn};
+use next_web_macros::auto_configuration;
 
-use crate::web::{
-    filter_proxy::FilterProxy, filter_proxy_configure::FilterProxyConfigure,
-    mgt::web_security_manager::WebSecurityManager,
+use crate::core::authc::pam::authentication_strategy::{
+    AtLeastOneSuccessfulStrategy, AuthenticationStrategy,
 };
+use crate::core::authc::pam::modular_realm_authenticator::ModularRealmAuthenticator;
+use crate::core::authz::ModularRealmAuthorizer;
+use crate::core::authz::permission::permission_resolver::PermissionResolver;
+use crate::core::authz::permission::role_permission_resolver::RolePermissionResolver;
+use crate::core::cache::default_cache_manager::DefaultCacheManager;
+use crate::core::event::support::default_event_bus::DefaultEventBus;
+use crate::core::mgt::default_subject_dao::DefaultSubjectDAO;
+use crate::core::mgt::session_storage_evaluator::SessionStorageEvaluator;
+use crate::core::realm::Realm;
+use crate::core::realm::simple_account_realm::SimpleAccountRealm;
+use crate::core::session::mgt::eis::memory_session_dao::MemorySessionDAO;
+use crate::core::session::mgt::eis::session_dao::SessionDAO;
+use crate::core::session::mgt::session_factory::SessionFactory;
+use crate::core::session::mgt::simple_session_factory::SimpleSessionFactory;
+use crate::web::config::default_filter_chain_definition::DefaultFilterChainDefinition;
+use crate::web::mgt::cookie_remember_me_manager::CookieRememberMeManager;
+use crate::web::mgt::default_web_security_manager::DefaultWebSecurityManager;
+use crate::web::mgt::default_web_session_storage_evaluator::DefaultWebSessionStorageEvaluator;
+use crate::web::mgt::default_web_subject_factory::DefaultWebSubjectFactory;
+use crate::web::mgt::web_security_manager::WebSecurityManager;
+use crate::web::session::mgt::default_web_session_manager::DefaultWebSessionManager;
+use crate::web::{Cookie, SameSite, SimpleCookie};
 
-/// The name under which this configuration registers its web security manager.
-pub const V2_WEB_SECURITY_MANAGER_SINGLETON_NAME: &str = "v2WebSecurityManager";
+/// The auto-configuration of the web security layer.
+pub struct WebSecurityAutoConfiguration;
 
-/// Registers a v2 filter proxy and manager with a Next Web application context.
-///
-/// The Next Web filter layer runs the registered proxy before Axum routes. The
-/// proxy binds the request's authenticated subject, and [`crate::web::extract::CurrentSubject`]
-/// exposes it to Axum route handlers.
-#[derive(Clone)]
-pub struct V2WebSecurityAutoConfiguration {
-    security_manager: Arc<dyn WebSecurityManager>,
-    filter_proxy: Arc<FilterProxy>,
-}
-
-impl V2WebSecurityAutoConfiguration {
-    /// Builds the v2 web security components and keeps their manager shared.
-    pub fn new<S>(security_manager: S, configure: FilterProxyConfigure) -> Self
-    where
-        S: WebSecurityManager + 'static,
-    {
-        Self::with_shared_manager(Arc::new(security_manager), configure)
+#[auto_configuration(
+    order = i32::MAX - 200,
+    conditional = [Self::application_has_no_security_configuration]
+)]
+impl WebSecurityAutoConfiguration {
+    /// Backs off when the application declares its own v2 configuration or has
+    /// installed its own security filters.
+    fn application_has_no_security_configuration(ctx: &dyn ApplicationContext) -> bool {
+        !ctx.contains_singleton_with_name::<Arc<[Arc<dyn HttpFilter>]>>(
+            SECURITY_FILTERS_SINGLETON_NAME,
+        )
     }
 
-    /// Builds the v2 web security components from a shared manager.
-    pub fn with_shared_manager(
-        security_manager: Arc<dyn WebSecurityManager>,
-        configure: FilterProxyConfigure,
-    ) -> Self {
-        let filter_proxy = Arc::new(FilterProxy::with_shared_manager(
-            security_manager.clone(),
-            configure,
-        ));
+    #[provider(conditional = [missing_self], order = 10)]
+    fn authentication_strategy() -> Arc<dyn AuthenticationStrategy> {
+        Arc::new(AtLeastOneSuccessfulStrategy::default())
+    }
 
-        Self {
-            security_manager,
-            filter_proxy,
+    #[provider(conditional = [missing_self])]
+    fn authenticator(
+        authentication_strategy: Arc<dyn AuthenticationStrategy>,
+    ) -> ModularRealmAuthenticator {
+        ModularRealmAuthenticator::default().with_authentication_strategy(authentication_strategy)
+    }
+
+    #[provider(conditional = [missing_self])]
+    fn authorizer(
+        #[autowired(option)] permission_resolver: Option<Arc<dyn PermissionResolver>>,
+        #[autowired(option)] role_permission_resolver: Option<Arc<dyn RolePermissionResolver>>,
+    ) -> ModularRealmAuthorizer {
+        let mut authorizer = ModularRealmAuthorizer::default();
+
+        if let Some(resolver) = permission_resolver {
+            authorizer.set_permission_resolver(resolver);
         }
+
+        if let Some(resolver) = role_permission_resolver {
+            authorizer.set_role_permission_resolver(resolver);
+        }
+
+        authorizer
     }
 
-    /// Registers this configuration, the manager, and its security filter in
-    /// the application context. Call this while building the application's
-    /// router; Next Web installs the filter layer from the registered context.
-    pub fn register<C>(&self, context: &mut C)
-    where
-        C: ApplicationContext + ?Sized,
-    {
-        let filter: Arc<dyn HttpFilter> = self.filter_proxy.clone();
-        let filters: Arc<[Arc<dyn HttpFilter>]> = Arc::from(vec![filter]);
+    #[provider(conditional = [missing_self])]
+    fn session_storage_evaluator() -> Arc<dyn SessionStorageEvaluator> {
+        Arc::new(DefaultWebSessionStorageEvaluator::default())
+    }
 
-        context.insert_singleton_with_name(filters, SECURITY_FILTERS_SINGLETON_NAME);
-        context.insert_singleton_with_name(
-            self.security_manager.clone(),
-            V2_WEB_SECURITY_MANAGER_SINGLETON_NAME,
+    #[provider(conditional = [missing_self])]
+    fn subject_dao(
+        session_storage_evaluator: Arc<dyn SessionStorageEvaluator>,
+    ) -> DefaultSubjectDAO {
+        let mut subject_dao = DefaultSubjectDAO::default();
+        subject_dao.set_session_storage_evaluator(session_storage_evaluator);
+
+        subject_dao
+    }
+
+    #[provider(conditional = [missing_self])]
+    fn subject_factory() -> DefaultWebSubjectFactory {
+        DefaultWebSubjectFactory::default()
+    }
+
+    #[provider(conditional = [missing_self])]
+    fn session_factory() -> Arc<dyn SessionFactory> {
+        Arc::new(SimpleSessionFactory::default())
+    }
+
+    #[provider(conditional = [missing_self])]
+    fn session_dao() -> Arc<dyn SessionDAO> {
+        Arc::new(MemorySessionDAO::default())
+    }
+
+    #[provider(conditional = [missing_self])]
+    fn event_bus() -> DefaultEventBus {
+        DefaultEventBus::default()
+    }
+
+    #[provider(conditional = [missing_self], order = 200)]
+    fn web_security_manager(
+        #[autowired(vec)] realms: Vec<Arc<dyn Realm>>,
+        #[autowired(vec)] simple_realms: Vec<SimpleAccountRealm>,
+        authenticator: ModularRealmAuthenticator,
+        authorizer: ModularRealmAuthorizer,
+        session_manager: DefaultWebSessionManager,
+        event_bus: DefaultEventBus,
+        #[autowired(option)] cache_manager: Option<DefaultCacheManager>,
+        subject_dao: DefaultSubjectDAO,
+        subject_factory: DefaultWebSubjectFactory,
+        remember_me_manager: CookieRememberMeManager,
+    ) -> Arc<dyn WebSecurityManager> {
+        let realms = merge_realms(realms, simple_realms);
+
+        assert!(
+            !realms.is_empty(),
+            "No security realm is configured. Register an `Arc<dyn Realm>`, a \
+             `SimpleAccountRealm`, or a shiro.ini resource."
         );
-        context.insert_singleton_with_default_name(self.clone());
+
+        let mut security_manager = DefaultWebSecurityManager::from_components(
+            authenticator,
+            authorizer,
+            realms,
+            session_manager,
+            event_bus,
+            cache_manager,
+        );
+
+        security_manager.set_subject_dao(subject_dao);
+        security_manager.set_subject_factory(subject_factory);
+        security_manager.set_remember_me_manager(remember_me_manager);
+
+        Arc::new(security_manager)
     }
 
-    /// Returns the manager registered in the context.
-    pub fn security_manager(&self) -> &Arc<dyn WebSecurityManager> {
-        &self.security_manager
+    #[provider(conditional = [missing_self])]
+    fn session_cookie_template(
+        #[autowired(name = "applicationEnvironment")] environment: Arc<dyn ConfigurableEnvironment>,
+    ) -> Arc<dyn Cookie> {
+        let cookie = build_cookie(
+            environment.get_property_or_default(
+                "next.security.session_manager.cookie.name",
+                DefaultWebSessionManager::DEFAULT_SESSION_ID_NAME,
+            ),
+            environment
+                .get_property("next.security.session_manager.cookie.max_age")
+                .and_then(|s| s.parse::<i32>().ok())
+                .unwrap_or(SimpleCookie::DEFAULT_MAX_AGE),
+            environment.get_property_or_default(
+                "next.security.session_manager.cookie.path",
+                SimpleCookie::ROOT_PATH,
+            ),
+            environment
+                .get_property("next.security.session_manager.cookie.domain")
+                .filter(|v| !v.is_empty()),
+            environment
+                .get_property("next.security.session_manager.cookie.secure")
+                .and_then(|s| s.parse::<bool>().ok())
+                .unwrap_or(true),
+            environment
+                .get_property("next.security.session_manager.cookie.same_site")
+                .and_then(|s| s.parse::<SameSite>().ok())
+                .unwrap_or(SameSite::Lax),
+        );
+
+        Arc::new(cookie)
     }
 
-    /// Returns the filter proxy installed in the application context.
-    pub fn filter_proxy(&self) -> &Arc<FilterProxy> {
-        &self.filter_proxy
+    #[provider(conditional = [missing_self])]
+    fn session_manager(
+        #[autowired(name = "applicationEnvironment")] environment: Arc<dyn ConfigurableEnvironment>,
+        session_cookie_template: Arc<dyn Cookie>,
+        session_factory: Arc<dyn SessionFactory>,
+        session_dao: Arc<dyn SessionDAO>,
+    ) -> DefaultWebSessionManager {
+        let mut web_session_manager = DefaultWebSessionManager::default();
+        web_session_manager.set_session_id_cookie_enabled(
+            environment
+                .get_property("next.security.session_manager.session_id_cookie_enabled")
+                .and_then(|s| s.parse::<bool>().ok())
+                .unwrap_or(true),
+        );
+        web_session_manager.set_session_id_url_rewriting_enabled(
+            environment
+                .get_property("next.security.session_manager.session_id_url_rewriting_enabled")
+                .and_then(|s| s.parse::<bool>().ok())
+                .unwrap_or(false),
+        );
+        web_session_manager.set_session_id_cookie(session_cookie_template);
+
+        web_session_manager.set_session_factory(session_factory);
+        web_session_manager.set_session_dao(session_dao);
+        web_session_manager.set_delete_invalid_sessions(
+            environment
+                .get_property("next.security.session_manager.delete_invalid_sessions")
+                .and_then(|s| s.parse::<bool>().ok())
+                .unwrap_or(true),
+        );
+
+        web_session_manager
     }
-}
 
-/// The auto-configuration that installs a [`V2WebSecurityAutoConfiguration`]
-/// the application declares as a singleton.
-///
-/// An application declares its security configuration as a provider:
-///
-/// ```ignore
-/// #[singleton]
-/// fn security() -> V2WebSecurityAutoConfiguration {
-///     // the realm, the manager, the chains, and the URLs of the application
-/// }
-/// ```
-///
-/// The provider is applied after the configuration classes of the application,
-/// so the realm and the chain definitions are complete when it runs. It
-/// registers the filter proxy and the manager under the names the web layer of
-/// the framework looks for, and it leaves the security filters alone when the
-/// application already installed its own under
-/// [`SECURITY_FILTERS_SINGLETON_NAME`].
-#[singleton(binds = [Self::into_auto_configuration])]
-#[derive(Clone)]
-pub struct V2WebSecurityAutoConfigurationProvider;
+    #[provider(conditional = [missing_self], order = 10)]
+    fn remember_me_cookie_template(
+        #[autowired(name = "applicationEnvironment")] environment: Arc<dyn ConfigurableEnvironment>,
+    ) -> Arc<dyn Cookie> {
+        let cookie = build_cookie(
+            environment.get_property_or_default(
+                "next.security.remember_me_manager.cookie.name",
+                CookieRememberMeManager::DEFAULT_REMEMBER_ME_COOKIE_NAME,
+            ),
+            environment
+                .get_property("next.security.remember_me_manager.cookie.max_age")
+                .and_then(|s| s.parse::<i32>().ok())
+                .unwrap_or(SimpleCookie::ONE_YEAR),
+            environment.get_property_or_default(
+                "next.security.remember_me_manager.cookie.path",
+                SimpleCookie::ROOT_PATH,
+            ),
+            environment
+                .get_property("next.security.remember_me_manager.cookie.domain")
+                .filter(|v| !v.is_empty()),
+            environment
+                .get_property("next.security.remember_me_manager.cookie.secure")
+                .and_then(|s| s.parse::<bool>().ok())
+                .unwrap_or(true),
+            environment
+                .get_property("next.security.remember_me_manager.cookie.same_site")
+                .and_then(|s| s.parse::<SameSite>().ok())
+                .unwrap_or(SameSite::Lax),
+        );
 
-impl V2WebSecurityAutoConfigurationProvider {
-    /// Hands the provider to the context as an auto-configuration.
-    #[must_use]
-    pub fn into_auto_configuration(self) -> Box<dyn AutoConfiguration> {
-        Box::new(self)
+        Arc::new(cookie)
     }
-}
 
-/// Returns whether the environment requires v2 web security to be configured.
-///
-/// The property is `next.security.required`; it defaults to `false`, so an
-/// application without the property keeps the warning the auto-configuration
-/// writes when no configuration is declared.
-fn security_is_required(ctx: &dyn ApplicationContext) -> bool {
-    let Some(environment) = ctx.get_singleton_option_with_name::<Arc<dyn ConfigurableEnvironment>>(
-        APPLICATION_ENVIRONMENT_SINGLETON_NAME,
-    ) else {
-        return false;
-    };
+    #[provider(conditional = [missing_self], order = 20)]
+    fn remember_me_manager(
+        remember_me_cookie_template: Arc<dyn Cookie>,
+    ) -> CookieRememberMeManager {
+        let mut cookie_remember_me_manager = CookieRememberMeManager::default();
+        cookie_remember_me_manager.set_cookie(remember_me_cookie_template);
 
-    environment
-        .get_property("next.security.required")
-        .map(|value| {
-            matches!(
-                value.trim().to_ascii_lowercase().as_str(),
-                "true" | "1" | "yes" | "on"
-            )
-        })
-        .unwrap_or(false)
-}
+        cookie_remember_me_manager
+    }
 
-#[async_trait]
-impl AutoConfiguration for V2WebSecurityAutoConfigurationProvider {
-    async fn configure(&mut self, ctx: &mut dyn ApplicationContext) -> Result<(), Box<dyn Error>> {
-        // The application may not declare a v2 security configuration at all,
-        // in which case the auto-configuration has nothing to install. A
-        // provider of the application is registered under a name of its own, so
-        // the configurations are resolved by type rather than by name.
-        let mut configurations = ctx.resolve_by_type::<V2WebSecurityAutoConfiguration>();
-        if configurations.len() > 1 {
-            warn!(
-                count = configurations.len(),
-                "the application declares more than one v2 web security configuration; the first \
-                 one is installed"
-            );
-        }
+    #[provider(conditional = [missing_self])]
+    fn default_filter_chain_definition(
+        #[autowired(name = "applicationEnvironment")] environment: Arc<dyn ConfigurableEnvironment>,
+    ) -> DefaultFilterChainDefinition {
+        let csrf_enabled = environment
+            .get_property("next.security.csrf.enabled")
+            .and_then(|value| value.parse::<bool>().ok())
+            .unwrap_or(true);
 
-        let Some(configuration) = configurations.drain(..).next() else {
-            // A v2-web application that never declares a configuration serves
-            // without security filters. That is sometimes deliberate 鈥?the
-            // application registers the proxy itself from its router 鈥?and
-            // sometimes a mistake, so the startup says so. An application that
-            // wants the mistake to stop the startup sets
-            // `next.security.required=true`.
-            if security_is_required(ctx) {
-                return Err(
-                    "the application sets next.security.required=true but declares no \
-                     V2WebSecurityAutoConfiguration; declare one as a singleton or remove the \
-                     property"
-                        .into(),
-                );
-            }
-
-            warn!(
-                "the application declares no v2 web security configuration; the v2 security \
-                 filters are not installed. Declare a V2WebSecurityAutoConfiguration singleton, \
-                 or set next.security.required=true to fail the startup instead. If the \
-                 application registers the proxy manually from its router, this warning is \
-                 expected"
-            );
-            return Ok(());
+        let chain = if csrf_enabled {
+            "csrf, authc"
+        } else {
+            "authc"
         };
 
-        configuration.register(ctx);
-        info!("the v2 web security configuration is installed");
-
-        Ok(())
-    }
-
-    fn matches(&self, ctx: &dyn ApplicationContext) -> bool {
-        // An application that installed its own security filters keeps them: the
-        // auto-configuration must not replace the filter list it was given.
-        let installed = ctx.contains_singleton_with_name::<Arc<[Arc<dyn HttpFilter>]>>(
-            SECURITY_FILTERS_SINGLETON_NAME,
-        );
-
-        if installed {
-            debug!(
-                "the application installed its own security filters; the v2 web security \
-                 auto-configuration is skipped"
-            );
-        }
-
-        !installed
+        DefaultFilterChainDefinition::default().add_path_definition("/**", chain)
     }
 }
 
-impl Ordered for V2WebSecurityAutoConfigurationProvider {
-    fn order(&self) -> i32 {
-        // The proxy is built after the configurations of the application and
-        // after the other auto-configurations that may contribute a realm or a
-        // manager.
-        i32::MAX - 10
+fn merge_realms(
+    realms: Vec<Arc<dyn Realm>>,
+    simple_realms: Vec<SimpleAccountRealm>,
+) -> Vec<Arc<dyn Realm>> {
+    let mut names = realms
+        .iter()
+        .map(|realm| realm.name().to_string())
+        .collect::<HashSet<_>>();
+
+    let mut merged = realms;
+    for realm in simple_realms {
+        if names.insert(realm.name().to_string()) {
+            merged.push(Arc::new(realm));
+        }
+    }
+
+    merged
+}
+
+fn build_cookie(
+    name: impl Into<String>,
+    max_age: i32,
+    path: impl Into<String>,
+    domain: Option<String>,
+    secure: bool,
+    same_site: SameSite,
+) -> SimpleCookie {
+    let mut cookie = SimpleCookie::new(name);
+    cookie.set_http_only(true);
+    cookie.set_max_age(max_age);
+    cookie.set_path(path.into());
+    if let Some(domain) = domain {
+        cookie.set_domain(domain);
+    }
+    cookie.set_secure(secure);
+    cookie.set_same_site(same_site);
+
+    cookie
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use next_web_core::env::{
+        ConfigurableEnvironment, MapPropertySource, StandardEnvironment,
+    };
+    use next_web_core::util::indexmap::IndexMap;
+
+    use super::WebSecurityAutoConfiguration;
+
+    fn chain_for(environment: Arc<dyn ConfigurableEnvironment>) -> String {
+        WebSecurityAutoConfiguration::default_filter_chain_definition(environment)
+            .get_filter_chain_map()
+            .find(|(path, _)| path.as_ref() == "/**")
+            .map(|(_, chain)| chain.to_string())
+            .expect("the default definition has a catch-all chain")
+    }
+
+    #[test]
+    fn the_default_chain_requires_csrf() {
+        let environment: Arc<dyn ConfigurableEnvironment> =
+            Arc::new(StandardEnvironment::new());
+
+        assert_eq!(chain_for(environment), "csrf, authc");
+    }
+
+    #[test]
+    fn csrf_can_be_disabled_for_api_only_deployments() {
+        let mut environment = StandardEnvironment::new();
+        environment.property_sources().add_first(Box::new(
+            MapPropertySource::new(
+                "csrf-test".to_string(),
+                IndexMap::from([("next.security.csrf.enabled".to_string(), "false".to_string())]),
+            ),
+        ));
+
+        assert_eq!(chain_for(Arc::new(environment)), "authc");
     }
 }

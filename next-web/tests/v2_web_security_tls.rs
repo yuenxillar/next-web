@@ -13,7 +13,7 @@ use std::{
 use axum::{Router, routing::get};
 use next_web::{
     Application, ConfigurableApplicationContext, NextWebApplication,
-    core::{any::AnyValue, util::indexmap::IndexMap},
+    core::{any::AnyValue},
     macros::bind::singleton,
 };
 use next_web_security::{
@@ -22,8 +22,11 @@ use next_web_security::{
         simple_account_realm::{SimpleAccount, SimpleAccountRealm},
     },
     web::{
-        filter_proxy::FilterProxy, filter_proxy_configure::FilterProxyConfigure,
-        mgt::default_web_security_manager::DefaultWebSecurityManager,
+        config::default_filter_chain_definition::DefaultFilterChainDefinition,
+        mgt::{
+            default_web_security_manager::DefaultWebSecurityManager,
+            web_security_manager::WebSecurityManager,
+        },
     },
 };
 use reqwest::{Client, StatusCode, redirect::Policy};
@@ -45,8 +48,9 @@ impl Application for TlsSecurityApplication {
     }
 }
 
+/// The account realm the TLS application declares.
 #[singleton]
-fn v2_tls_security_filter() -> Arc<dyn next_web_core::http::filter::HttpFilter> {
+fn account_realm() -> Arc<dyn Realm> {
     let mut realm = SimpleAccountRealm::with_name("tlsTestRealm");
     realm.add_account(
         SimpleAccount::new("root")
@@ -54,23 +58,26 @@ fn v2_tls_security_filter() -> Arc<dyn next_web_core::http::filter::HttpFilter> 
             .with_role("admin"),
     );
 
-    let realm: Arc<dyn Realm> = Arc::new(realm);
-    let mut manager = DefaultWebSecurityManager::with_realms(vec![realm]);
+    Arc::new(realm)
+}
+
+/// The manager the TLS application declares, with the HTTPS-only session cookie.
+#[singleton(name = "webSecurityManager")]
+fn tls_security_manager(account_realm: Arc<dyn Realm>) -> Arc<dyn WebSecurityManager> {
+    let mut manager = DefaultWebSecurityManager::with_realms(vec![account_realm]);
     manager.set_session_cookie_secure(true);
 
-    let mut chains = IndexMap::new();
-    chains.insert("/login.jsp".to_string(), "authc".to_string());
-    chains.insert("/logout".to_string(), "logout".to_string());
-    chains.insert("/admin/**".to_string(), "roles[admin]".to_string());
-    chains.insert("/**".to_string(), "anon".to_string());
+    Arc::new(manager)
+}
 
-    let mut configure = FilterProxyConfigure::default();
-    configure.set_login_url("/login.jsp");
-    configure.set_success_url("/home");
-    configure.set_unauthorized_url("/forbidden");
-    configure.set_filter_chain_definition_map(chains);
-
-    Arc::new(FilterProxy::new(manager, configure))
+/// The chains the TLS application declares.
+#[singleton(eager_create)]
+fn default_filter_chain_definition() -> DefaultFilterChainDefinition {
+    DefaultFilterChainDefinition::default()
+        .add_path_definition("/login.jsp", "authc")
+        .add_path_definition("/logout", "logout")
+        .add_path_definition("/admin/**", "roles[admin]")
+        .add_path_definition("/**", "anon")
 }
 
 fn fixture(name: &str) -> PathBuf {
@@ -103,6 +110,18 @@ fn start_application(address: SocketAddr) {
                 (
                     "next.server.port".to_string(),
                     AnyValue::from(address.port().to_string()),
+                ),
+                (
+                    "next.security.login_url".to_string(),
+                    AnyValue::from("/login.jsp"),
+                ),
+                (
+                    "next.security.success_url".to_string(),
+                    AnyValue::from("/home"),
+                ),
+                (
+                    "next.security.unauthorized_url".to_string(),
+                    AnyValue::from("/forbidden"),
                 ),
                 (
                     "next.server.ssl.enabled".to_string(),

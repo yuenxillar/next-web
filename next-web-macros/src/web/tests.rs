@@ -131,6 +131,202 @@ fn names_a_provider_after_the_method_when_the_name_is_empty() {
     );
 }
 
+#[test]
+fn a_missing_self_condition_checks_the_instance_instead_of_calling_a_function() {
+    let code = code_of(
+        quote! {},
+        quote! {
+            impl MyConfiguration {
+                #[provider(name = "myClient", conditional = [missing_self])]
+                fn my_client() -> Client {
+                    Client
+                }
+            }
+        },
+    );
+
+    let code = code.to_string();
+
+    assert!(
+        code.contains(r#"contains_singleton_with_name :: < Client > ("myClient")"#),
+        "the condition checks the return type under the name: {code}"
+    );
+    assert!(
+        !code.contains("self (ctx)"),
+        "`self` is not emitted as a condition function: {code}"
+    );
+}
+
+#[test]
+fn a_missing_self_condition_uses_the_same_default_name_as_the_registration() {
+    let code = code_of(
+        quote! {},
+        quote! {
+            impl MyConfiguration {
+                #[provider(conditional = [missing_self])]
+                fn my_client() -> Client {
+                    Client
+                }
+            }
+        },
+    );
+
+    let code = code.to_string();
+
+    assert!(
+        code.contains(r#"contains_singleton_with_name :: < Client > ("myClient")"#),
+        "the guard uses the camel case name of the method: {code}"
+    );
+    assert!(
+        code.contains(r#"insert_singleton_with_name (instance , "myClient")"#),
+        "the registration uses the same name: {code}"
+    );
+}
+
+#[test]
+fn rejects_the_removed_self_spelling() {
+    let item_impl = syn::parse2(quote! {
+        impl MyConfiguration {
+            #[provider(conditional = [self])]
+            fn my_client() -> Client {
+                Client
+            }
+        }
+    })
+    .expect("the implementation block is parsable");
+
+    let error = generate_auto_configuration(TokenStream2::new(), item_impl)
+        .err()
+        .expect("`self` is no longer accepted");
+
+    assert!(
+        error.to_string().contains("missing_self"),
+        "the error names the replacement: {error}"
+    );
+}
+
+#[test]
+fn a_missing_self_condition_checks_the_ok_type_of_a_result_provider() {
+    let code = code_of(
+        quote! {},
+        quote! {
+            impl MyConfiguration {
+                #[provider(conditional = [missing_self])]
+                fn my_client() -> Result<Client, Error> {
+                    Ok(Client)
+                }
+            }
+        },
+    );
+
+    let code = code.to_string();
+
+    assert!(
+        code.contains(r#"contains_singleton_with_name :: < Client > ("myClient")"#),
+        "the `Result` is unwrapped before the instance is registered: {code}"
+    );
+    assert!(
+        !code.contains("contains_singleton_with_name :: < Result"),
+        "the condition does not check the `Result` type itself: {code}"
+    );
+}
+
+#[test]
+fn self_and_a_function_condition_are_combined() {
+    let code = code_of(
+        quote! {},
+        quote! {
+            impl MyConfiguration {
+                #[provider(name = "myClient", conditional = [missing_self, enabled])]
+                fn my_client() -> Client {
+                    Client
+                }
+
+                fn enabled(ctx: &dyn ApplicationContext) -> bool {
+                    true
+                }
+            }
+        },
+    );
+
+    let code = code.to_string();
+
+    assert!(
+        code.contains(r#"contains_singleton_with_name :: < Client > ("myClient")"#),
+        "the self condition is written: {code}"
+    );
+    assert!(
+        code.contains("enabled (ctx)"),
+        "the function condition is still called: {code}"
+    );
+}
+
+#[test]
+fn an_autowired_option_parameter_resolves_an_optional_value() {
+    let code = code_of(
+        quote! {},
+        provider_with(
+            "fn my_name(#[autowired(option)] optional: Option<String>) -> String { \
+             String::new() }",
+        ),
+    );
+
+    zyn::assert_tokens_contain!(
+        code,
+        r#"let owned0 = ctx . resolve_option_with_name :: < String > ("optional") ;"#
+    );
+}
+
+#[test]
+fn an_autowired_vec_parameter_resolves_every_value_of_the_type() {
+    let code = code_of(
+        quote! {},
+        provider_with(
+            "fn my_name(#[autowired(vec)] names: Vec<String>) -> String { \
+             String::new() }",
+        ),
+    );
+
+    zyn::assert_tokens_contain!(
+        code,
+        r#"let owned0 : Vec < String > = ctx . resolve_by_type :: < String > () ;"#
+    );
+}
+
+#[test]
+fn an_autowired_map_parameter_resolves_values_by_their_names() {
+    let code = code_of(
+        quote! {},
+        provider_with(
+            "fn my_name(#[autowired(map)] names: std::collections::HashMap<String, String>) \
+             -> String { String::new() }",
+        ),
+    );
+
+    zyn::assert_tokens_contain!(code, "resolve_by_type_with_names :: < String > ()");
+    zyn::assert_tokens_contain!(code, ". into_iter () . collect ()");
+}
+
+#[test]
+fn an_autowired_optional_reference_is_lent_without_being_required() {
+    let code = code_of(
+        quote! {},
+        provider_with(
+            "fn my_name(#[autowired(option)] optional: Option<&String>) -> String { \
+             String::new() }",
+        ),
+    );
+
+    zyn::assert_tokens_contain!(
+        code,
+        r#"ctx . try_just_create_singleton_with_name :: < String > ("optional") ;"#
+    );
+    zyn::assert_tokens_contain!(
+        code,
+        r#"let ref0 = ctx . get_singleton_option_with_name :: < String > ("optional") ;"#
+    );
+}
+
 /// Returns the implementation block of a configuration whose single provider
 /// declares the given signature, which the tests of the arguments of a provider
 /// expand.
@@ -429,6 +625,45 @@ fn rejects_an_initializer_with_a_return_type() {
     assert!(
         error.to_string().contains("does not return a value"),
         "the error explains the rule: {error}"
+    );
+}
+
+#[test]
+fn rejects_the_missing_self_condition_on_an_initializer() {
+    let item_impl = syn::parse2(quote! {
+        impl MyConfiguration {
+            #[init(conditional = [missing_self])]
+            fn register() {}
+        }
+    })
+    .expect("the implementation block is parsable");
+
+    let error = generate_configuration(TokenStream2::new(), item_impl)
+        .err()
+        .expect("an initializer cannot use the `missing_self` condition");
+
+    assert!(
+        error
+            .to_string()
+            .contains("only supported on a `#[provider]`"),
+        "the error explains the rule: {error}"
+    );
+}
+
+#[test]
+fn rejects_an_option_parameter_that_is_not_an_option() {
+    let item_impl = syn::parse2(provider_with(
+        "fn my_name(#[autowired(option)] value: String) -> String { String::new() }",
+    ))
+    .expect("the implementation block is parsable");
+
+    let error = generate_auto_configuration(TokenStream2::new(), item_impl)
+        .err()
+        .expect("the option parameter has to be an `Option<T>`");
+
+    assert!(
+        error.to_string().contains("Option<T>"),
+        "the error names the expected type: {error}"
     );
 }
 

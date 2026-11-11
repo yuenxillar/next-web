@@ -26,17 +26,17 @@ use std::collections::HashSet;
 use from_attr::FromAttr;
 use proc_macro::TokenStream;
 use proc_macro2::{Span, TokenStream as TokenStream2};
-use quote::{quote, ToTokens};
+use quote::{ToTokens, quote};
 use syn::spanned::Spanned;
-use syn::{parse2, parse_quote, Stmt};
 use syn::{
-    Error, Expr, ExprPath, FnArg, Ident, ImplItem, ImplItemFn, ItemImpl, LitStr, Pat, PatType,
-    ReturnType, Signature, Type,
+    Error, Expr, ExprPath, FnArg, GenericArgument, Ident, ImplItem, ImplItemFn, ItemImpl, LitStr,
+    Pat, PatType, PathArguments, ReturnType, Signature, Type,
 };
+use syn::{Stmt, parse_quote, parse2};
 
 use crate::{
     di::commons::{
-        check_reference_borrows, push_resolve_stmts, BorrowedReference, ResolveOneValue,
+        BorrowedReference, ResolveOneValue, check_reference_borrows, push_resolve_stmts,
     },
     util::logic::Logic,
     web::attrs::auto_configuration_attr::*,
@@ -421,6 +421,7 @@ fn collect_steps(
 
             let mut provider_attr = provider_attr;
             if let Some(attr) = provider_attr.as_mut() {
+                reject_removed_self_condition(&attr.conditional, item_fn)?;
                 collect_condition_names(&mut attr.conditional, annotated, &mut condition_names);
             }
 
@@ -457,6 +458,16 @@ fn collect_steps(
                 ));
             }
 
+            if init_attr.conditional.iter().any(is_missing_self_condition) {
+                return Err(Error::new(
+                    item_fn.span(),
+                    "the `missing_self` condition is only supported on a `#[provider]` method, \
+                     because an `#[init]` method does not return the instance it would check",
+                ));
+            }
+
+            reject_removed_self_condition(&init_attr.conditional, item_fn)?;
+
             collect_condition_names(&mut init_attr.conditional, annotated, &mut condition_names);
 
             let autowired = read_autowired(&mut item_fn.sig)?;
@@ -483,6 +494,10 @@ fn collect_condition_names(
     names: &mut HashSet<String>,
 ) {
     for condition in conditions {
+        if is_missing_self_condition(condition) {
+            continue;
+        }
+
         qualify_self(condition, annotated);
 
         let condition = condition.to_token_stream().to_string();
@@ -490,6 +505,35 @@ fn collect_condition_names(
             names.insert(condition);
         }
     }
+}
+
+/// Returns whether a provider condition is the special `missing_self` condition.
+///
+/// `missing_self` is not a function of the configuration: it checks whether the
+/// instance a provider returns is already registered, and the condition
+/// functions the macro collects must not treat it as one.
+fn is_missing_self_condition(condition: &ExprPath) -> bool {
+    condition.qself.is_none()
+        && condition.path.segments.len() == 1
+        && condition.path.segments[0].ident == "missing_self"
+}
+
+/// Rejects the removed spelling `self` with a message that names its
+/// replacement.
+fn reject_removed_self_condition(conditions: &[ExprPath], item_fn: &ImplItemFn) -> Result<(), Error> {
+    if conditions.iter().any(|condition| {
+        condition.qself.is_none()
+            && condition.path.segments.len() == 1
+            && condition.path.segments[0].ident == "self"
+    }) {
+        return Err(Error::new(
+            item_fn.span(),
+            "`self` is not a condition; use `missing_self` to create the provider only while \
+             its instance is missing",
+        ));
+    }
+
+    Ok(())
 }
 
 /// Reads the `#[autowired]` attribute of every parameter of a method.
@@ -556,7 +600,7 @@ fn expand_provider(
     index: usize,
     item_fn: &ImplItemFn,
     autowired_attrs: Vec<Option<AutowiredAttr>>,
-    mut provider_attr: Option<ProviderAttr>,
+    provider_attr: Option<ProviderAttr>,
     conditional_on_property_attr: Option<ConditionalOnPropertyAttr>,
 ) -> Result<Step, Error> {
     let ident = item_fn.sig.ident.clone();
@@ -568,12 +612,43 @@ fn expand_provider(
 
     let order = provider_order(&provider_attr)?;
 
-    let conditional = expand_conditional(
-        provider_attr
-            .as_ref()
-            .map(|attr| attr.conditional.as_slice())
-            .unwrap_or(&[]),
-    );
+    let singleton_name = provider_attr
+        .as_ref()
+        .and_then(|attr| attr.name.as_ref())
+        .filter(|name| !name.value().is_empty())
+        .cloned()
+        .unwrap_or_else(|| default_singleton_name(&item_fn.sig.ident.to_string()));
+
+    // `missing_self` is not a function of the configuration: it asks whether the
+    // instance is already registered, so it is expanded into a guard of its own
+    // and kept out of the condition functions.
+    let has_missing_self_condition = provider_attr
+        .as_ref()
+        .is_some_and(|attr| attr.conditional.iter().any(is_missing_self_condition));
+    let conditions = provider_attr
+        .as_ref()
+        .map(|attr| {
+            attr.conditional
+                .iter()
+                .filter(|condition| !is_missing_self_condition(condition))
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+
+    let missing_self_condition = if has_missing_self_condition {
+        let singleton_type = provider_singleton_type(item_fn)?;
+
+        quote! {
+            if ctx.contains_singleton_with_name::<#singleton_type>(#singleton_name) {
+                break 'gen;
+            }
+        }
+    } else {
+        quote! {}
+    };
+
+    let conditional = expand_conditional(&conditions);
 
     let conditional_on_property = conditional_on_property_attr.as_ref().map(|attr| {
         let name = &attr.name;
@@ -612,11 +687,6 @@ fn expand_provider(
         let instance = #ident( #(#args),* ) #is_async #result_unwrap;
     };
 
-    let singleton_name = provider_attr
-        .as_mut()
-        .and_then(|attr| attr.name.take())
-        .filter(|name| !name.value().is_empty())
-        .unwrap_or_else(|| default_singleton_name(&item_fn.sig.ident.to_string()));
     let register_singleton = quote! { ctx.insert_singleton_with_name(instance, #singleton_name); };
 
     Ok(Step {
@@ -627,6 +697,7 @@ fn expand_provider(
 
                 #item_fn
 
+                #missing_self_condition
                 #conditional_on_property
                 #conditional
 
@@ -748,26 +819,189 @@ fn expand_arguments(
             _ => LitStr::new("", Span::call_site()),
         };
 
-        let (name, default) = match autowired_attr {
-            Some(AutowiredAttr { name, default }) => (
-                name.filter(|name| !name.value().is_empty())
-                    .unwrap_or(default_name),
-                default.unwrap_or_default(),
-            ),
-            None => (default_name, false),
-        };
+        let AutowiredAttr {
+            name,
+            option,
+            default,
+            vec,
+            map,
+        } = autowired_attr.unwrap_or_default();
+        let name = name
+            .filter(|name| !name.value().is_empty())
+            .unwrap_or(default_name);
+        let default = default.unwrap_or(false);
+        let declared_ty = input.ty.as_ref();
 
-        let (ty, is_reference, is_mut) = match input.ty.as_ref() {
-            Type::Reference(reference) => (
-                reference.elem.as_ref(),
-                true,
-                reference.mutability.is_some(),
-            ),
-            ty => (ty, false, false),
-        };
+        if option {
+            let optional_ty = generic_argument(declared_ty, "Option").map_err(|error| {
+                Error::new(
+                    input.ty.span(),
+                    format!("`#[autowired(option)]` expects an `Option<T>` parameter: {error}"),
+                )
+            })?;
+            let (ty, is_reference, is_mut) = peel_reference(optional_ty);
+            let arg = argument_ident(index, is_reference);
+
+            if is_reference {
+                let create_single = parse_quote! {
+                    ctx.try_just_create_singleton_with_name::<#ty>(#name);
+                };
+                let get_singleton = if is_mut {
+                    parse_quote! {
+                        let #arg = ctx.get_singleton_option_mut_with_name::<#ty>(#name);
+                    }
+                } else {
+                    parse_quote! {
+                        let #arg = ctx.get_singleton_option_with_name::<#ty>(#name);
+                    }
+                };
+
+                references.push((input.ty.span(), is_mut));
+                push_resolve_stmts(
+                    ResolveOneValue::Ref {
+                        create_single,
+                        get_singleton,
+                    },
+                    &mut ref_mut_cx_stmts,
+                    &mut ref_cx_stmts,
+                );
+            } else {
+                let resolve = parse_quote! {
+                    let #arg = ctx.resolve_option_with_name::<#ty>(#name);
+                };
+
+                push_resolve_stmts(
+                    ResolveOneValue::Owned {
+                        resolve: parse2::<Stmt>(resolve)?,
+                    },
+                    &mut ref_mut_cx_stmts,
+                    &mut ref_cx_stmts,
+                );
+            }
+
+            args.push(arg);
+            continue;
+        }
+
+        if vec {
+            let vec_ty = generic_argument(declared_ty, "Vec").map_err(|error| {
+                Error::new(
+                    input.ty.span(),
+                    format!("`#[autowired(vec)]` expects a `Vec<T>` parameter: {error}"),
+                )
+            })?;
+            let (ty, is_reference, is_mut) = peel_reference(vec_ty);
+            let arg = argument_ident(index, is_reference);
+
+            if is_mut {
+                return Err(Error::new(
+                    input.ty.span(),
+                    "`#[autowired(vec)]` cannot collect mutable references; use a `Vec<T>` \
+                     or a `Vec<&T>`",
+                ));
+            }
+
+            if is_reference {
+                let create_single = parse_quote! {
+                    ctx.try_just_create_singletons_by_type::<#ty>();
+                };
+                let get_singleton = parse_quote! {
+                    let #arg = ctx.get_singletons_by_type::<#ty>();
+                };
+
+                references.push((input.ty.span(), false));
+                push_resolve_stmts(
+                    ResolveOneValue::Ref {
+                        create_single,
+                        get_singleton,
+                    },
+                    &mut ref_mut_cx_stmts,
+                    &mut ref_cx_stmts,
+                );
+            } else {
+                let resolve = parse_quote! {
+                    let #arg: #declared_ty = ctx.resolve_by_type::<#ty>();
+                };
+
+                push_resolve_stmts(
+                    ResolveOneValue::Owned {
+                        resolve: parse2::<Stmt>(resolve)?,
+                    },
+                    &mut ref_mut_cx_stmts,
+                    &mut ref_cx_stmts,
+                );
+            }
+
+            args.push(arg);
+            continue;
+        }
+
+        if map {
+            let value_ty = map_value_type(declared_ty).map_err(|error| {
+                Error::new(
+                    input.ty.span(),
+                    format!(
+                        "`#[autowired(map)]` expects a `HashMap<String, T>` or a \
+                         `BTreeMap<String, T>` parameter: {error}"
+                    ),
+                )
+            })?;
+            let (ty, is_reference, is_mut) = peel_reference(value_ty);
+            let arg = argument_ident(index, is_reference);
+
+            if is_mut {
+                return Err(Error::new(
+                    input.ty.span(),
+                    "`#[autowired(map)]` cannot collect mutable references; use a map of \
+                     values or of shared references",
+                ));
+            }
+
+            if is_reference {
+                let create_single = parse_quote! {
+                    ctx.try_just_create_singletons_by_type::<#ty>();
+                };
+                let get_singleton = parse_quote! {
+                    let #arg: #declared_ty = ctx
+                        .get_singletons_by_type_with_names::<#ty>()
+                        .into_iter()
+                        .collect();
+                };
+
+                references.push((input.ty.span(), false));
+                push_resolve_stmts(
+                    ResolveOneValue::Ref {
+                        create_single,
+                        get_singleton,
+                    },
+                    &mut ref_mut_cx_stmts,
+                    &mut ref_cx_stmts,
+                );
+            } else {
+                let resolve = parse_quote! {
+                    let #arg: #declared_ty = ctx
+                        .resolve_by_type_with_names::<#ty>()
+                        .into_iter()
+                        .collect();
+                };
+
+                push_resolve_stmts(
+                    ResolveOneValue::Owned {
+                        resolve: parse2::<Stmt>(resolve)?,
+                    },
+                    &mut ref_mut_cx_stmts,
+                    &mut ref_cx_stmts,
+                );
+            }
+
+            args.push(arg);
+            continue;
+        }
+
+        let (ty, is_reference, is_mut) = peel_reference(declared_ty);
 
         if !is_reference {
-            let arg = Ident::new(&format!("owned{index}"), Span::call_site());
+            let arg = argument_ident(index, false);
 
             let resolve = if default {
                 quote! {
@@ -800,7 +1034,7 @@ fn expand_arguments(
             ));
         }
 
-        let arg = Ident::new(&format!("ref{index}"), Span::call_site());
+        let arg = argument_ident(index, true);
 
         // The instance a reference parameter borrows has to exist before it can
         // be lent, so it is created first, when the context does not hold it
@@ -834,6 +1068,107 @@ fn expand_arguments(
     check_reference_borrows(&references)?;
 
     Ok((ref_mut_cx_stmts, ref_cx_stmts, args))
+}
+
+/// Returns the name of the variable a parameter is resolved into.
+fn argument_ident(index: usize, is_reference: bool) -> Ident {
+    let prefix = if is_reference { "ref" } else { "owned" };
+
+    Ident::new(&format!("{prefix}{index}"), Span::call_site())
+}
+
+/// Splits a parameter type into the type below its reference, whether it is a
+/// reference, and whether the reference is mutable.
+fn peel_reference(ty: &Type) -> (&Type, bool, bool) {
+    match ty {
+        Type::Reference(reference) => (
+            reference.elem.as_ref(),
+            true,
+            reference.mutability.is_some(),
+        ),
+        ty => (ty, false, false),
+    }
+}
+
+/// Returns the `T` of a `Option<T>` or `Vec<T>` parameter type.
+fn generic_argument<'a>(ty: &'a Type, expected: &str) -> Result<&'a Type, Error> {
+    let Type::Path(type_path) = ty else {
+        return Err(Error::new(
+            ty.span(),
+            format!("`{expected}<T>` is a path type"),
+        ));
+    };
+    let Some(segment) = type_path.path.segments.last() else {
+        return Err(Error::new(
+            ty.span(),
+            format!("`{expected}<T>` has a path segment"),
+        ));
+    };
+    if segment.ident != expected {
+        return Err(Error::new(
+            segment.ident.span(),
+            format!("the parameter type is not `{expected}<T>`"),
+        ));
+    }
+    let PathArguments::AngleBracketed(arguments) = &segment.arguments else {
+        return Err(Error::new(
+            segment.span(),
+            format!("`{expected}<T>` declares its type argument"),
+        ));
+    };
+
+    arguments
+        .args
+        .iter()
+        .find_map(|argument| match argument {
+            GenericArgument::Type(ty) => Some(ty),
+            _ => None,
+        })
+        .ok_or_else(|| Error::new(segment.span(), format!("`{expected}<T>` names `T`")))
+}
+
+/// Returns the value type of a `HashMap<String, T>` or `BTreeMap<String, T>`
+/// parameter type.
+fn map_value_type(ty: &Type) -> Result<&Type, Error> {
+    let Type::Path(type_path) = ty else {
+        return Err(Error::new(
+            ty.span(),
+            "a map parameter is a `HashMap` or a `BTreeMap`",
+        ));
+    };
+    let Some(segment) = type_path.path.segments.last() else {
+        return Err(Error::new(
+            ty.span(),
+            "a map parameter is a `HashMap` or a `BTreeMap`",
+        ));
+    };
+    if segment.ident != "HashMap" && segment.ident != "BTreeMap" {
+        return Err(Error::new(
+            segment.ident.span(),
+            "the parameter type is not a `HashMap` or a `BTreeMap`",
+        ));
+    }
+    let PathArguments::AngleBracketed(arguments) = &segment.arguments else {
+        return Err(Error::new(
+            segment.span(),
+            "a map parameter declares its key and value types",
+        ));
+    };
+
+    arguments
+        .args
+        .iter()
+        .rev()
+        .find_map(|argument| match argument {
+            GenericArgument::Type(ty) => Some(ty),
+            _ => None,
+        })
+        .ok_or_else(|| {
+            Error::new(
+                segment.span(),
+                "a map parameter declares its key and value types",
+            )
+        })
 }
 
 /// Collects the steps of a configuration into the code that runs them.
@@ -1024,6 +1359,43 @@ fn extract_result_ok_type(ty: &Type) -> Option<Type> {
         syn::GenericArgument::Type(ty) => Some(ty.clone()),
         _ => None,
     })
+}
+
+/// Returns the type a provider registers, which is the type the `missing_self`
+/// condition checks for.
+///
+/// A provider that returns `Result<T, E>` registers `T`, because the `?` of the
+/// expanded call unwraps the result before the instance is inserted. A reference
+/// or an opaque type cannot name a singleton of the context, so it is reported
+/// instead of producing code that would not compile.
+fn provider_singleton_type(item_fn: &ImplItemFn) -> Result<Type, Error> {
+    let ty = match &item_fn.sig.output {
+        ReturnType::Type(_, ty) => ty.as_ref(),
+        ReturnType::Default => {
+            return Err(Error::new(
+                item_fn.span(),
+                "a `#[provider]` method has to return the instance it registers",
+            ));
+        }
+    };
+
+    let ty = extract_result_ok_type(ty).unwrap_or_else(|| ty.clone());
+
+    if matches!(ty, Type::Reference(_)) {
+        return Err(Error::new(
+            item_fn.span(),
+            "the `missing_self` condition needs a provider that returns an owned instance, not a reference",
+        ));
+    }
+
+    if matches!(ty, Type::ImplTrait(_)) {
+        return Err(Error::new(
+            item_fn.span(),
+            "the `missing_self` condition needs a provider that returns a nameable type, not `impl Trait`",
+        ));
+    }
+
+    Ok(ty)
 }
 
 fn provider_result_unwrap(sig: &Signature) -> TokenStream2 {

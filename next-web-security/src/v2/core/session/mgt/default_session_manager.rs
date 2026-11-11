@@ -72,11 +72,8 @@ impl DefaultSessionManager {
     /// # Arguments
     ///
     /// * `session_dao` - The store to use from now on.
-    pub fn set_session_dao<T>(&mut self, session_dao: T)
-    where
-        T: SessionDAO + 'static,
-    {
-        self.session_dao = Arc::new(session_dao);
+    pub fn set_session_dao(&mut self, session_dao: Arc<dyn SessionDAO>) {
+        self.session_dao = session_dao;
 
         // A scheduler that was created for the previous store would keep sweeping
         // sessions this manager no longer reads. It is dropped here and created
@@ -104,11 +101,8 @@ impl DefaultSessionManager {
     /// # Arguments
     ///
     /// * `session_factory` - The factory to use from now on.
-    pub fn set_session_factory<T>(&mut self, session_factory: T)
-    where
-        T: SessionFactory + 'static,
-    {
-        self.session_factory = Arc::new(session_factory);
+    pub fn set_session_factory(&mut self, session_factory: Arc<dyn SessionFactory>) {
+        self.session_factory = session_factory;
     }
 
     /// Returns whether the manager drops a session from the store once it is
@@ -815,7 +809,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_manager_sweeps_its_store_without_being_given_a_scheduler() {
-        let dao = MemorySessionDAO::default();
+        let dao = Arc::new(MemorySessionDAO::default()) as Arc<dyn SessionDAO>;
         let mut manager = DefaultSessionManager::default();
         manager.set_session_dao(dao.clone());
         manager.set_session_validation_interval(5);
@@ -865,8 +859,8 @@ mod tests {
 
     #[tokio::test]
     async fn replacing_the_store_replaces_the_sweep() {
-        let first = MemorySessionDAO::default();
-        let second = MemorySessionDAO::default();
+        let first = Arc::new(MemorySessionDAO::default()) as Arc<dyn SessionDAO>;
+        let second = Arc::new(MemorySessionDAO::default()) as Arc<dyn SessionDAO>;
         let mut manager = DefaultSessionManager::default();
         manager.set_session_dao(first.clone());
 
@@ -903,7 +897,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_sweep_drops_the_sessions_that_expired() {
-        let dao = MemorySessionDAO::default();
+        let dao = Arc::new(MemorySessionDAO::default()) as Arc<dyn SessionDAO>;
         let mut manager = DefaultSessionManager::default();
         manager.set_session_dao(dao.clone());
 
@@ -941,7 +935,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_sweep_keeps_an_expired_session_when_the_manager_keeps_it() {
-        let dao = MemorySessionDAO::default();
+        let dao = Arc::new(MemorySessionDAO::default()) as Arc<dyn SessionDAO>;
         let mut manager = DefaultSessionManager::default();
         manager.set_session_dao(dao.clone());
         manager.set_delete_invalid_sessions(false);

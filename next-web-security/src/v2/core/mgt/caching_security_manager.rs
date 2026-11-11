@@ -56,6 +56,26 @@ where
     C: CacheManager + EventBusAware<B>,
     B: EventBus + Clone,
 {
+    /// Builds the base of the manager chain from the optional cache manager and
+    /// the event bus.
+    ///
+    /// A configured cache manager is given the event bus at once, so it publishes
+    /// to the bus of the application from the first event.
+    ///
+    /// # Arguments
+    ///
+    /// * `cache_manager` - The cache manager of the application, when it has one.
+    /// * `event_bus` - The event bus of the application.
+    pub fn new(cache_manager: Option<C>, event_bus: B) -> Self {
+        let mut manager = Self {
+            cache_manager,
+            event_bus: Some(event_bus),
+        };
+        manager.after_cache_manager_set();
+
+        manager
+    }
+
     /// Passes the event bus of the application to the cache manager it was just
     /// given.
     ///
@@ -87,10 +107,10 @@ where
     }
 }
 
-impl<C> CacheManagerAware<C> for CachingSecurityManager<C>
+impl<C, B> CacheManagerAware<C> for CachingSecurityManager<C, B>
 where
-    C: CacheManager,
-    C: EventBusAware<DefaultEventBus>,
+    C: CacheManager + EventBusAware<B>,
+    B: EventBus + Clone,
 {
     fn set_cache_manager(&mut self, cache_manager: C) {
         self.cache_manager = Some(cache_manager);

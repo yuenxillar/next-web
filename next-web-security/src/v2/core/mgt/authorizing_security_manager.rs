@@ -50,7 +50,7 @@ pub struct AuthorizingSecurityManager<
     authenticating_security_manager: AuthenticatingSecurityManager<T, R, C, B>,
 }
 
-impl<A> AuthorizingSecurityManager<A>
+impl<A, T, R, C, B> AuthorizingSecurityManager<A, T, R, C, B>
 where
     A: Authorizer,
 {
@@ -83,6 +83,29 @@ where
     C: CacheManager + Clone,
     B: EventBus + Clone,
 {
+    /// Builds the authorizing manager from its authorizer and the authenticating
+    /// manager beneath it.
+    ///
+    /// A [`ModularRealmAuthorizer`] is pointed at the realms at once; any other
+    /// authorizer holds its own realms and is left alone.
+    ///
+    /// # Arguments
+    ///
+    /// * `authorizer` - The authorizer of the application.
+    /// * `authenticating_security_manager` - The manager beneath this one.
+    pub fn new(
+        authorizer: A,
+        authenticating_security_manager: AuthenticatingSecurityManager<T, R, C, B>,
+    ) -> Self {
+        let mut manager = Self {
+            authorizer,
+            authenticating_security_manager,
+        };
+        manager.after_realms_set();
+
+        manager
+    }
+
     /// Hands the new realms to the authenticating manager and, when the authorizer
     /// is a [`ModularRealmAuthorizer`], to the authorizer as well.
     ///

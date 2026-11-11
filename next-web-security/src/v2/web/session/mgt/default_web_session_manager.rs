@@ -130,8 +130,8 @@ impl DefaultWebSessionManager {
     /// # Arguments
     ///
     /// * `cookie` - The cookie to copy the name and the attributes from.
-    pub fn set_session_id_cookie<T: Cookie + 'static>(&mut self, cookie: T) {
-        self.session_id_cookie = Arc::new(cookie);
+    pub fn set_session_id_cookie(&mut self, cookie: Arc<dyn Cookie>) {
+        self.session_id_cookie = cookie;
     }
 
     /// Enables or disables the `Secure` attribute on the session cookie.

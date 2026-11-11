@@ -27,9 +27,9 @@ use axum::{
 };
 use next_web::{
     Application, ConfigurableApplicationContext, NextWebApplication,
-    core::{any::AnyValue, http::HttpRequest, util::indexmap::IndexMap},
+    core::{any::AnyValue, http::HttpRequest},
+    macros::bind::singleton,
 };
-use next_web_context::ApplicationContextExt;
 use next_web_core::async_trait;
 use next_web_security::{
     core::{
@@ -50,14 +50,9 @@ use next_web_security::{
     },
     requires_permissions, requires_roles,
     web::{
-        autoconfigure::V2WebSecurityAutoConfiguration,
+        config::default_filter_chain_definition::DefaultFilterChainDefinition,
         extract::CurrentSubject,
         filter::csrf_filter::CsrfFilter,
-        filter_proxy_configure::FilterProxyConfigure,
-        mgt::{
-            default_web_security_manager::DefaultWebSecurityManager,
-            web_security_manager::WebSecurityManager,
-        },
     },
 };
 use reqwest::{Client, StatusCode, redirect::Policy};
@@ -68,20 +63,7 @@ use tokio::net::TcpStream;
 struct TestApplication;
 
 impl Application for TestApplication {
-    fn router(&self, ctx: &mut dyn ConfigurableApplicationContext) -> Router {
-        let configuration = security_configuration();
-        configuration.register(ctx);
-        assert!(
-            ctx.get_singleton_option_with_name::<Arc<dyn WebSecurityManager>>(
-                next_web_security::web::autoconfigure::V2_WEB_SECURITY_MANAGER_SINGLETON_NAME,
-            )
-            .is_some()
-        );
-        assert!(
-            ctx.get_singleton_option_with_default_name::<V2WebSecurityAutoConfiguration>()
-                .is_some()
-        );
-
+    fn router(&self, _ctx: &mut dyn ConfigurableApplicationContext) -> Router {
         async fn login_page(request: axum::extract::Request) -> String {
             request
                 .get_attribute("nextLoginFailure")
@@ -139,6 +121,7 @@ impl IntoResponse for ApiAuthorizationError {
         let status = match &self.0 {
             AuthorizationError::Unauthorized(_) => AxumStatusCode::UNAUTHORIZED,
             AuthorizationError::Forbidden(_) => AxumStatusCode::FORBIDDEN,
+            AuthorizationError::Configuration(_) => AxumStatusCode::INTERNAL_SERVER_ERROR,
             AuthorizationError::Session(_) => AxumStatusCode::INTERNAL_SERVER_ERROR,
         };
         (status, self.0.to_string()).into_response()
@@ -168,9 +151,9 @@ async fn macro_invoice(
     Ok("macro invoice allowed")
 }
 
-/// Builds the v2 components that the application auto-configuration registers
-/// into its context before Next Web installs the filter layer.
-fn security_configuration() -> V2WebSecurityAutoConfiguration {
+/// The account realm the application declares.
+#[singleton]
+fn account_realm() -> Arc<dyn Realm> {
     let mut realm = SimpleAccountRealm::with_name("iniRealm");
     realm.set_credentials_matcher(Arc::new(BcryptCredentialsMatcher));
     let root_hash = bcrypt::hash("secret", 4).expect("the test password is hashed");
@@ -185,46 +168,34 @@ fn security_configuration() -> V2WebSecurityAutoConfiguration {
     );
     realm.add_account(SimpleAccount::new("guest").with_password(guest_hash));
 
-    let mut chains = IndexMap::new();
-    chains.insert("/login.jsp".to_string(), "authc".to_string());
-    chains.insert("/logout".to_string(), "logout".to_string());
-    chains.insert("/account/**".to_string(), "authc".to_string());
-    chains.insert("/admin/**".to_string(), "roles[admin]".to_string());
-    chains.insert(
-        "/private/**".to_string(),
-        "perms[document:read]".to_string(),
-    );
-    chains.insert("/known".to_string(), "user".to_string());
-    chains.insert("/closed".to_string(), "noAccess".to_string());
-    chains.insert("/rest/**".to_string(), "rest[document]".to_string());
-    chains.insert("/api/bearer".to_string(), "authcBearer".to_string());
-    chains.insert(
-        "/api/no-session".to_string(),
-        "noSessionCreation, authcBasic".to_string(),
-    );
-    chains.insert("/api/post-only".to_string(), "authcBasic[POST]".to_string());
-    chains.insert(
-        "/api/permissive".to_string(),
-        "authcBasic[permissive]".to_string(),
-    );
-    chains.insert("/api/**".to_string(), "authcBasic".to_string());
-    chains.insert("/csrf-form".to_string(), "csrf".to_string());
-    chains.insert("/**".to_string(), "anon".to_string());
+    Arc::new(realm)
+}
 
-    let mut configure = FilterProxyConfigure::default();
-    configure.set_login_url("/login.jsp");
-    configure.set_success_url("/home");
-    configure.set_unauthorized_url("/forbidden");
-    configure.set_filter_chain_definition_map(chains);
+/// The bearer realm the application declares.
+#[singleton]
+fn bearer_realm() -> Arc<dyn Realm> {
+    Arc::new(TestBearerRealm)
+}
 
-    let account_realm: Arc<dyn Realm> = Arc::new(realm);
-    let bearer_realm: Arc<dyn Realm> = Arc::new(TestBearerRealm);
-    let manager: Arc<dyn WebSecurityManager> =
-        Arc::new(DefaultWebSecurityManager::with_realms(vec![
-            account_realm,
-            bearer_realm,
-        ]));
-    V2WebSecurityAutoConfiguration::with_shared_manager(manager, configure)
+/// The filter chains the application declares.
+#[singleton(eager_create)]
+fn default_filter_chain_definition() -> DefaultFilterChainDefinition {
+    DefaultFilterChainDefinition::default()
+        .add_path_definition("/login.jsp", "authc")
+        .add_path_definition("/logout", "logout")
+        .add_path_definition("/account/**", "authc")
+        .add_path_definition("/admin/**", "roles[admin]")
+        .add_path_definition("/private/**", "perms[document:read]")
+        .add_path_definition("/known", "user")
+        .add_path_definition("/closed", "noAccess")
+        .add_path_definition("/rest/**", "rest[document]")
+        .add_path_definition("/api/bearer", "authcBearer")
+        .add_path_definition("/api/no-session", "noSessionCreation, authcBasic")
+        .add_path_definition("/api/post-only", "authcBasic[POST]")
+        .add_path_definition("/api/permissive", "authcBasic[permissive]")
+        .add_path_definition("/api/**", "authcBasic")
+        .add_path_definition("/csrf-form", "csrf")
+        .add_path_definition("/**", "anon")
 }
 
 /// The test application accepts one bearer token through its own Realm.
@@ -279,8 +250,8 @@ fn new_browser() -> Client {
 /// Starts the application of the test on its own runtime, the way a deployment
 /// starts it.
 ///
-/// The application is built inside the thread because it is not `Send` 閳?it
-/// carries a banner and the initializers of the framework 閳?and the thread owns
+/// The application is built inside the thread because it is not `Send` it
+/// carries a banner and the initializers of the framework and the thread owns
 /// the runtime the application runs on. The server ends with the test process.
 /// The caller waits for the server with [`wait_until_serving`].
 fn start_application(address: SocketAddr) {
@@ -299,6 +270,18 @@ fn start_application(address: SocketAddr) {
                 (
                     "next.server.port".to_string(),
                     AnyValue::from(address.port().to_string()),
+                ),
+                (
+                    "next.security.login_url".to_string(),
+                    AnyValue::from("/login.jsp"),
+                ),
+                (
+                    "next.security.success_url".to_string(),
+                    AnyValue::from("/home"),
+                ),
+                (
+                    "next.security.unauthorized_url".to_string(),
+                    AnyValue::from("/forbidden"),
                 ),
             ]);
 

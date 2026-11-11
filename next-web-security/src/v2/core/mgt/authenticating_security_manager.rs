@@ -69,6 +69,35 @@ where
     }
 }
 
+impl<T, R, C, B> AuthenticatingSecurityManager<T, R, C, B>
+where
+    T: Authenticator + Any,
+    R: Realm + CacheManagerAware<C> + EventBusAware<B> + 'static,
+    R: Clone,
+    C: CacheManager + Clone,
+    B: EventBus + Clone,
+{
+    /// Builds the authenticating manager from its authenticator and the realm
+    /// manager beneath it.
+    ///
+    /// A [`ModularRealmAuthenticator`] is pointed at the realms at once; any other
+    /// authenticator holds its own realms and is left alone.
+    ///
+    /// # Arguments
+    ///
+    /// * `authenticator` - The authenticator of the application.
+    /// * `realm_security_manager` - The manager that holds the realms.
+    pub fn new(authenticator: T, realm_security_manager: RealmSecurityManager<R, C, B>) -> Self {
+        let mut manager = Self {
+            authenticator,
+            realm_security_manager,
+        };
+        manager.after_realms_set();
+
+        manager
+    }
+}
+
 #[async_trait]
 impl<T, R, C, B> Authenticator for AuthenticatingSecurityManager<T, R, C, B>
 where

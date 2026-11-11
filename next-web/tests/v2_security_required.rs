@@ -1,9 +1,4 @@
-//! The startup check of the `v2` web security auto-configuration.
-//!
-//! An application that depends on `next-web-security` and declares no security
-//! configuration serves without security filters. The auto-configuration says so
-//! with a warning; an application that sets `next.security.required=true` turns
-//! that mistake into a startup failure.
+//! The startup checks of the `v2` web security auto-configuration.
 
 use std::sync::Arc;
 
@@ -19,14 +14,31 @@ use next_web::{
 };
 use next_web_context::SECURITY_FILTERS_SINGLETON_NAME;
 use next_web_core::util::indexmap::IndexMap;
-use next_web_security::web::autoconfigure::V2WebSecurityAutoConfiguration;
+use next_web_security::{
+    core::{
+        realm::{
+            Realm,
+            simple_account_realm::{SimpleAccount, SimpleAccountRealm},
+        },
+    },
+    web::{
+        autoconfigure::{
+            SecurityAutoConfiguration, WebFilterAutoConfiguration, WebSecurityAutoConfiguration,
+        },
+        mgt::{
+            default_web_security_manager::DefaultWebSecurityManager,
+            web_security_manager::WebSecurityManager,
+        },
+    },
+};
 
-/// Builds a context with the given property, the way `NextWebApplication` does.
+/// Builds a context with the given properties, the way `NextWebApplication` does.
 fn context_with(properties: &[(&str, &str)]) -> DefaultApplicationContext {
-    // The provider of the auto-configuration is registered by the inventory of
-    // `next-web-security`; naming a type of the crate makes the linker keep it,
-    // so the provider runs in this test binary as it does in an application.
-    let _ = std::any::type_name::<V2WebSecurityAutoConfiguration>();
+    // These types are named so the linker keeps the inventory of the security
+    // auto-configurations in this test binary.
+    let _ = std::any::type_name::<SecurityAutoConfiguration>();
+    let _ = std::any::type_name::<WebSecurityAutoConfiguration>();
+    let _ = std::any::type_name::<WebFilterAutoConfiguration>();
 
     let mut environment = StandardEnvironment::new();
     if !properties.is_empty() {
@@ -48,47 +60,99 @@ fn context_with(properties: &[(&str, &str)]) -> DefaultApplicationContext {
 }
 
 #[tokio::test]
-async fn a_required_configuration_that_is_missing_stops_the_startup() {
-    let mut context = context_with(&[("next.security.required", "true")]);
-    let environment = context
-        .get_singleton_option_with_name::<Arc<dyn ConfigurableEnvironment>>(
-            next_web_context::APPLICATION_ENVIRONMENT_SINGLETON_NAME,
-        )
-        .expect("the environment is registered");
-    assert_eq!(
-        environment
-            .get_property("next.security.required")
-            .as_deref(),
-        Some("true"),
-        "the test property is visible in the environment"
-    );
-
-    let error = WebAutoConfiguration
-        .configure(&mut context)
-        .await
-        .expect_err("the required security configuration is missing");
-
-    assert!(
-        error.to_string().contains("next.security.required"),
-        "the failure names the property: {error}"
-    );
-}
-
-#[tokio::test]
-async fn a_missing_configuration_is_only_a_warning_by_default() {
+#[should_panic(expected = "No security realm is configured")]
+async fn a_configuration_without_a_realm_stops_the_startup() {
     let mut context = context_with(&[]);
 
     WebAutoConfiguration
         .configure(&mut context)
         .await
-        .expect("the application starts without a v2 security configuration");
+        .expect("the application is configured");
+}
+
+#[tokio::test]
+async fn a_declared_realm_installs_the_security_filters() {
+    let mut context = context_with(&[]);
+
+    let mut realm = SimpleAccountRealm::with_name("startupRealm");
+    realm.add_account(SimpleAccount::new("root").with_password("secret"));
+    context.insert_singleton_with_name(
+        Arc::new(realm) as Arc<dyn Realm>,
+        "startupRealm",
+    );
+
+    WebAutoConfiguration
+        .configure(&mut context)
+        .await
+        .expect("the application is configured with a realm");
 
     assert!(
         context
             .get_singleton_option_with_name::<Arc<[Arc<dyn HttpFilter>]>>(
                 SECURITY_FILTERS_SINGLETON_NAME,
             )
-            .is_none(),
-        "no security filter is installed without a configuration"
+            .is_some(),
+        "the auto-configuration installs the filter proxy"
+    );
+}
+
+#[tokio::test]
+#[should_panic(expected = "No security realm is configured")]
+async fn a_custom_manager_without_a_realm_still_stops_the_startup() {
+    let mut context = context_with(&[]);
+    let manager: Arc<dyn WebSecurityManager> = Arc::new(DefaultWebSecurityManager::default());
+    context.insert_singleton_with_name(manager, "webSecurityManager");
+
+    WebAutoConfiguration
+        .configure(&mut context)
+        .await
+        .expect("the application is configured");
+}
+
+#[tokio::test]
+async fn a_custom_manager_with_a_realm_starts_the_application() {
+    let mut context = context_with(&[]);
+    let manager: Arc<dyn WebSecurityManager> = Arc::new(DefaultWebSecurityManager::default());
+    context.insert_singleton_with_name(manager, "webSecurityManager");
+
+    let mut realm = SimpleAccountRealm::with_name("customManagerRealm");
+    realm.add_account(SimpleAccount::new("root").with_password("secret"));
+    context.insert_singleton_with_name(Arc::new(realm) as Arc<dyn Realm>, "customManagerRealm");
+
+    WebAutoConfiguration
+        .configure(&mut context)
+        .await
+        .expect("the application is configured");
+
+    assert!(
+        context
+            .get_singleton_option_with_name::<Arc<[Arc<dyn HttpFilter>]>>(
+                SECURITY_FILTERS_SINGLETON_NAME,
+            )
+            .is_some(),
+        "the filter proxy is installed around the custom manager"
+    );
+}
+
+#[tokio::test]
+async fn a_concrete_simple_account_realm_is_collected_by_the_manager() {
+    let mut context = context_with(&[]);
+
+    let mut realm = SimpleAccountRealm::with_name("concreteRealm");
+    realm.add_account(SimpleAccount::new("root").with_password("secret"));
+    context.insert_singleton_with_name(realm, "concreteRealm");
+
+    WebAutoConfiguration
+        .configure(&mut context)
+        .await
+        .expect("the application is configured");
+
+    assert!(
+        context
+            .get_singleton_option_with_name::<Arc<[Arc<dyn HttpFilter>]>>(
+                SECURITY_FILTERS_SINGLETON_NAME,
+            )
+            .is_some(),
+        "the auto-configuration installs the filter proxy"
     );
 }

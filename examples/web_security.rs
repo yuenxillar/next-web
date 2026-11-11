@@ -1,3 +1,19 @@
+//! A runnable security application with both Next Web security trees.
+//!
+//! The application of the `v1` tree and the application of the `v2` tree are
+//! separate modules. Exactly one of them is compiled:
+//!
+//! ```text
+//! cargo run -p next-web-examples --bin web_security
+//! cargo run -p next-web-examples --bin web_security --no-default-features --features v1
+//! ```
+//!
+//! The `v2` feature is the default. The `v1` tree demonstrates the
+//! pre-authenticated, header-driven flow; the `v2` tree demonstrates the
+//! Shiro-style realms, filter chains and the request subject.
+
+#[cfg(feature = "v1")]
+mod v1 {
 //! The security example: requests that are already authenticated when they arrive.
 //!
 //! The deployment authenticates the user before the request reaches the
@@ -8,17 +24,20 @@
 //!
 //! The handlers carry their rules themselves ([`pre_authorize`]), so the
 //! configuration of the chain only says who the users are and what a refused
-//! request answers.
+//! request answers. The routes show the `GET`, `POST`, `PUT`, `DELETE`, `PATCH`
+//! and all-method mapping macros.
 //!
 //! Try it with:
 //!
 //! ```text
-//! cargo run -p next-web-examples --bin v1_security
+//! cargo run -p next-web-examples --bin web_security --no-default-features --features v1
 //! curl http://127.0.0.1:11000/app/auth/hello                          # 200
 //! curl http://127.0.0.1:11000/app/auth/user                          # 403
 //! curl -H "X-User: user" http://127.0.0.1:11000/app/auth/user        # 200
 //! curl -H "X-User: user" http://127.0.0.1:11000/app/auth/orders      # 200
 //! curl -H "X-User: other" http://127.0.0.1:11000/app/auth/orders     # 403
+//! curl -X POST http://127.0.0.1:11000/app/auth/echo -d hello         # hello
+//! curl -X PUT http://127.0.0.1:11000/app/auth/put                    # updated
 //! ```
 
 use std::sync::Arc;
@@ -28,7 +47,10 @@ use next_web::{
     extract::Json,
     http::{HeaderMap, StatusCode},
     macros::{
-        bind::{get_mapping, singleton},
+        bind::{
+            any_mapping, delete_mapping, get_mapping, patch_mapping, post_mapping, put_mapping,
+            request_mapping, singleton,
+        },
         security::{post_authorize, pre_authorize},
     },
 };
@@ -95,6 +117,48 @@ async fn order_reads() -> &'static str {
 #[get_mapping(path = "/auth/audit")]
 async fn audit() -> &'static str {
     "the audit"
+}
+
+/// Echoes a body through the `POST` mapping macro.
+#[pre_authorize("permitAll()")]
+#[post_mapping(path = "/auth/echo")]
+async fn echo(body: String) -> String {
+    body
+}
+
+/// Answers a `PUT` request through the `PUT` mapping macro.
+#[pre_authorize("permitAll()")]
+#[put_mapping(path = "/auth/put")]
+async fn put_item() -> &'static str {
+    "updated"
+}
+
+/// Answers a `DELETE` request through the `DELETE` mapping macro.
+#[pre_authorize("permitAll()")]
+#[delete_mapping(path = "/auth/delete")]
+async fn delete_item() -> &'static str {
+    "deleted"
+}
+
+/// Answers a `PATCH` request through the `PATCH` mapping macro.
+#[pre_authorize("permitAll()")]
+#[patch_mapping(path = "/auth/patch")]
+async fn patch_item() -> &'static str {
+    "patched"
+}
+
+/// Answers every HTTP method through the `any` mapping macro.
+#[pre_authorize("permitAll()")]
+#[any_mapping(path = "/auth/any")]
+async fn any_method() -> &'static str {
+    "any method"
+}
+
+/// Selects the method explicitly through `request_mapping`.
+#[pre_authorize("permitAll()")]
+#[request_mapping(method = "POST", path = "/auth/request")]
+async fn request_method() -> &'static str {
+    "request mapping"
 }
 
 /// Answers the name of the user the request was made for.
@@ -221,8 +285,7 @@ impl WebSecurityConfigurer for PreAuthenticatedRequests {
     }
 }
 
-#[tokio::main]
-async fn main() {
+pub(crate) async fn run() {
     NextWebApplication::<SecurityApplication>::default()
         .run()
         .await
@@ -286,10 +349,6 @@ mod tests {
 
             Ok(())
         }
-
-        fn supports(&self, name: &str) -> bool {
-            name == "RecordTheUser"
-        }
     }
 
     impl Named for RecordTheUser {
@@ -300,8 +359,8 @@ mod tests {
 
     /// Returns the filters of the example, in the order they run.
     ///
-    /// The chain holds the filters the framework applies to every application —
-    /// the CSRF, the headers, the context and the anonymous fallback — and the
+    /// The chain holds the filters the framework applies to every application 閳?
+    /// the CSRF, the headers, the context and the anonymous fallback 閳?and the
     /// ones the example configures.
     fn filters() -> Arc<[Arc<dyn HttpFilter>]> {
         let mut shared_objects: HashMap<TypeId, Box<dyn AnyClone>> = HashMap::new();
@@ -474,3 +533,204 @@ mod tests {
         );
     }
 }
+}
+
+#[cfg(feature = "v2")]
+mod v2 {
+//! A runnable v2 security application using Next Web's context and Axum routes.
+//!
+//! Run it with `cargo run -p next-web-examples --bin web_security`. The demo
+//! account passwords are deliberately local-only examples. Replace the in-memory
+//! realm with an application-owned Realm that reads accounts from its identity
+//! store before deploying.
+//!
+//! The `/login.jsp` POST is handled by Shiro's form filter. The security
+//! configuration is declared through `#[singleton]` and
+//! `#[singleton(eager_create)]` providers, and the auto-configuration installs
+//! the filter proxy in the application context; Axum handlers receive the
+//! request subject through `CurrentSubject`.
+//!
+//! The handlers also show the Shiro authorization macros:
+//! `#[requires_guest]`, `#[requires_user]`, `#[requires_authentication]`,
+//! `#[requires_roles]` (including `logical = "or"`) and
+//! `#[requires_permissions]`.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use axum::{
+    Router,
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::get,
+};
+use next_web::core::any::AnyValue;
+use next_web::macros::bind::singleton;
+use next_web::{Application, ConfigurableApplicationContext, NextWebApplication};
+use next_web_security::{
+    core::{
+        authc::credential::BcryptCredentialsMatcher,
+        authz::authorization_error::AuthorizationError,
+        realm::{
+            Realm,
+            simple_account_realm::{SimpleAccount, SimpleAccountRealm},
+        },
+    },
+    requires_authentication, requires_guest, requires_permissions, requires_roles, requires_user,
+    web::{
+        config::default_filter_chain_definition::DefaultFilterChainDefinition,
+        extract::CurrentSubject,
+    },
+};
+
+#[derive(Debug)]
+struct ApiError(AuthorizationError);
+
+impl From<AuthorizationError> for ApiError {
+    fn from(error: AuthorizationError) -> Self {
+        Self(error)
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let status = match &self.0 {
+            AuthorizationError::Unauthorized(_) => StatusCode::UNAUTHORIZED,
+            AuthorizationError::Forbidden(_) => StatusCode::FORBIDDEN,
+            AuthorizationError::Configuration(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            AuthorizationError::Session(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        };
+        (status, self.0.to_string()).into_response()
+    }
+}
+
+#[requires_roles("admin")]
+async fn admin_route(CurrentSubject(subject): CurrentSubject) -> Result<&'static str, ApiError> {
+    Ok("admin route: allowed")
+}
+
+#[requires_permissions("invoice:read")]
+async fn invoice_route(CurrentSubject(subject): CurrentSubject) -> Result<&'static str, ApiError> {
+    Ok("invoice route: allowed")
+}
+
+/// Either role is enough: the `logical = "or"` spelling of `requires_roles`.
+#[requires_roles("admin", "billing", logical = "or")]
+async fn billing_route(CurrentSubject(subject): CurrentSubject) -> Result<&'static str, ApiError> {
+    Ok("billing route: allowed")
+}
+
+/// A remembered identity is enough; the credentials do not have to be fresh.
+#[requires_user]
+async fn remembered_route(
+    CurrentSubject(subject): CurrentSubject,
+) -> Result<&'static str, ApiError> {
+    Ok("remembered route: allowed")
+}
+
+/// A remembered identity is not enough: the credentials must be fresh.
+#[requires_authentication]
+async fn authenticated_route(
+    CurrentSubject(subject): CurrentSubject,
+) -> Result<&'static str, ApiError> {
+    Ok("authenticated route: allowed")
+}
+
+/// The login page is only for anonymous callers.
+#[requires_guest]
+async fn login_route(CurrentSubject(subject): CurrentSubject) -> Result<&'static str, ApiError> {
+    Ok("login route: allowed")
+}
+
+/// Declares the account realm of the application.
+#[singleton]
+fn account_realm() -> Arc<dyn Realm> {
+    let mut realm = SimpleAccountRealm::with_name("exampleRealm");
+    realm.set_credentials_matcher(Arc::new(BcryptCredentialsMatcher));
+    realm.add_account(
+        SimpleAccount::new("root")
+            .with_password(
+                bcrypt::hash("admin-demo-password", 12)
+                    .expect("the example password can be hashed"),
+            )
+            .with_role("admin")
+            .with_permission("invoice:read"),
+    );
+    realm.add_account(
+        SimpleAccount::new("reader")
+            .with_password(
+                bcrypt::hash("reader-demo-password", 12)
+                    .expect("the example password can be hashed"),
+            )
+            .with_role("user")
+            .with_permission("invoice:read"),
+    );
+
+    Arc::new(realm)
+}
+
+/// Declares the filter chains of the application.
+#[singleton(eager_create)]
+fn default_filter_chain_definition() -> DefaultFilterChainDefinition {
+    DefaultFilterChainDefinition::default()
+        .add_path_definition("/login.jsp", "authc")
+        .add_path_definition("/logout", "logout")
+        .add_path_definition("/**", "anon")
+}
+
+#[derive(Default)]
+struct SecurityApplication;
+
+impl Application for SecurityApplication {
+    fn router(&self, _context: &mut dyn ConfigurableApplicationContext) -> Router {
+        Router::new()
+            .route("/", get(|| async { "public route" }))
+            .route("/home", get(|| async { "signed in" }))
+            .route(
+                "/login.jsp",
+                get(|| async { "POST username and password to sign in" }),
+            )
+            .route("/logout", get(|| async { "signed out" }))
+            .route("/admin", get(admin_route))
+            .route("/invoices", get(invoice_route))
+            .route("/billing", get(billing_route))
+            .route("/secure/remembered", get(remembered_route))
+            .route("/secure/account", get(authenticated_route))
+            .route("/login", get(login_route))
+    }
+}
+
+pub(crate) async fn run() {
+    let mut application = NextWebApplication::<SecurityApplication>::default();
+    application.set_default_properties(HashMap::from([
+        (
+            "next.security.login_url".to_string(),
+            AnyValue::from("/login.jsp"),
+        ),
+        (
+            "next.security.success_url".to_string(),
+            AnyValue::from("/home"),
+        ),
+    ]));
+
+    application.run().await;
+}
+}
+
+#[cfg(all(feature = "v1", not(feature = "v2")))]
+#[tokio::main]
+async fn main() {
+    v1::run().await;
+}
+
+#[cfg(all(feature = "v2", not(feature = "v1")))]
+#[tokio::main]
+async fn main() {
+    v2::run().await;
+}
+
+#[cfg(not(any(feature = "v1", feature = "v2")))]
+compile_error!("enable exactly one of the `v1` or `v2` features of next-web-examples");
+
+#[cfg(all(feature = "v1", feature = "v2"))]
+compile_error!("enable only one of the `v1` or `v2` features of next-web-examples");

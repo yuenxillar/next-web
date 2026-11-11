@@ -73,6 +73,37 @@ where
     C: CacheManager + Clone,
     B: EventBus + Clone,
 {
+    /// Builds the realm manager from the realms of the application and the
+    /// caching manager beneath it.
+    ///
+    /// The realms are given the cache manager and the event bus at once, so they
+    /// cache with the manager's source and publish to its bus from the start.
+    ///
+    /// # Arguments
+    ///
+    /// * `realms` - The realms of the application, at least one.
+    /// * `caching_security_manager` - The manager that holds the cache manager
+    ///   and the event bus.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the list is empty, the same way
+    /// [`RealmSecurityManager::set_realms`] does.
+    pub fn new(realms: Vec<R>, caching_security_manager: CachingSecurityManager<C, B>) -> Self {
+        assert!(
+            !realms.is_empty(),
+            "Realms collection argument cannot be empty."
+        );
+
+        let mut manager = Self {
+            realms,
+            caching_security_manager,
+        };
+        manager.after_realms_set();
+
+        manager
+    }
+
     /// Returns the realms of the application, in the order they are asked.
     pub fn get_realms(&self) -> &Vec<R> {
         &self.realms

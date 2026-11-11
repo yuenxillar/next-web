@@ -44,7 +44,9 @@ pub(crate) struct AutoConfigurationAttr {
 ///   provides `applicationEventPublisher`.
 /// * `conditional` - The conditions the provider is created under. Each names a
 ///   function that takes `&dyn ApplicationContext` and returns a `bool`, and
-///   the instance is not created when one of them returns `false`.
+///   the instance is not created when one of them returns `false`. The special
+///   condition `missing_self` instead asks whether the instance the method returns
+///   is already registered under its name: the provider runs only while it is
 /// * `order` - The order the provider is created in, as an integer. It defaults
 ///   to `100`, so a provider runs after the ones of a lower order and before
 ///   the ones of a higher order.
@@ -99,13 +101,27 @@ pub(crate) struct ConditionalOnPropertyAttr {
 /// * `name` - The name the parameter is resolved under. It defaults to the name
 ///   of the parameter in camel case, so that `security_properties` resolves
 ///   `securityProperties`.
+/// * `option` - Whether the parameter is an `Option<T>` that is `None` when no
+///   instance is registered under its name.
 /// * `default` - Whether the parameter falls back to `Default::default()` when
 ///   no instance is registered under its name.
-#[derive(FromAttr)]
+/// * `vec` - Whether the parameter is a `Vec<T>` that collects every instance
+///   of `T`.
+/// * `map` - Whether the parameter is a `HashMap<String, T>` or a
+///   `BTreeMap<String, T>` that names every instance of `T`.
+#[derive(Default, FromAttr)]
 #[attribute(idents = [autowired])]
 pub(crate) struct AutowiredAttr {
+    #[attribute(conflicts = [vec, map])]
     pub name: Option<LitStr>,
+    #[attribute(conflicts = [default, vec, map])]
+    pub option: bool,
+    #[attribute(conflicts = [option, vec, map])]
     pub default: Option<bool>,
+    #[attribute(conflicts = [name, option, default, map])]
+    pub vec: bool,
+    #[attribute(conflicts = [name, option, default, vec])]
+    pub map: bool,
 }
 
 impl std::fmt::Debug for ProviderAttr {

@@ -70,14 +70,16 @@ impl FilterProxy {
         security_manager: Arc<dyn WebSecurityManager>,
         configure: FilterProxyConfigure,
     ) -> Self {
+        tracing::debug!("Creating FilterProxy instance.");
+
         let mut proxy = Self {
             security_manager,
             filter_chain_resolver: Default::default(),
         };
         let manager = configure.create_filter_chain_manager();
-        let filter_chain_resolver = PathMatchingFilterChainResolver::new(manager);
+        let chain_resolver = PathMatchingFilterChainResolver::new(manager);
 
-        proxy.filter_chain_resolver = Some(filter_chain_resolver);
+        proxy.filter_chain_resolver = Some(chain_resolver);
         proxy
     }
 

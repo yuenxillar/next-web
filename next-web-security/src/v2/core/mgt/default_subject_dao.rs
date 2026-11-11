@@ -3,11 +3,11 @@
 
 use std::sync::Arc;
 
-use next_web_core::async_trait;
+use next_web_core::{async_trait, clone_box};
 
 use crate::core::{
     mgt::{session_storage_evaluator::SessionStorageEvaluator, subject_dao::SubjectDAO},
-    session::{SessionValue, SessionError},
+    session::{SessionError, SessionValue},
     subject::{
         Subject, principal_collection::PrincipalCollection,
         support::default_subject_context::DefaultSubjectContext,
@@ -35,7 +35,7 @@ use crate::core::mgt::default_session_storage_evaluator::DefaultSessionStorageEv
 /// subjects stateless.
 #[derive(Clone)]
 pub struct DefaultSubjectDAO {
-    session_storage_evaluator: Box<dyn SessionStorageEvaluator>,
+    session_storage_evaluator: Arc<dyn SessionStorageEvaluator>,
 }
 
 impl DefaultSubjectDAO {
@@ -44,11 +44,11 @@ impl DefaultSubjectDAO {
     /// # Arguments
     ///
     /// * `session_storage_evaluator` - The policy of the DAO.
-    pub fn set_session_storage_evaluator<T: SessionStorageEvaluator + 'static>(
+    pub fn set_session_storage_evaluator(
         &mut self,
-        session_storage_evaluator: T,
+        session_storage_evaluator: Arc<dyn SessionStorageEvaluator>,
     ) {
-        self.session_storage_evaluator = Box::new(session_storage_evaluator);
+        self.session_storage_evaluator = session_storage_evaluator;
     }
 
     /// Returns the policy that decides whether the state of a subject is stored.
@@ -58,8 +58,20 @@ impl DefaultSubjectDAO {
 
     /// Returns the policy that decides whether the state of a subject is stored,
     /// for a caller that replaces it without rebuilding the DAO.
+    ///
+    /// The policy is shared through an [`Arc`], so the mutable reference is handed
+    /// out from a copy when the DAO is not the only owner: the other owners keep
+    /// the policy they had. The copy is made with the
+    /// [`DynClone`](next_web_core::DynClone) the trait requires, the way Shiro's
+    /// mutable field is copied before it is changed.
     pub fn get_mut_session_storage_evaluator(&mut self) -> &mut dyn SessionStorageEvaluator {
-        self.session_storage_evaluator.as_mut()
+        if Arc::get_mut(&mut self.session_storage_evaluator).is_none() {
+            let evaluator = clone_box(self.session_storage_evaluator.as_ref());
+            self.session_storage_evaluator = Arc::from(evaluator);
+        }
+
+        Arc::get_mut(&mut self.session_storage_evaluator)
+            .expect("the evaluator was made unique above")
     }
 
     async fn is_session_storage_enabled(&self, subject: &dyn Subject) -> bool {
@@ -76,7 +88,7 @@ impl DefaultSubjectDAO {
 
     async fn merge_principals(&self, subject: &dyn Subject) -> Result<(), SessionError> {
         // The identity that belongs in the session: the identity the subject
-        // serves, or — for a subject acting as another identity — the identity
+        // serves, or 鈥?for a subject acting as another identity 鈥?the identity
         // it acts for, which is what the session must keep.
         let current_principals: Option<Arc<dyn PrincipalCollection>> = if subject.is_run_as().await
         {
@@ -224,12 +236,12 @@ async fn remove_stored_state(subject: &dyn Subject) -> Result<(), SessionError> 
 impl Default for DefaultSubjectDAO {
     fn default() -> Self {
         #[cfg(feature = "web")]
-        let session_storage_evaluator: Box<dyn SessionStorageEvaluator> =
-            Box::new(DefaultWebSessionStorageEvaluator::default());
+        let session_storage_evaluator: Arc<dyn SessionStorageEvaluator> =
+            Arc::new(DefaultWebSessionStorageEvaluator::default());
 
         #[cfg(not(feature = "web"))]
-        let session_storage_evaluator: Box<dyn SessionStorageEvaluator> =
-            Box::new(DefaultSessionStorageEvaluator::default());
+        let session_storage_evaluator: Arc<dyn SessionStorageEvaluator> =
+            Arc::new(DefaultSessionStorageEvaluator::default());
 
         Self {
             session_storage_evaluator,

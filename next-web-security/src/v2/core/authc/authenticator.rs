@@ -1,5 +1,7 @@
 //! The contract of the component that resolves a token against the realms.
 
+use std::sync::Arc;
+
 use next_web_core::async_trait;
 
 use super::{
@@ -32,4 +34,23 @@ where
         &self,
         authentication_token: &dyn AuthenticationToken,
     ) -> Result<Box<dyn AuthenticationInfo>, AuthenticationError>;
+}
+
+/// An authenticator shared through an [`Arc`].
+///
+/// The manager of this port is generic over its authenticator, so a configuration
+/// that registers an `Arc<dyn Authenticator>` can use it as the concrete type of
+/// the manager: the implementation forwards the one call of the trait to the
+/// shared object.
+#[async_trait]
+impl<T> Authenticator for Arc<T>
+where
+    T: Authenticator + ?Sized,
+{
+    async fn authenticate(
+        &self,
+        authentication_token: &dyn AuthenticationToken,
+    ) -> Result<Box<dyn AuthenticationInfo>, AuthenticationError> {
+        self.as_ref().authenticate(authentication_token).await
+    }
 }

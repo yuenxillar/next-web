@@ -71,6 +71,7 @@ impl IntoResponse for ApiError {
         let status = match &self.0 {
             AuthorizationError::Unauthorized(_) => StatusCode::UNAUTHORIZED,
             AuthorizationError::Forbidden(_) => StatusCode::FORBIDDEN,
+            AuthorizationError::Configuration(_) => StatusCode::INTERNAL_SERVER_ERROR,
             AuthorizationError::Session(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
         (status, self.0.to_string()).into_response()

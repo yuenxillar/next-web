@@ -15,6 +15,8 @@ pub enum AuthorizationError {
     Unauthorized(String),
     /// The subject is authenticated but does not hold the right it asked for.
     Forbidden(String),
+    /// The authorization component is not configured to answer at all.
+    Configuration(String),
     /// A session store or session lifecycle operation failed.
     Session(SessionError),
 }
@@ -38,10 +40,21 @@ impl AuthorizationError {
         Self::Forbidden(message.to_string())
     }
 
+    /// Creates the error of an authorization component that has no realms.
+    ///
+    /// # Arguments
+    ///
+    /// * `message` - What is missing from the configuration.
+    pub fn configuration(message: impl ToString) -> Self {
+        Self::Configuration(message.to_string())
+    }
+
     /// Returns the message of the error.
     pub fn message(&self) -> &str {
         match self {
-            Self::Unauthorized(message) | Self::Forbidden(message) => message,
+            Self::Unauthorized(message)
+            | Self::Forbidden(message)
+            | Self::Configuration(message) => message,
             Self::Session(error) => error.message(),
         }
     }
@@ -57,6 +70,9 @@ impl Display for AuthorizationError {
             }
             AuthorizationError::Forbidden(message) => {
                 write!(f, "The subject is not permitted: {message}")
+            }
+            AuthorizationError::Configuration(message) => {
+                write!(f, "The authorization configuration is invalid: {message}")
             }
             AuthorizationError::Session(error) => write!(f, "Session operation failed: {error}"),
         }
@@ -88,5 +104,12 @@ mod tests {
         );
         assert_eq!(forbidden.message(), "printer:print");
         assert_ne!(unauthorized, forbidden);
+
+        let configuration = AuthorizationError::configuration("no realms");
+        assert_eq!(configuration.message(), "no realms");
+        assert_eq!(
+            configuration.to_string(),
+            "The authorization configuration is invalid: no realms"
+        );
     }
 }

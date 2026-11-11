@@ -29,7 +29,12 @@ use crate::core::{
         event_bus::EventBus, event_bus_aware::EventBusAware,
         support::default_event_bus::DefaultEventBus,
     },
-    mgt::authorizing_security_manager::AuthorizingSecurityManager,
+    mgt::{
+        authenticating_security_manager::AuthenticatingSecurityManager,
+        authorizing_security_manager::AuthorizingSecurityManager,
+        caching_security_manager::CachingSecurityManager,
+        realm_security_manager::RealmSecurityManager,
+    },
     realm::{Realm, simple_account_realm::SimpleAccountRealm},
     session::{
         Session, SessionError, SessionId,
@@ -187,6 +192,77 @@ where
     }
 }
 
+impl<S, A, T, R, C, B> SessionsSecurityManager<S, A, T, R, C, B>
+where
+    S: SessionManager + CacheManagerAware<C> + EventBusAware<B> + Clone,
+    A: Authorizer + ::core::any::Any,
+    T: Authenticator + ::core::any::Any,
+    R: Realm + CacheManagerAware<C> + EventBusAware<B> + 'static,
+    R: Clone,
+    C: CacheManager + EventBusAware<B> + Clone,
+    B: EventBus + Clone,
+{
+    /// Builds the manager from the session manager and the authorizing manager
+    /// beneath it, and hands the cache manager and the event bus to the session
+    /// manager.
+    ///
+    /// # Arguments
+    ///
+    /// * `session_manager` - The session manager of the application.
+    /// * `authorizing_security_manager` - The manager beneath this one.
+    pub fn new(
+        session_manager: S,
+        authorizing_security_manager: AuthorizingSecurityManager<A, T, R, C, B>,
+    ) -> Self {
+        let mut manager = Self {
+            session_manager,
+            authorizing_security_manager,
+        };
+        manager.after_session_manager_set();
+
+        manager
+    }
+
+    /// Builds the manager the way Shiro's `AbstractShiroConfiguration` does:
+    /// with an authenticator, an authorizer, the realms, a session manager, an
+    /// event bus and an optional cache manager.
+    ///
+    /// The components are wired from the bottom up, so the realms receive the
+    /// cache manager and the event bus, a [`ModularRealmAuthenticator`] and a
+    /// [`ModularRealmAuthorizer`] receive the realms, and the session manager
+    /// receives the cache manager and the event bus.
+    ///
+    /// # Arguments
+    ///
+    /// * `authenticator` - The authenticator of the application.
+    /// * `authorizer` - The authorizer of the application.
+    /// * `realms` - The realms of the application, at least one.
+    /// * `session_manager` - The session manager of the application.
+    /// * `event_bus` - The event bus of the application.
+    /// * `cache_manager` - The cache manager of the application, when it has one.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the realm list is empty.
+    pub fn from_components(
+        authenticator: T,
+        authorizer: A,
+        realms: Vec<R>,
+        session_manager: S,
+        event_bus: B,
+        cache_manager: Option<C>,
+    ) -> Self {
+        let caching_security_manager = CachingSecurityManager::new(cache_manager, event_bus);
+        let realm_security_manager = RealmSecurityManager::new(realms, caching_security_manager);
+        let authenticating_security_manager =
+            AuthenticatingSecurityManager::new(authenticator, realm_security_manager);
+        let authorizing_security_manager =
+            AuthorizingSecurityManager::new(authorizer, authenticating_security_manager);
+
+        Self::new(session_manager, authorizing_security_manager)
+    }
+}
+
 impl<S, A, T, R, C, B> Required<AuthorizingSecurityManager<A, T, R, C, B>>
     for SessionsSecurityManager<S, A, T, R, C, B>
 where
@@ -241,5 +317,90 @@ where
 
         manager.apply_cache_manager_to_session_manager();
         manager
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use next_web_core::Required;
+
+    use super::SessionsSecurityManager;
+    use crate::core::{
+        authc::{
+            authenticator::Authenticator,
+            pam::modular_realm_authenticator::ModularRealmAuthenticator,
+        },
+        authz::{authorizer::Authorizer, modular_realm_authorizer::ModularRealmAuthorizer},
+        cache::default_cache_manager::DefaultCacheManager,
+        event::support::default_event_bus::DefaultEventBus,
+        realm::simple_account_realm::SimpleAccountRealm,
+        session::mgt::default_session_manager::DefaultSessionManager,
+    };
+
+    type ConcreteManager = SessionsSecurityManager<
+        DefaultSessionManager,
+        ModularRealmAuthorizer,
+        ModularRealmAuthenticator,
+        SimpleAccountRealm,
+        DefaultCacheManager,
+        DefaultEventBus,
+    >;
+
+    type SharedManager = SessionsSecurityManager<
+        DefaultSessionManager,
+        Arc<dyn Authorizer>,
+        Arc<dyn Authenticator>,
+        SimpleAccountRealm,
+        DefaultCacheManager,
+        DefaultEventBus,
+    >;
+
+    #[test]
+    fn builds_the_manager_from_its_concrete_components() {
+        let manager = ConcreteManager::from_components(
+            ModularRealmAuthenticator::default(),
+            ModularRealmAuthorizer::default(),
+            vec![SimpleAccountRealm::default()],
+            DefaultSessionManager::default(),
+            DefaultEventBus::default(),
+            None,
+        );
+
+        assert_eq!(
+            manager
+                .get_object()
+                .get_object()
+                .get_object()
+                .get_realms()
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn builds_the_manager_from_shared_components() {
+        let authenticator: Arc<dyn Authenticator> = Arc::new(ModularRealmAuthenticator::default());
+        let authorizer: Arc<dyn Authorizer> = Arc::new(ModularRealmAuthorizer::default());
+
+        let manager = SharedManager::from_components(
+            authenticator,
+            authorizer,
+            vec![SimpleAccountRealm::default()],
+            DefaultSessionManager::default(),
+            DefaultEventBus::default(),
+            None,
+        );
+
+        assert_eq!(
+            manager
+                .get_object()
+                .get_object()
+                .get_object()
+                .get_realms()
+                .len(),
+            1
+        );
     }
 }

@@ -1,8 +1,8 @@
 //! Shiro's `SubjectFactory`: the type that turns the context of a call into the
 //! subject of that call.
 
-use next_web_core::async_trait;
 use crate::core::session::SessionError;
+use next_web_core::async_trait;
 
 #[cfg(not(feature = "web"))]
 use crate::core::subject::Subject;
@@ -22,7 +22,7 @@ use crate::web::subject::{web_subject::WebSubject, web_subject_context::WebSubje
 #[async_trait]
 pub trait SubjectFactory
 where
-    Self: Send,
+    Self: Send + Sync,
 {
     /// Returns the subject the context describes.
     ///
@@ -36,7 +36,10 @@ where
     /// subject; the default factory refuses a context that names no security
     /// manager.
     #[cfg(not(feature = "web"))]
-    async fn create_subject(&self, context: &dyn SubjectContext) -> Result<Box<dyn Subject>, SessionError>;
+    async fn create_subject(
+        &self,
+        context: &dyn SubjectContext,
+    ) -> Result<Box<dyn Subject>, SessionError>;
 
     /// Returns the web subject the context describes.
     ///
@@ -50,5 +53,8 @@ where
     /// subject; the web factory refuses a context that names no security
     /// manager.
     #[cfg(feature = "web")]
-    async fn create_subject(&self, context: &dyn WebSubjectContext) -> Result<Box<dyn WebSubject>, SessionError>;
+    async fn create_subject(
+        &self,
+        context: &dyn WebSubjectContext,
+    ) -> Result<Box<dyn WebSubject>, SessionError>;
 }

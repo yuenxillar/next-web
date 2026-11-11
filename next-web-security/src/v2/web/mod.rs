@@ -5,17 +5,12 @@
 //! [`SimpleCookie`], the implementation the session and remember-me managers
 //! write with.
 
-/// A chain that runs the filters of a Shiro chain in front of an inner one.
-pub mod proxied_filter_chain;
 /// The application-context integration that registers a filter proxy.
 pub mod autoconfigure;
 /// The Axum extractors that expose the subject of the current request.
 pub mod extract;
-use std::fmt::Write;
-
-use chrono::Utc;
-use next_web_core::http::{HttpRequest, HttpResponse};
-use tracing::{debug, warn};
+/// A chain that runs the filters of a Shiro chain in front of an inner one.
+pub mod proxied_filter_chain;
 
 /// The web managers: the security manager, the remember-me manager, the
 /// subject factory and the session storage evaluator.
@@ -39,6 +34,14 @@ pub mod subject;
 /// What a reverse proxy says about the request it forwards: whether its headers
 /// are believed, and what they say.
 pub mod util;
+
+pub mod config;
+
+use std::fmt::Write;
+
+use chrono::Utc;
+use next_web_core::http::{HttpRequest, HttpResponse};
+use tracing::{debug, warn};
 
 /// A cookie of an HTTP exchange, as Shiro models it.
 ///
@@ -250,6 +253,19 @@ impl AsRef<str> for SameSite {
     }
 }
 
+impl std::str::FromStr for SameSite {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "strict" => Ok(SameSite::Strict),
+            "lax" => Ok(SameSite::Lax),
+            "none" => Ok(SameSite::None),
+            other => Err(format!("invalid SameSite policy: {other}")),
+        }
+    }
+}
+
 /// Shiro's `SimpleCookie`: a cookie whose attributes live in its own fields.
 ///
 /// Its default is an `HttpOnly` cookie with `SameSite=Lax`, no path, no domain
@@ -274,7 +290,7 @@ pub struct SimpleCookie {
 }
 
 impl SimpleCookie {
-    const DEFAULT_MAX_AGE: i32 = -1;
+    pub const DEFAULT_MAX_AGE: i32 = -1;
     const DEFAULT_VERSION: i32 = -1;
     const NAME_VALUE_DELIMITER: &str = "=";
     const ATTRIBUTE_DELIMITER: &str = "; ";
@@ -290,7 +306,7 @@ impl SimpleCookie {
     const SECURE_ATTRIBUTE_NAME: &str = "Secure";
     const HTTP_ONLY_ATTRIBUTE_NAME: &str = "HttpOnly";
     const SAME_SITE_ATTRIBUTE_NAME: &str = "SameSite";
-    const ROOT_PATH: &'static str = "/";
+    pub const ROOT_PATH: &'static str = "/";
     /// The value a cookie is given when it is deleted.
     ///
     /// Browsers do not always drop a cookie the moment it is told to, so a

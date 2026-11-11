@@ -22,45 +22,39 @@ use next_web_core::{
         HttpRequest, HttpResponse,
         filter::{FilterError, HttpFilterChain},
     },
-    util::indexmap::IndexMap,
+
 };
 use next_web_security::{
-    core::realm::simple_account_realm::{SimpleAccount, SimpleAccountRealm},
+    core::realm::{
+        Realm,
+        simple_account_realm::{SimpleAccount, SimpleAccountRealm},
+    },
     web::{
-        autoconfigure::{V2_WEB_SECURITY_MANAGER_SINGLETON_NAME, V2WebSecurityAutoConfiguration},
-        filter_proxy_configure::FilterProxyConfigure,
-        mgt::{
-            default_web_security_manager::DefaultWebSecurityManager,
-            web_security_manager::WebSecurityManager,
-        },
+        config::default_filter_chain_definition::DefaultFilterChainDefinition,
+        mgt::web_security_manager::WebSecurityManager,
     },
 };
 
 /// Serializes the tests, which share the providers of this binary.
 static TEST_LOCK: Mutex<()> = Mutex::new(());
 
-/// The v2 security configuration the application declares. The auto-configuration
-/// of the tree finds it and installs the proxy in the context.
+/// The realm the application declares.
 #[singleton]
-fn security_configuration() -> V2WebSecurityAutoConfiguration {
+fn account_realm() -> Arc<dyn Realm> {
     let mut realm = SimpleAccountRealm::with_name("autoConfigurationRealm");
-    realm.add_account(SimpleAccount::new("root").with_password("secret"));
+    realm.add_account(SimpleAccount::new("root").with_password("secret").with_role("admin"));
 
-    let mut chains = IndexMap::new();
-    chains.insert("/login.jsp".to_string(), "authc".to_string());
-    chains.insert("/admin/**".to_string(), "roles[admin]".to_string());
-    chains.insert("/**".to_string(), "anon".to_string());
+    Arc::new(realm)
+}
 
-    let mut configure = FilterProxyConfigure::default();
-    configure.set_login_url("/login.jsp");
-    configure.set_success_url("/home");
-    configure.set_unauthorized_url("/forbidden");
-    configure.set_filter_chain_definition_map(chains);
-
-    V2WebSecurityAutoConfiguration::with_shared_manager(
-        Arc::new(DefaultWebSecurityManager::from(realm)) as Arc<dyn WebSecurityManager>,
-        configure,
-    )
+/// The chains the application declares; the filter auto-configuration reads
+/// this provider instead of its default `/** = authc` chain.
+#[singleton]
+fn default_filter_chain_definition() -> DefaultFilterChainDefinition {
+    DefaultFilterChainDefinition::default()
+        .add_path_definition("/login.jsp", "authc")
+        .add_path_definition("/admin/**", "roles[admin]")
+        .add_path_definition("/**", "anon")
 }
 
 /// A filter the application installs itself, used by the back-off test.
@@ -123,17 +117,10 @@ async fn the_declared_v2_configuration_is_installed_by_the_auto_configuration() 
     assert!(
         context
             .get_singleton_option_with_name::<Arc<dyn WebSecurityManager>>(
-                V2_WEB_SECURITY_MANAGER_SINGLETON_NAME,
+                "webSecurityManager",
             )
             .is_some(),
         "the manager of the configuration is registered for the injector"
-    );
-
-    assert!(
-        context
-            .get_singleton_option_with_default_name::<V2WebSecurityAutoConfiguration>()
-            .is_some(),
-        "the configuration itself is a singleton of the context"
     );
 }
 

@@ -144,6 +144,10 @@ impl Realm for CoreRealm {
     ) -> Option<Box<dyn AuthenticationInfo>> {
         self.0.authentication_info(token).await
     }
+
+    async fn is_principal_active(&self, principals: &dyn PrincipalCollection) -> bool {
+        self.0.is_principal_active(principals).await
+    }
 }
 
 #[cfg(not(feature = "web"))]
@@ -225,6 +229,39 @@ impl From<Vec<SimpleAccountRealm>> for DefaultSecurityManager {
         manager.set_realms(realms);
 
         manager
+    }
+}
+
+impl<D, F, S, A, T, R, C, B> DefaultSecurityManager<D, F, S, A, T, R, C, B> {
+    /// Returns the sessions manager that owns the realms, the authenticator, the
+    /// authorizer and the session manager.
+    pub fn sessions_security_manager(&self) -> &SessionsSecurityManager<S, A, T, R, C, B> {
+        &self.sessions_security_manager
+    }
+
+    /// Returns the sessions manager for a configuration that wires its
+    /// components after the manager was built.
+    ///
+    /// The Java `AbstractShiroConfiguration` builds a `DefaultWebSecurityManager`
+    /// first and then sets the authenticator, the authorizer and the realms; this
+    /// is the accessor for that order.
+    pub fn get_mut_sessions_security_manager(
+        &mut self,
+    ) -> &mut SessionsSecurityManager<S, A, T, R, C, B> {
+        &mut self.sessions_security_manager
+    }
+
+    /// Replaces the sessions manager that owns the realms, the authenticator,
+    /// the authorizer and the session manager.
+    ///
+    /// # Arguments
+    ///
+    /// * `sessions_security_manager` - The manager built from its components.
+    pub fn set_sessions_security_manager(
+        &mut self,
+        sessions_security_manager: SessionsSecurityManager<S, A, T, R, C, B>,
+    ) {
+        self.sessions_security_manager = sessions_security_manager;
     }
 }
 
@@ -802,6 +839,42 @@ where
         Err(SessionError::NotFound)
     }
 
+    /// Returns the realms the accounts are looked up in.
+    fn realms(&self) -> &Vec<R> {
+        self.sessions_security_manager
+            .get_object()
+            .get_object()
+            .get_object()
+            .get_realms()
+    }
+
+    /// Returns whether a remembered identity still names an active account.
+    ///
+    /// The realms that contributed a principal are asked again. A realm that
+    /// answers `false` for one of its own principals makes the remembered
+    /// identity unusable. A collection that does not name its realms keeps the
+    /// behavior it had before this check existed.
+    async fn remembered_identity_is_active(
+        &self,
+        principals: &Arc<dyn PrincipalCollection>,
+    ) -> bool {
+        let Some(realm_names) = principals.get_realm_names() else {
+            return true;
+        };
+
+        for realm in self.realms() {
+            if !realm_names.contains(realm.name()) {
+                continue;
+            }
+
+            if !realm.is_principal_active(principals.as_ref()).await {
+                return false;
+            }
+        }
+
+        true
+    }
+
     /// Fills the identity of the context, from a remembered identity when the
     /// context names none of its own.
     ///
@@ -839,11 +912,20 @@ where
 
             if let Some(principals) = principals {
                 if !principals.is_empty() {
-                    debug!(
-                        "Found remembered PrincipalCollection.  Adding to the context to be used for subject construction by the SubjectFactory."
-                    );
+                    if self
+                        .remembered_identity_is_active(&principals)
+                        .await
+                    {
+                        debug!(
+                            "Found remembered PrincipalCollection.  Adding to the context to be used for subject construction by the SubjectFactory."
+                        );
 
-                    context.set_principals(principals);
+                        context.set_principals(principals);
+                    } else {
+                        warn!(
+                            "The remembered identity was rejected because its account is no longer active."
+                        );
+                    }
                 } else {
                     trace!("No remembered identity found.  Returning original context.");
                 }

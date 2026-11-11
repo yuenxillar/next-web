@@ -337,10 +337,17 @@ pub fn next_application(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// - `#[provider]`, which is required for a method to be called, takes
 ///   `name = "..."`, `conditional = [path, ...]` and `order = <integer>`. A
 ///   provider runs in the order of its `order`, which defaults to `100`, and
-///   the providers of the same order run in the order they are declared in.
-/// - `#[autowired(name = "...", default)]` of a parameter resolves the
-///   parameter from the context by name, and falls back to `Default::default()`
-///   when the name is not registered.
+///   the providers of the same order run in the order they are declared in. The
+///   condition `missing_self` is special: the provider runs only while the instance it
+///   returns is not registered under its name. The name is the `name` of the
+///   provider, or the name of the method in camel case when it declares none.
+/// - `#[autowired(name = "...", option, default, vec, map)]` of a parameter
+///   resolves the parameter from the context. `option` makes the parameter an
+///   `Option<T>` that is `None` when no instance is registered; `vec` collects
+///   every instance of `T`; `map` collects them under the names they are
+///   registered with, as a `HashMap<String, T>` or a `BTreeMap<String, T>`.
+///   `default` falls back to `Default::default()` when the name is not
+///   registered.
 /// - A parameter declared as a reference, `&T` or `&mut T`, borrows the
 ///   instance the context holds instead of resolving a copy of it, so the
 ///   provider sees the instance the other providers see. A method can take any
@@ -422,13 +429,20 @@ pub fn auto_configuration(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// # Method attributes
 ///
 /// - `#[provider]`, which is required for a method to register a value, takes
-///   `name = "..."`, `conditional = [path, ...]` and `order = <integer>`.
+///   `name = "..."`, `conditional = [path, ...]` and `order = <integer>`. The
+///   condition `missing_self` is special: the provider runs only while the instance it
+///   returns is not registered under its name. The name is the `name` of the
+///   provider, or the name of the method in camel case when it declares none.
 /// - `#[init]` declares an initializer. It takes `conditional = [path, ...]` and
 ///   `order = <integer>`, does not return a value, and runs next to the
 ///   providers and the initializers of the same order.
-/// - `#[autowired(name = "...", default)]` of a parameter resolves the parameter
-///   from the context by name, and falls back to `Default::default()` when the
-///   name is not registered.
+/// - `#[autowired(name = "...", option, default, vec, map)]` of a parameter
+///   resolves the parameter from the context. `option` makes the parameter an
+///   `Option<T>` that is `None` when no instance is registered; `vec` collects
+///   every instance of `T`; `map` collects them under the names they are
+///   registered with, as a `HashMap<String, T>` or a `BTreeMap<String, T>`.
+///   `default` falls back to `Default::default()` when the name is not
+///   registered.
 /// - A parameter declared as a reference, `&T` or `&mut T`, borrows the instance
 ///   the context holds instead of resolving a copy of it. A method can take any
 ///   number of `&T` parameters, or a single `&mut T` one, but a `&mut T`
@@ -909,7 +923,7 @@ pub fn requires_roles(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// `AuthorizationError` through `?`.
 ///
 /// It is the check of a login or a registration page: a call that already has
-/// an identity — authenticated or remembered — is refused, so a logged in user
+/// an identity authenticated or remembered is refused, so a logged in user
 /// is not asked to log in again.
 ///
 /// ```ignore
@@ -1170,7 +1184,7 @@ pub fn event_listener(attr: TokenStream, item: TokenStream) -> TokenStream {
 ///   `BTreeMap<String, T>` naming every provider of `T`. Which map it is comes
 ///   from the type the field is declared as. Each key is the name the context
 ///   registered the instance under, so `T` does not have to implement
-///   `Singleton` — a type that knows nothing of this framework can be collected
+///   `Singleton` a type that knows nothing of this framework can be collected
 ///   by name.
 /// - `#[autowired(ref)]`: the field takes a reference to the provider, which is
 ///   required when a type alias hides the reference of the field type.
@@ -1180,8 +1194,7 @@ pub fn event_listener(attr: TokenStream, item: TokenStream) -> TokenStream {
 ///   context first when it does not exist yet. The context lends any number of
 ///   immutable references, or a single mutable one, so a `&mut` field or
 ///   argument cannot be combined with another reference.
-/// - `#[value(key = "...")]`: the field is *configured* rather than injected —
-///   it takes the value of the application property the key names, and no
+/// - `#[value(key = "...")]`: the field is *configured* rather than injected ///   it takes the value of the application property the key names, and no
 ///   provider is resolved for it. The value is parsed with `FromStr`, so a type
 ///   that needs a unit, a `Duration` or a byte size, has to be wrapped in a type
 ///   that parses itself.
@@ -1365,7 +1378,7 @@ pub fn time_limiter(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// Every attempt re-runs the body, so the function is called again with the same
 /// arguments: **only guard an operation that is safe to run twice.** A parameter
 /// taken by reference is borrowed again; any other parameter is cloned for the
-/// next attempt, so it has to implement `Clone` — the macro adds the bound to the
+/// next attempt, so it has to implement `Clone` the macro adds the bound to the
 /// signature when the parameter is one of the function's own type parameters.
 ///
 /// The retry's configuration decides how many attempts are made, which failures
@@ -1379,7 +1392,7 @@ pub fn time_limiter(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// Only a spent attempt budget is a rejection: with a `fallback` the call
 /// degrades instead of failing, and without one the failure of the last attempt
 /// is returned unchanged, so no `From` implementation is needed. A failure the
-/// policy refuses to retry is never degraded — it goes to the caller.
+/// policy refuses to retry is never degraded it goes to the caller.
 ///
 /// ```ignore
 /// // Three attempts, exponential backoff, from the retry's own configuration.

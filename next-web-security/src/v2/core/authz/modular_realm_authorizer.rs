@@ -4,7 +4,12 @@ use std::sync::Arc;
 
 use crate::core::{
     authz::{
-        authorization_error::AuthorizationError, authorizer::Authorizer, permission::Permission,
+        authorization_error::AuthorizationError,
+        authorizer::Authorizer,
+        permission::{
+            Permission, permission_resolver::PermissionResolver,
+            role_permission_resolver::RolePermissionResolver,
+        },
     },
     realm::Realm,
     subject::principal_collection::PrincipalCollection,
@@ -14,11 +19,17 @@ use crate::core::{
 ///
 /// A permission is granted when any realm grants it, and a role is held when any
 /// realm holds it; a check that needs every permission or every role calls the
-/// single checks in turn. A configuration with no realm refuses everything, the
-/// way Shiro does.
+/// single checks in turn. A configuration with no realm is a configuration
+/// error: building or setting an empty authorizer panics while the application
+/// is configured, and a check on an authorizer that has no authorizing realm
+/// returns [`AuthorizationError::Configuration`]. The bool checks cannot return
+/// an error, so they answer `false` in that state.
 #[derive(Clone, Default)]
 pub struct ModularRealmAuthorizer {
     authorizing_realms: Vec<Arc<dyn Authorizer>>,
+    realms: Vec<Arc<dyn Realm>>,
+    permission_resolver: Option<Arc<dyn PermissionResolver>>,
+    role_permission_resolver: Option<Arc<dyn RolePermissionResolver>>,
 }
 
 impl ModularRealmAuthorizer {
@@ -29,7 +40,32 @@ impl ModularRealmAuthorizer {
     /// * `authorizing_realms` - The realms that authorize, in the order they are
     ///   asked.
     pub fn new(authorizing_realms: Vec<Arc<dyn Authorizer>>) -> Self {
-        Self { authorizing_realms }
+        assert!(
+            !authorizing_realms.is_empty(),
+            "Configuration error: No authorizing realms have been configured; one or more realms \
+             must be present to build an authorizer"
+        );
+
+        Self {
+            authorizing_realms,
+            ..Self::default()
+        }
+    }
+
+    /// Creates an authorizer over the given realms.
+    ///
+    /// The realms that also authorize are the ones the checks ask; the realms
+    /// that only authenticate are kept for [`Self::realms`], the way Shiro keeps
+    /// its configured realms.
+    ///
+    /// # Arguments
+    ///
+    /// * `realms` - The realms of the application.
+    pub fn from_realms(realms: Vec<Arc<dyn Realm>>) -> Self {
+        let mut authorizer = Self::default();
+        authorizer.set_realms(realms);
+
+        authorizer
     }
 
     /// Replaces the authorizing realms of this authorizer.
@@ -39,6 +75,13 @@ impl ModularRealmAuthorizer {
     /// * `authorizing_realms` - The realms that authorize, in the order they are
     ///   asked.
     pub fn set_authorizing_realms(&mut self, authorizing_realms: Vec<Arc<dyn Authorizer>>) {
+        assert!(
+            !authorizing_realms.is_empty(),
+            "Configuration error: No authorizing realms have been configured; one or more realms \
+             must be present to configure an authorizer"
+        );
+
+        self.realms.clear();
         self.authorizing_realms = authorizing_realms;
     }
 
@@ -51,10 +94,94 @@ impl ModularRealmAuthorizer {
     ///
     /// * `realms` - The realms of the application.
     pub fn set_realms(&mut self, realms: Vec<Arc<dyn Realm>>) {
+        assert!(
+            !realms.is_empty(),
+            "Configuration error: No realms have been configured; one or more realms must be \
+             present to configure an authorizer"
+        );
+
         self.authorizing_realms = realms
             .iter()
             .filter_map(|realm| realm.as_authorizer())
             .collect();
+        self.realms = realms;
+        self.apply_resolvers_to_realms();
+    }
+
+    /// Returns the realms this authorizer was configured with.
+    pub fn realms(&self) -> &[Arc<dyn Realm>] {
+        &self.realms
+    }
+
+    /// Sets the permission resolver this authorizer is configured with.
+    ///
+    /// The resolver is given to every realm the authorizer holds, the way
+    /// Shiro's `setPermissionResolver` applies it to the configured realms; a
+    /// realm that parses permission strings answers with this resolver from then
+    /// on, and a realm configured after the resolver receives it when it is set.
+    ///
+    /// # Arguments
+    ///
+    /// * `resolver` - The resolver of permission strings.
+    pub fn set_permission_resolver(&mut self, resolver: Arc<dyn PermissionResolver>) {
+        self.permission_resolver = Some(resolver);
+        self.apply_resolvers_to_realms();
+    }
+
+    /// Returns the permission resolver this authorizer is configured with.
+    pub fn permission_resolver(&self) -> Option<&dyn PermissionResolver> {
+        self.permission_resolver.as_deref()
+    }
+
+    /// Sets the role permission resolver this authorizer is configured with.
+    ///
+    /// Like [`Self::set_permission_resolver`], the resolver is given to every
+    /// realm the authorizer holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `resolver` - The resolver of the permissions of a role.
+    pub fn set_role_permission_resolver(&mut self, resolver: Arc<dyn RolePermissionResolver>) {
+        self.role_permission_resolver = Some(resolver);
+        self.apply_resolvers_to_realms();
+    }
+
+    /// Returns the role permission resolver this authorizer is configured with.
+    pub fn role_permission_resolver(&self) -> Option<&dyn RolePermissionResolver> {
+        self.role_permission_resolver.as_deref()
+    }
+
+    /// Gives the configured resolvers to every realm the authorizer holds.
+    fn apply_resolvers_to_realms(&self) {
+        if let Some(resolver) = self.permission_resolver.as_ref() {
+            for realm in &self.realms {
+                realm.set_permission_resolver(Arc::clone(resolver));
+            }
+        }
+
+        if let Some(resolver) = self.role_permission_resolver.as_ref() {
+            for realm in &self.realms {
+                realm.set_role_permission_resolver(Arc::clone(resolver));
+            }
+        }
+    }
+
+    /// Sets the permission resolver, returning the authorizer.
+    pub fn with_permission_resolver(
+        mut self,
+        resolver: Arc<dyn PermissionResolver>,
+    ) -> Self {
+        self.set_permission_resolver(resolver);
+        self
+    }
+
+    /// Sets the role permission resolver, returning the authorizer.
+    pub fn with_role_permission_resolver(
+        mut self,
+        resolver: Arc<dyn RolePermissionResolver>,
+    ) -> Self {
+        self.set_role_permission_resolver(resolver);
+        self
     }
 
     /// Adds an authorizing realm.
@@ -74,6 +201,18 @@ impl ModularRealmAuthorizer {
     /// Returns whether this authorizer holds no realm at all.
     pub fn is_empty(&self) -> bool {
         self.authorizing_realms.is_empty()
+    }
+
+    /// Returns an error when no authorizing realm can answer a check.
+    fn ensure_realms_configured(&self) -> Result<(), AuthorizationError> {
+        if self.authorizing_realms.is_empty() {
+            return Err(AuthorizationError::configuration(
+                "No authorizing realms have been configured; one or more realms must be \
+                 present to execute an authorization operation",
+            ));
+        }
+
+        Ok(())
     }
 }
 
@@ -145,6 +284,8 @@ impl Authorizer for ModularRealmAuthorizer {
         principal: Option<&dyn PrincipalCollection>,
         permission: &dyn Permission,
     ) -> Result<(), AuthorizationError> {
+        self.ensure_realms_configured()?;
+
         if self.is_permitted(principal, permission) {
             Ok(())
         } else {
@@ -157,6 +298,8 @@ impl Authorizer for ModularRealmAuthorizer {
         principal: Option<&dyn PrincipalCollection>,
         permission: &str,
     ) -> Result<(), AuthorizationError> {
+        self.ensure_realms_configured()?;
+
         if self.is_permitted_from_str(principal, permission) {
             Ok(())
         } else {
@@ -169,6 +312,8 @@ impl Authorizer for ModularRealmAuthorizer {
         principals: Option<&dyn PrincipalCollection>,
         permissions: &[Box<dyn Permission>],
     ) -> Result<(), AuthorizationError> {
+        self.ensure_realms_configured()?;
+
         for permission in permissions {
             self.check_permission(principals, permission.as_ref())?;
         }
@@ -181,6 +326,8 @@ impl Authorizer for ModularRealmAuthorizer {
         principals: Option<&dyn PrincipalCollection>,
         permissions: &[&str],
     ) -> Result<(), AuthorizationError> {
+        self.ensure_realms_configured()?;
+
         for permission in permissions {
             self.check_permission_from_str(principals, permission)?;
         }
@@ -220,6 +367,8 @@ impl Authorizer for ModularRealmAuthorizer {
         principal: Option<&dyn PrincipalCollection>,
         role: &str,
     ) -> Result<(), AuthorizationError> {
+        self.ensure_realms_configured()?;
+
         if self.has_role(principal, role) {
             Ok(())
         } else {
@@ -232,6 +381,8 @@ impl Authorizer for ModularRealmAuthorizer {
         principal: Option<&dyn PrincipalCollection>,
         roles: &[&str],
     ) -> Result<(), AuthorizationError> {
+        self.ensure_realms_configured()?;
+
         for role in roles {
             self.check_role(principal, role)?;
         }
@@ -253,9 +404,15 @@ mod tests {
             authorization_info::AuthorizationInfo,
             authorizer::Authorizer,
             permission::{
-                Permission, WildcardPermissionResolver, permission_resolver::PermissionResolver,
+                Permission, WildcardPermission, WildcardPermissionResolver,
+                permission_resolver::PermissionResolver,
+                role_permission_resolver::RolePermissionResolver,
             },
             simple_authorization_info::SimpleAuthorizationInfo,
+        },
+        realm::{
+            Realm,
+            simple_account_realm::{SimpleAccount, SimpleAccountRealm},
         },
         subject::{
             principal_collection::PrincipalCollection,
@@ -559,16 +716,38 @@ mod tests {
 
         assert!(authorizer.is_empty());
         assert!(!authorizer.is_permitted_from_str(Some(principals.as_ref()), "printer:*"));
-        assert!(
-            authorizer
-                .check_permission_from_str(Some(principals.as_ref()), "printer:*")
-                .is_err()
-        );
-        assert!(
-            authorizer
-                .check_roles(Some(principals.as_ref()), &["admin"])
-                .is_err()
-        );
+
+        let permission_error = authorizer
+            .check_permission_from_str(Some(principals.as_ref()), "printer:*")
+            .expect_err("a check without a realm is a configuration error");
+        assert!(matches!(
+            permission_error,
+            AuthorizationError::Configuration(_)
+        ));
+
+        let role_error = authorizer
+            .check_roles(Some(principals.as_ref()), &["admin"])
+            .expect_err("a role check without a realm is a configuration error");
+        assert!(matches!(role_error, AuthorizationError::Configuration(_)));
+    }
+
+    #[test]
+    #[should_panic(expected = "Configuration error")]
+    fn constructing_an_authorizer_without_realms_panics() {
+        ModularRealmAuthorizer::from_realms(Vec::new());
+    }
+
+    #[test]
+    #[should_panic(expected = "Configuration error")]
+    fn constructing_an_authorizer_without_authorizers_panics() {
+        ModularRealmAuthorizer::new(Vec::new());
+    }
+
+    #[test]
+    #[should_panic(expected = "Configuration error")]
+    fn configuring_an_authorizer_without_authorizing_realms_panics() {
+        let mut authorizer = ModularRealmAuthorizer::default();
+        authorizer.set_authorizing_realms(Vec::new());
     }
 
     #[test]
@@ -590,6 +769,80 @@ mod tests {
                 &["printer:print", "printer:query"]
             ),
             vec![true, false]
+        );
+    }
+
+    /// Resolves the permission string `shortcut` to `printer:print`.
+    struct ShortcutResolver;
+
+    impl PermissionResolver for ShortcutResolver {
+        fn resolve_permission(&self, permission: &str) -> Box<dyn Permission> {
+            let permission = if permission == "shortcut" {
+                "printer:print"
+            } else {
+                permission
+            };
+
+            Box::new(WildcardPermission::new(permission))
+        }
+    }
+
+    /// Expands the role `admin` to `printer:print`.
+    struct AdminRoleResolver;
+
+    impl RolePermissionResolver for AdminRoleResolver {
+        fn resolve_permissions_in_role(&self, role_string: &str) -> Vec<Box<dyn Permission>> {
+            if role_string == "admin" {
+                vec![Box::new(WildcardPermission::new("printer:print"))]
+            } else {
+                Vec::new()
+            }
+        }
+    }
+
+    #[test]
+    fn a_permission_resolver_is_applied_to_realms_configured_after_it() {
+        let mut realm = SimpleAccountRealm::with_name("resolverRealm");
+        realm.add_account(
+            SimpleAccount::new("root")
+                .with_password("secret")
+                .with_permission("shortcut"),
+        );
+        let realm: Arc<dyn Realm> = Arc::new(realm);
+
+        let mut authorizer = ModularRealmAuthorizer::default();
+        authorizer.set_permission_resolver(Arc::new(ShortcutResolver));
+        authorizer.set_realms(vec![realm]);
+
+        let principals = principals("root");
+        assert!(
+            authorizer.is_permitted_from_str(Some(principals.as_ref()), "printer:print"),
+            "the realm parses `shortcut` with the resolver of the authorizer"
+        );
+        assert_eq!(
+            authorizer.realms().len(),
+            1,
+            "the authorizer keeps the realm it configured"
+        );
+    }
+
+    #[test]
+    fn a_role_resolver_is_applied_to_realms_configured_before_it() {
+        let mut realm = SimpleAccountRealm::with_name("roleResolverRealm");
+        realm.add_account(
+            SimpleAccount::new("root")
+                .with_password("secret")
+                .with_role("admin"),
+        );
+        let realm: Arc<dyn Realm> = Arc::new(realm);
+
+        let mut authorizer = ModularRealmAuthorizer::from_realms(vec![realm]);
+        authorizer.set_role_permission_resolver(Arc::new(AdminRoleResolver));
+
+        let principals = principals("root");
+        assert!(
+            authorizer.is_permitted_from_str(Some(principals.as_ref()), "printer:print"),
+            "the realm expands the role with the resolver of the authorizer"
         );
     }
 }

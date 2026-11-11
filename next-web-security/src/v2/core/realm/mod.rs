@@ -18,7 +18,14 @@ use crate::core::{
         AuthenticationError, authentication_info::AuthenticationInfo,
         authentication_token::AuthenticationToken,
     },
-    authz::authorizer::Authorizer,
+    authz::{
+        authorizer::Authorizer,
+        permission::{
+            permission_resolver::PermissionResolver,
+            role_permission_resolver::RolePermissionResolver,
+        },
+    },
+    subject::principal_collection::PrincipalCollection,
 };
 
 /// The realm of read-only accounts that is built from code.
@@ -75,6 +82,31 @@ where
         None
     }
 
+    /// Applies the permission resolver of the authorizer to this realm.
+    ///
+    /// A realm that parses permission strings keeps the resolver and answers the
+    /// checks with it; the default does nothing, because a realm that keeps no
+    /// resolver has nothing to apply.
+    ///
+    /// # Arguments
+    ///
+    /// * `resolver` - The resolver of permission strings.
+    fn set_permission_resolver(&self, resolver: Arc<dyn PermissionResolver>) {
+        let _ = resolver;
+    }
+
+    /// Applies the role permission resolver of the authorizer to this realm.
+    ///
+    /// A realm that expands the permissions of a role keeps the resolver; the
+    /// default does nothing.
+    ///
+    /// # Arguments
+    ///
+    /// * `resolver` - The resolver of the permissions of a role.
+    fn set_role_permission_resolver(&self, resolver: Arc<dyn RolePermissionResolver>) {
+        let _ = resolver;
+    }
+
     /// Returns the authentication of the account the token names, or `None` when
     /// the realm knows no such account and when the credentials do not match.
     ///
@@ -115,6 +147,21 @@ where
             .await
             .ok_or(AuthenticationError::UnknownAccount)
     }
+
+    /// Returns whether the principals still name an account that may be used.
+    ///
+    /// The default answers `true`, so a custom realm keeps the behavior it had
+    /// before this method existed. A realm that can tell a deleted, disabled or
+    /// locked account from a live one overrides it; the security manager asks it
+    /// again before it accepts a remembered identity.
+    ///
+    /// # Arguments
+    ///
+    /// * `principals` - The identity a remembered cookie carries.
+    async fn is_principal_active(&self, principals: &dyn PrincipalCollection) -> bool {
+        let _ = principals;
+        true
+    }
 }
 
 #[async_trait]
@@ -131,6 +178,14 @@ impl Realm for Arc<dyn Realm> {
         self.as_ref().as_authorizer()
     }
 
+    fn set_permission_resolver(&self, resolver: Arc<dyn PermissionResolver>) {
+        self.as_ref().set_permission_resolver(resolver);
+    }
+
+    fn set_role_permission_resolver(&self, resolver: Arc<dyn RolePermissionResolver>) {
+        self.as_ref().set_role_permission_resolver(resolver);
+    }
+
     async fn authentication_info(
         &self,
         token: &dyn AuthenticationToken,
@@ -143,5 +198,9 @@ impl Realm for Arc<dyn Realm> {
         token: &dyn AuthenticationToken,
     ) -> Result<Box<dyn AuthenticationInfo>, AuthenticationError> {
         self.as_ref().authenticate(token).await
+    }
+
+    async fn is_principal_active(&self, principals: &dyn PrincipalCollection) -> bool {
+        self.as_ref().is_principal_active(principals).await
     }
 }

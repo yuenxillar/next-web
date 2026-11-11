@@ -3,6 +3,8 @@
 //! Shiro's `Authorizer`: a realm answers whether a principal holds a permission
 //! or a role, so a check never needs the whole set of grants at once.
 
+use std::sync::Arc;
+
 use crate::core::{
     authz::permission::Permission, subject::principal_collection::PrincipalCollection,
 };
@@ -260,4 +262,135 @@ where
         principal: Option<&dyn PrincipalCollection>,
         roles: &[&str],
     ) -> Result<(), AuthorizationError>;
+}
+
+/// An authorizer shared through an [`Arc`].
+///
+/// A configuration that registers an `Arc<dyn Authorizer>` can use it as the
+/// concrete authorizer of a generic security manager; every check is forwarded to
+/// the shared object.
+impl<T> Authorizer for Arc<T>
+where
+    T: Authorizer + ?Sized,
+{
+    fn is_permitted(
+        &self,
+        principal: Option<&dyn PrincipalCollection>,
+        permission: &dyn Permission,
+    ) -> bool {
+        self.as_ref().is_permitted(principal, permission)
+    }
+
+    fn is_permitted_from_str(
+        &self,
+        principal: Option<&dyn PrincipalCollection>,
+        permission: &str,
+    ) -> bool {
+        self.as_ref().is_permitted_from_str(principal, permission)
+    }
+
+    fn is_permitted_from_str_list(
+        &self,
+        principal: Option<&dyn PrincipalCollection>,
+        permissions: &[&str],
+    ) -> Vec<bool> {
+        self.as_ref()
+            .is_permitted_from_str_list(principal, permissions)
+    }
+
+    fn is_permitted_from_permission_list(
+        &self,
+        principal: Option<&dyn PrincipalCollection>,
+        permissions: &[Box<dyn Permission>],
+    ) -> Vec<bool> {
+        self.as_ref()
+            .is_permitted_from_permission_list(principal, permissions)
+    }
+
+    fn is_permitted_all(
+        &self,
+        principal: Option<&dyn PrincipalCollection>,
+        permissions: &[Box<dyn Permission>],
+    ) -> bool {
+        self.as_ref().is_permitted_all(principal, permissions)
+    }
+
+    fn is_permitted_all_from_str(
+        &self,
+        principal: Option<&dyn PrincipalCollection>,
+        permissions: &[&str],
+    ) -> bool {
+        self.as_ref()
+            .is_permitted_all_from_str(principal, permissions)
+    }
+
+    fn check_permission(
+        &self,
+        principal: Option<&dyn PrincipalCollection>,
+        permission: &dyn Permission,
+    ) -> Result<(), AuthorizationError> {
+        self.as_ref().check_permission(principal, permission)
+    }
+
+    fn check_permission_from_str(
+        &self,
+        principal: Option<&dyn PrincipalCollection>,
+        permission: &str,
+    ) -> Result<(), AuthorizationError> {
+        self.as_ref()
+            .check_permission_from_str(principal, permission)
+    }
+
+    fn check_permissions(
+        &self,
+        principals: Option<&dyn PrincipalCollection>,
+        permissions: &[Box<dyn Permission>],
+    ) -> Result<(), AuthorizationError> {
+        self.as_ref().check_permissions(principals, permissions)
+    }
+
+    fn check_permissions_from_str(
+        &self,
+        principals: Option<&dyn PrincipalCollection>,
+        permissions: &[&str],
+    ) -> Result<(), AuthorizationError> {
+        self.as_ref()
+            .check_permissions_from_str(principals, permissions)
+    }
+
+    fn has_role(&self, principal: Option<&dyn PrincipalCollection>, role_identifier: &str) -> bool {
+        self.as_ref().has_role(principal, role_identifier)
+    }
+
+    fn has_roles(
+        &self,
+        principal: Option<&dyn PrincipalCollection>,
+        role_identifiers: &[&str],
+    ) -> Vec<bool> {
+        self.as_ref().has_roles(principal, role_identifiers)
+    }
+
+    fn has_all_roles(
+        &self,
+        principal: Option<&dyn PrincipalCollection>,
+        role_identifiers: &[&str],
+    ) -> bool {
+        self.as_ref().has_all_roles(principal, role_identifiers)
+    }
+
+    fn check_role(
+        &self,
+        principal: Option<&dyn PrincipalCollection>,
+        role: &str,
+    ) -> Result<(), AuthorizationError> {
+        self.as_ref().check_role(principal, role)
+    }
+
+    fn check_roles(
+        &self,
+        principal: Option<&dyn PrincipalCollection>,
+        roles: &[&str],
+    ) -> Result<(), AuthorizationError> {
+        self.as_ref().check_roles(principal, roles)
+    }
 }

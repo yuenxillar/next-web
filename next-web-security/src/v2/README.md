@@ -301,8 +301,11 @@ async fn admin_route(
 }
 ```
 
-The runnable `v2_security` example demonstrates application-context registration,
-form login, the `CurrentSubject` extractor, and both role and permission guards.
+The runnable `web_security` example demonstrates application-context registration,
+form login, the `CurrentSubject` extractor, and the Shiro role, permission,
+guest, user and authentication guards. Run its v2 module with
+`cargo run -p next-web-examples --bin web_security`; the `v1` module is selected
+with `--no-default-features --features v1`.
 It uses an in-memory realm only to keep the example self-contained. A production
 application should implement `Realm` over its identity store and configure a
 credential matcher that fits the stored password format. For BCrypt, hash each
@@ -497,10 +500,18 @@ the security filters alone when the application installed its own. Calling
 wiring that has to read the router; the same registration stores the shared web
 security manager in the context. The runnable example uses the provider form.
 
-An application that depends on the tree but declares no configuration serves
-without security filters; the auto-configuration warns about that at startup.
-Set `next.security.required=true` when the configuration must not be forgotten:
-the startup then fails instead of serving without a filter proxy.
+An application that depends on the tree must configure at least one Realm. When
+the auto-configuration creates the security manager and no realm is registered,
+startup fails with a missing-realm error, just as Shiro's
+`@ConditionalOnMissingBean(Realm.class)` sentinel fails when no Realm bean is
+configured. A custom `WebSecurityManager` does not replace the Realm
+requirement: register the Realm as an `Arc<dyn Realm>` or a
+`SimpleAccountRealm`. A `shiro.ini` resource can provide the Realm as well.
+
+The default chain is `/** = csrf, authc`. Every session-backed request that
+changes state therefore has to carry the CSRF token. For an API-only deployment
+that has no browser session, set `next.security.csrf.enabled=false` to fall back
+to `/** = authc`; leaving the default on is the safer choice.
 
 The filters of the chain are the Shiro ones, named the way Shiro names them:
 
@@ -533,8 +544,8 @@ the application; set it on a filter instance with
 `set_content_security_policy`. To keep a path without the default headers, remove
 `headers` from the global filters of the configuration.
 
-`csrf` is the one name Apache Shiro does not have. It is never part of a default chain, so an
-application asks for it explicitly:
+`csrf` is the one name Apache Shiro does not have. The default auto-configuration
+chain includes it; an application that writes its own chain adds it explicitly:
 
 ```rust,ignore
 // Every path that changes state carries `csrf`; the pages that render a form keep

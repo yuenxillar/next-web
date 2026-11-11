@@ -12,7 +12,7 @@ next-web-context        = { path = "../next-web-context", version = "*" }
 next-web-ai             = { path = "../next-web-ai", version = "*", features = ["deep-seek"]}
 next-web-mqtt           = { path = "../next-web-mqtt", version = "*" }
 next-web-websocket      = { path = "../next-web-websocket", version = "*" }
-next-web-security       = { path = "../next-web-security", version = "*" }
+next-web-security       = { path = "../next-web-security", version = "*", default-features = false }
 bcrypt                  = { workspace = true }
 next-web-data-redis     = { path = "../next-web-data/next-web-data-redis", version = "*", features = []}
 next-web-data-database  = { path = "../next-web-data/next-web-data-database", version = "*" }
@@ -53,7 +53,11 @@ jsonwebtoken    = { workspace = true }
 tower           = { workspace = true, features = ["util"] }
 
 [features]
-default = []
+default = ["v2"]
+# The Apache Shiro style tree.
+v1 = ["next-web-security/v1"]
+# The Shiro style tree with its web filters (the default).
+v2 = ["next-web-security/v2-web"]
 # Enables the OAuth 2.0 support the `oauth2` example exercises.
 oauth2 = [
     "next-web-security/oauth2-client",
@@ -164,10 +168,6 @@ path = "resilience_configured.rs"
 name = "scheduled"
 path = "scheduled.rs"
 
-# [[bin]]
-# name = "v1_security"
-# path = "v1_security.rs"
-
 [[bin]]
 name = "singleton"
 path = "singleton.rs"
@@ -205,8 +205,8 @@ name = "ws"
 path = "ws.rs"
 
 [[bin]]
-name = "v2_security"
-path = "v2_security.rs"
+name = "web_security"
+path = "web_security.rs"
 
 [[bin]]
 name = "xxl_job"
