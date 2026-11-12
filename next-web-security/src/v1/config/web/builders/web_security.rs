@@ -13,7 +13,7 @@
 
 use std::{
     ops::{Deref, DerefMut},
-    sync::{atomic::Ordering, Arc},
+    sync::{Arc, atomic::Ordering},
 };
 
 use tracing::warn;
@@ -27,11 +27,11 @@ use crate::{
         web::BaseRequestMatcherRegistry,
     },
     web::{
+        FilterChainProxy, FilterChainValidator,
         default_security_filter_chain::DefaultSecurityFilterChain,
-        firewall::{request_rejected_handler::RequestRejectedHandler, HttpFirewall},
+        firewall::{HttpFirewall, request_rejected_handler::RequestRejectedHandler},
         security_filter_chain::SecurityFilterChain,
         util::matcher::PathPatternRequestMatcherBuilder,
-        FilterChainProxy, FilterChainValidator,
     },
 };
 
@@ -396,9 +396,10 @@ mod tests {
         web::{
             default_security_filter_chain::DefaultSecurityFilterChain,
             firewall::{
+                HttpFirewall,
                 http_status_request_rejected_handler::HttpStatusRequestRejectedHandler,
                 request_rejected_handler::RequestRejectedHandler,
-                strict_http_firewall::StrictHttpFirewall, HttpFirewall,
+                strict_http_firewall::StrictHttpFirewall,
             },
             security_filter_chain::SecurityFilterChain,
             util::matcher::AnyRequestMatcher,
@@ -427,12 +428,16 @@ mod tests {
         // The ignored request is the first chain, and the filter chain the
         // builder contributes follows it.
         assert_eq!(filter_chain_proxy.filter_chains().len(), 2);
-        assert!(filter_chain_proxy.filter_chains()[0]
-            .get_filters()
-            .is_empty());
-        assert!(filter_chain_proxy.filter_chains()[1]
-            .get_filters()
-            .is_empty());
+        assert!(
+            filter_chain_proxy.filter_chains()[0]
+                .get_filters()
+                .is_empty()
+        );
+        assert!(
+            filter_chain_proxy.filter_chains()[1]
+                .get_filters()
+                .is_empty()
+        );
     }
 
     #[test]

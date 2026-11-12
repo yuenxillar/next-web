@@ -130,8 +130,8 @@ impl Builder {
 
     /// Indicates one or more results were found.
     ///
-    /// For example `found("bean", "beans").items(&["x"])` yields
-    /// `"found bean x"`.
+    /// For example `found("singleton", "singletons").items(&["x"])` yields
+    /// `"found singleton x"`.
     pub fn found(&self, singular: &str, plural: &str) -> ItemsBuilder {
         ItemsBuilder {
             condition: self.clone(),
@@ -143,8 +143,8 @@ impl Builder {
 
     /// Indicates one or more results were not found.
     ///
-    /// For example `did_not_find("bean", "beans").items(&["x", "y"])` yields
-    /// `"did not find beans x, y"`.
+    /// For example `did_not_find("singleton", "singletons").items(&["x", "y"])` yields
+    /// `"did not find singletons x, y"`.
     pub fn did_not_find(&self, singular: &str, plural: &str) -> ItemsBuilder {
         ItemsBuilder {
             condition: self.clone(),
@@ -208,8 +208,8 @@ pub struct ItemsBuilder {
 impl ItemsBuilder {
     /// Indicates no items are available.
     ///
-    /// For example `did_not_find("any beans", "any beans").at_all()` yields
-    /// `"did not find any beans"`.
+    /// For example `did_not_find("any singletons", "any singletons").at_all()` yields
+    /// `"did not find any singletons"`.
     pub fn at_all(&self) -> ConditionMessage {
         self.items_with_style(Style::Normal, &[])
     }

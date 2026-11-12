@@ -11,12 +11,11 @@ Two trees live in the crate:
 
 | Tree | Module root | Shape | Status |
 | --- | --- | --- | --- |
-| `v2` | `src/v2` | Apache Shiro style: security manager, realms, subjects, sessions, and the filter chain | supported, and the default build; documented in [`src/v2/README.md`](src/v2/README.md) |
-| `v1` | `src/v1` | Spring Security 6 style: `HttpSecurity`, configurers, `WebSecurityConfigurer`, the security context | supported; documented in this README |
+| `v1` | `src/v1` | Spring Security 6 style: `HttpSecurity`, configurers, configuration providers, the security context | supported, and the default build; documented in this README |
+| `v2` | `src/v2` | Apache Shiro style: security manager, realms, subjects, sessions, and the filter chain | supported; documented in [`src/v2/README.md`](src/v2/README.md) |
 
-The two trees are mutually exclusive. The default features build the `v2` tree with its web
-integration (`v2-web`); the examples below configure the `v1` tree, which is built with
-`--no-default-features --features v1`.
+The two trees are mutually exclusive. The default features build the `v1` tree, which is the one the
+examples below configure; the `v2` tree is built with `--no-default-features --features v2-web`.
 
 ## Installation
 
@@ -25,9 +24,10 @@ integration (`v2-web`); the examples below configure the `v1` tree, which is bui
 next-web-security = "0.2"
 ```
 
-A default build compiles the `v2` tree with its web integration: the security manager, realms,
-subjects, sessions, the filter chain, and the HTTP authentication and authorization filters. The
-`v1` tree below is built with `--no-default-features --features v1`.
+A default build compiles the `v1` tree: the `HttpSecurity` DSL, the configurers, the security
+context, and the filters the DSL builds. The `v2` tree is built with
+`--no-default-features --features v2-web` — the security manager, realms, subjects, sessions, the
+filter chain, and the HTTP authentication and authorization filters.
 
 The protocol subsystems are opt-in, and each one brings only its own third-party dependencies with
 it:
@@ -41,10 +41,10 @@ next-web-security = { version = "0.2", features = ["saml2", "webauthn", "oauth2"
 
 | Feature | What it enables | Third-party crates it adds |
 | --- | --- | --- |
-| `v2-web` *(default)* | the `v2` core tree and its web integration: `src/v2/core` and `src/v2/web` | `sha1`, `aes-gcm` |
+| `v1` *(default)* | the whole `v1` tree below, minus the opt-in subsystems | `next-web-singletons`, `simple_asn1` |
+| `v2-web` | the `v2` core tree and its web integration: `src/v2/core` and `src/v2/web` | `sha1`, `aes-gcm` |
 | `v2` | the `v2` core tree alone: `src/v2/core`, without any dependency on the web integration | `sha1`, `aes-gcm` |
 | `v2-redis` | the `redis` session store of the `v2` tree | `redis` |
-| `v1` | the whole `v1` tree below, minus the opt-in subsystems | `next-web-singletons`, `simple_asn1` |
 | `saml2` | `saml2`, `web::saml2`, and the `saml2_login()`, `saml2_metadata()`, `saml2_logout()` configurers | `quick-xml`, `flate2`, `rsa` |
 | `webauthn` | `webauthn`, `web::webauthn`, and the `web_authn()` configurer | `ciborium`, `coset`, `p256`, `rsa` |
 | `oauth2-client` | `oauth2::client`, the `oauth2_login()` and `oauth2_client()` configurers | `reqwest`, `jsonwebtoken`, `rsa` |
@@ -54,9 +54,9 @@ next-web-security = { version = "0.2", features = ["saml2", "webauthn", "oauth2"
 | `web` | the marker the two trees share for the web integration | — |
 
 `saml2`, `webauthn` and every `oauth2-*` feature pull `rsa`, because each of them signs or verifies
-with it; enabling two of them costs it once. The protocol features extend the `v1` tree, so they are
-built with `--no-default-features --features v1,saml2` — a build that enables `v1` together with the
-default `v2-web` is refused at compile time.
+with it; enabling two of them costs it once. The protocol features extend the `v1` tree, which the
+default features already build; a build that also names `v2-web` is refused at compile time, because
+the two trees cannot be compiled together.
 
 Gated code is gated as a whole: with `saml2` off, the `saml2` module is not compiled, the
 `saml2_*()` methods are not on `HttpSecurity`, and `quick-xml` and `flate2` are not built.
@@ -67,9 +67,9 @@ Gated code is gated as a whole: with `saml2` off, the `saml2` module is not comp
 
 | Build | Crates |
 | --- | --- |
-| default (feature `v2-web`) | 126 |
+| default (feature `v1`) | 129 |
+| `v2-web` | 126 |
 | `v2` alone (no web integration) | 126 |
-| `v1` alone | 129 |
 | `saml2` | 148 |
 | `webauthn` | 165 |
 | `oauth2-authorization-server` | 147 |
@@ -105,20 +105,28 @@ A few crates stay unconditional, because both trees need them:
 ```rust
 use std::sync::Arc;
 
+use next_web::macros::autoconfigure::configuration;
 use next_web_security::{
     authentication::dao::DaoAuthenticationProvider,
-    config::web::{builders::HttpSecurity, HttpSecurityBuilder, WebSecurityConfigurer},
+    config::{
+        security_builder::SecurityBuilder,
+        web::{HttpSecurityBuilder, builders::HttpSecurity},
+    },
     core::userdetails::{User, UserDetailsService},
     crypto::{bcrypt::BCryptPasswordEncoder, password::PasswordEncoder},
     provisioning::InMemoryUserDetailsManager,
+    web::security_filter_chain::SecurityFilterChain,
 };
 
 /// The security configuration of an application: a form login over users in memory.
-#[derive(Clone)]
-struct SecurityConfig;
+struct SecurityConfiguration;
 
-impl WebSecurityConfigurer for SecurityConfig {
-    fn configure(&mut self, http: &mut HttpSecurity) {
+#[configuration]
+impl SecurityConfiguration {
+    #[provider]
+    fn security_filter_chain(
+        http_security: &mut HttpSecurity,
+    ) -> Arc<dyn SecurityFilterChain> {
         // A password is stored the way a password is stored: as a bcrypt hash.
         let password = BCryptPasswordEncoder::new(10)
             .encode(Some("password"))
@@ -135,22 +143,34 @@ impl WebSecurityConfigurer for SecurityConfig {
         // The provider checks the submitted password against the hash of the user.
         let mut provider = DaoAuthenticationProvider::new(users);
         provider.set_password_encoder(Arc::new(BCryptPasswordEncoder::new(10)));
-        http.authentication_provider(Arc::new(provider));
+        http_security.authentication_provider(Arc::new(provider));
 
-        http.form_login(|_| {})
+        http_security.form_login(|_| {})
             .logout(|_| {})
             // Every request that is not one of the login endpoints needs an
             // authentication; the generated login page is served to the rest.
             .authorize_http_requests(|requests| {
                 requests.any_request().authenticated();
             });
+
+        // The chain the framework installs in front of the routes.
+        Arc::new(http_security.build())
     }
 }
 ```
 
-An application binds the implementation as a `WebSecurityConfigurer`; a Next Web application does
-that with the `#[singleton(binds = [...])]` attribute of `next-web-macros` — see
-`examples/security.rs` in the workspace for a complete application.
+The provider receives the `HttpSecurity` the framework contributed — the one that already carries
+CSRF protection, the headers, the session management, the security context, the request cache,
+anonymous authentication and logout — so the configuration only adds what the application changes.
+A chain declared this way replaces the default one of the web auto-configuration. The method is a
+`#[provider]` of a `#[configuration]`; see `examples/web_security.rs` in the workspace for a
+complete application.
+
+The parameter is spelled `http_security`: a `&mut` parameter is resolved by the camelCase name of
+the parameter, and the HTTP security is registered as `httpSecurity`. A parameter named `http`
+would ask the context for an instance of that name and fail. The HTTP security is installed by a
+configuration of the crate that runs before the configurations of the application, which is what
+makes the parameter resolvable.
 
 Every configuration takes a closure that receives the configurer of that configuration. A closure
 that does nothing keeps the defaults of the configurer, so `.form_login(|_| {})` is the whole of
@@ -165,7 +185,7 @@ the default form login.
 | `authentication` | the providers and tokens of a login: `DaoAuthenticationProvider`, one-time tokens, authentication events | `v1` |
 | `authorization` | `AuthorizationFilter`, the authorization managers and events, the required-factor rules | `v1` |
 | `autoconfigure` | the auto configuration that installs the default chain: properties, user details service, filter registration, request matchers | `v1` |
-| `config` | the DSL itself: `HttpSecurity`, `SecurityBuilder`, the configurers, `WebSecurityConfigurer` | `v1` |
+| `config` | the DSL itself: `HttpSecurity`, `SecurityBuilder`, the configurers | `v1` |
 | `context` | `DelegatingApplicationListener` and the glue to the application context | `v1` |
 | `core` | `Authentication`, `UserDetails`, authorities, `AuthenticationError` | `v1` |
 | `crypto` | `BCryptPasswordEncoder` and `DelegatingPasswordEncoder` | `v1` |
@@ -413,13 +433,16 @@ http.oauth2_authorization_server(|server| {
 The tests of the crate are split the same way the features are:
 
 ```text
-cargo test -p next-web-security                              # the core tree
-cargo test -p next-web-security --features saml2,webauthn    # the two protocol modules
-cargo test -p next-web-security --features oauth2            # the three OAuth 2.0 sides
+cargo test -p next-web-security                                   # the v1 tree (default)
+cargo test -p next-web-security --features saml2,webauthn         # the two protocol modules
+cargo test -p next-web-security --features oauth2                 # the three OAuth 2.0 sides
+cargo test -p next-web-security --no-default-features --features v2-web   # the v2 tree
 ```
 
 The `end_to_end_flow` test drives a real chain over a real socket; its passkey test is part of the
-`webauthn` build. `--all-features` is not usable yet, because it enables `v2`.
+`webauthn` build. The `v2` tree's integration tests run a real Next Web application on a real
+socket, so `next-web` is a dev-dependency of this crate — never the other way around.
+`--all-features` is not usable yet, because it enables `v1` and `v2` together.
 
 ## License
 

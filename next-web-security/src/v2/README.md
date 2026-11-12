@@ -19,14 +19,15 @@ application at all — a CLI, a job, a desktop application — the way `shiro-co
 # Core only: no filter chain, no cookies, no `web` module.
 next-web-security = { version = "0.2", default-features = false, features = ["v2"] }
 
-# Core plus the web integration. This is what the default features build.
-next-web-security = { version = "0.2", features = ["v2-web"] }
+# Core plus the web integration. The `v1` tree is what a default build compiles,
+# so this tree is asked for explicitly.
+next-web-security = { version = "0.2", default-features = false, features = ["v2-web"] }
 ```
 
 | Feature | Modules it compiles | Extra crates |
 | --- | --- | --- |
 | `v2` | `src/v2/core` | `dashmap` (the caches of a realm) |
-| `v2-web` *(default)* | `src/v2/core` and `src/v2/web` | `dashmap` |
+| `v2-web` | `src/v2/core` and `src/v2/web` | `dashmap` |
 | `v2-redis` | `src/v2/core`, with the Redis session DAO | `dashmap`, `redis` |
 | `v1` | `src/v1`, the Spring Security style tree | — |
 
@@ -641,20 +642,28 @@ The core tree has its own tests, and they are only compiled without the web inte
 # The core tree: the login, the roles and permissions of a subject, its session.
 cargo test -p next-web-security --no-default-features --features v2
 
-# The default build: the core tree and the web integration.
-cargo test -p next-web-security
+# The core tree and the web integration.
+cargo test -p next-web-security --no-default-features --features v2-web
 
-# The Spring Security style tree.
-cargo test -p next-web-security --no-default-features --features v1
+# The Spring Security style tree — the default features of the crate.
+cargo test -p next-web-security
 ```
 
 The complete flow runs on a real Next Web application as well, on a real socket and
 through the production filter layer of the framework, and it is driven by a real
-HTTP client that keeps its cookies:
+HTTP client that keeps its cookies. The framework is a **dev-dependency** of this
+crate, never the other way around, so these tests live here:
 
 ```bash
 # The login form and its session cookie, the roles of the account, the
 # unauthorized page, the logout, the HTTP authentication, remember-me, the
 # invalid request filter, and several sessions served at once.
-cargo test -p next-web --test v2_web_security
+cargo test -p next-web-security --no-default-features --features v2-web \
+    --test v2_web_security
+
+# The auto-configuration of the tree, in the framework's context and on a real
+# socket, and the HTTPS listener.
+cargo test -p next-web-security --no-default-features --features v2-web \
+    --test v2_auto_configuration --test v2_auto_configuration_web \
+    --test v2_security_required --test v2_web_security_tls
 ```

@@ -4,9 +4,9 @@ use std::{
 };
 
 use next_web_core::{
+    Required,
     http::{MediaType, StatusCode},
     web::accept::{ContentNegotiationStrategy, HeaderContentNegotiationStrategy},
-    Required,
 };
 
 use crate::{
@@ -23,10 +23,11 @@ use crate::{
     },
     core::authority::FactorGrantedAuthority,
     web::{
+        AuthenticationEntryPoint,
         authentication::{
-            logout::HttpStatusReturningLogoutSuccessHandler, BasicAuthenticationEntryPoint,
-            BasicAuthenticationFilter, DelegatingAuthenticationEntryPoint, HttpStatusEntryPoint,
-            RememberMeServices,
+            BasicAuthenticationEntryPoint, BasicAuthenticationFilter,
+            DelegatingAuthenticationEntryPoint, HttpStatusEntryPoint, RememberMeServices,
+            logout::HttpStatusReturningLogoutSuccessHandler,
         },
         context::SecurityContextRepository,
         default_security_filter_chain::DefaultSecurityFilterChain,
@@ -34,7 +35,6 @@ use crate::{
             AndRequestMatcher, MediaTypeRequestMatcher, NegatedRequestMatcher, OrRequestMatcher,
             RequestHeaderRequestMatcher, RequestMatcher,
         },
-        AuthenticationEntryPoint,
     },
 };
 

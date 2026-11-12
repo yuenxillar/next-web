@@ -19,11 +19,11 @@ use crate::{
     core::authority::FactorGrantedAuthority,
     web::{
         authentication::{
-            ui::DefaultLoginPageGeneratingFilter, ForwardAuthenticationFailureHandler,
-            ForwardAuthenticationSuccessHandler, UsernamePasswordAuthenticationFilter,
+            ForwardAuthenticationFailureHandler, ForwardAuthenticationSuccessHandler,
+            UsernamePasswordAuthenticationFilter, ui::DefaultLoginPageGeneratingFilter,
         },
         default_security_filter_chain::DefaultSecurityFilterChain,
-        util::matcher::{RequestMatcher, DEFAULT_BUILDER},
+        util::matcher::{DEFAULT_BUILDER, RequestMatcher},
     },
 };
 
@@ -379,10 +379,7 @@ mod tests {
 
         configurer.login_processing_url("/do-login");
 
-        assert_eq!(
-            configurer.get_login_processing_url(),
-            Some("/do-login")
-        );
+        assert_eq!(configurer.get_login_processing_url(), Some("/do-login"));
     }
 
     mod flow {
@@ -553,8 +550,8 @@ mod tests {
         fn basic_request(username: &str, password: &str) -> Request {
             use base64::Engine;
 
-            let credentials = base64::engine::general_purpose::STANDARD
-                .encode(format!("{username}:{password}"));
+            let credentials =
+                base64::engine::general_purpose::STANDARD.encode(format!("{username}:{password}"));
 
             Request::builder()
                 .method("GET")

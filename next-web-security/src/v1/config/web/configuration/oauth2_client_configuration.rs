@@ -9,13 +9,13 @@ use std::{error::Error, sync::Arc};
 
 use next_web_context::ApplicationContextExt;
 use next_web_core::{
-    async_trait, config::auto_configuration::AutoConfiguration, ApplicationContext, Ordered,
+    ApplicationContext, Ordered, async_trait, config::auto_configuration::AutoConfiguration,
 };
 use next_web_macros::singleton;
 
 use crate::oauth2::{
-    client::{DefaultOAuth2AuthorizedClientManager, OAuth2AuthorizedClientManager},
     ClientRegistrationRepository, OAuth2AuthorizedClientRepository,
+    client::{DefaultOAuth2AuthorizedClientManager, OAuth2AuthorizedClientManager},
 };
 
 /// Contributes the default authorized client manager of the application.

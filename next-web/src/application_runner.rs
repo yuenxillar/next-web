@@ -5,7 +5,7 @@ use next_web_core::{BoxFuture, Ordered};
 use crate::ApplicationArguments;
 
 /// A trait for running application logic after the application context has been
-/// fully initialized and all beans have been registered.
+/// fully initialized and all singletons have been registered.
 ///
 /// Implementors of this trait are typically used to execute startup tasks such
 /// as warming up caches, establishing external connections, seeding data, or

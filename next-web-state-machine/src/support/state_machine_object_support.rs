@@ -39,7 +39,7 @@ pub struct StateMachineObjectSupport<S, E> {
     pub(crate) interceptors: StateMachineInterceptorList<S, E>,
 
     /// Bean name for this instance
-    bean_name: Option<String>,
+    singleton_name: Option<String>,
 }
 
 impl<S, E> StateMachineObjectSupport<S, E>
@@ -54,14 +54,14 @@ where
         Self::default()
     }
 
-    /// Sets the bean name for this instance.
-    pub fn set_bean_name(&mut self, name: impl Into<String>) {
-        self.bean_name = Some(name.into());
+    /// Sets the singleton name for this instance.
+    pub fn set_singleton_name(&mut self, name: impl Into<String>) {
+        self.singleton_name = Some(name.into());
     }
 
-    /// Returns the bean name if set.
-    pub fn get_bean_name(&self) -> Option<&String> {
-        self.bean_name.as_ref()
+    /// Returns the singleton name if set.
+    pub fn get_singleton_name(&self) -> Option<&String> {
+        self.singleton_name.as_ref()
     }
 
     /// Gets the state machine event publisher.
@@ -107,7 +107,7 @@ where
     /// Notifies listeners about state changed event.
     pub async fn notify_state_changed(&self, state_context: &dyn StateContext<S, E>) {
         // self.state_machine_handler_call_helper
-        //     .call_on_state_changed(self.bean_name.as_deref(), state_context);
+        //     .call_on_state_changed(self.singleton_name.as_deref(), state_context);
         // self.state_machine_handler_call_helper
         //     .call_on_state_changed(state_context.get_state_machine().get_id(), state_context);
 
@@ -134,7 +134,7 @@ where
     /// Notifies listeners about state entered event.
     pub async fn notify_state_entered(&self, state_context: &dyn StateContext<S, E>) {
         // self.state_machine_handler_call_helper
-        //     .call_on_state_entry(self.bean_name.as_deref(), state_context)
+        //     .call_on_state_entry(self.singleton_name.as_deref(), state_context)
         //     .await?;
         // self.state_machine_handler_call_helper
         //     .call_on_state_entry(state_context.get_state_machine().get_id(), state_context)
@@ -158,7 +158,7 @@ where
     /// Notifies listeners about state exited event.
     pub async fn notify_state_exited(&self, state_context: &dyn StateContext<S, E>) {
         // self.state_machine_handler_call_helper
-        //     .call_on_state_exit(self.bean_name.as_deref(), state_context)
+        //     .call_on_state_exit(self.singleton_name.as_deref(), state_context)
         //     .await?;
         // self.state_machine_handler_call_helper
         //     .call_on_state_exit(state_context.get_state_machine().get_id(), state_context)
@@ -182,7 +182,7 @@ where
     /// Notifies listeners about event not accepted event.
     pub async fn notify_event_not_accepted(&self, state_context: &dyn StateContext<S, E>) {
         // self.state_machine_handler_call_helper
-        //     .call_on_event_not_accepted(self.bean_name.as_deref(), state_context)
+        //     .call_on_event_not_accepted(self.singleton_name.as_deref(), state_context)
         //     .await?;
         // self.state_machine_handler_call_helper
         //     .call_on_event_not_accepted(state_context.get_state_machine().get_id(), state_context)
@@ -206,7 +206,7 @@ where
     /// Notifies listeners about transition start event.
     pub async fn notify_transition_start(&self, state_context: &dyn StateContext<S, E>) {
         // self.state_machine_handler_call_helper
-        //     .call_on_transition_start(self.bean_name.as_deref(), state_context)
+        //     .call_on_transition_start(self.singleton_name.as_deref(), state_context)
         //     .await?;
         // self.state_machine_handler_call_helper
         //     .call_on_transition_start(state_context.get_state_machine().get_id(), state_context)
@@ -230,7 +230,7 @@ where
     /// Notifies listeners about transition event.
     pub async fn notify_transition(&self, state_context: &dyn StateContext<S, E>) {
         // self.state_machine_handler_call_helper
-        //     .call_on_transition(self.bean_name.as_deref(), state_context)
+        //     .call_on_transition(self.singleton_name.as_deref(), state_context)
         //     .await?;
         // self.state_machine_handler_call_helper
         //     .call_on_transition(state_context.get_state_machine().get_id(), state_context)
@@ -254,7 +254,7 @@ where
     /// Notifies listeners about transition end event.
     pub async fn notify_transition_end(&self, state_context: &dyn StateContext<S, E>) {
         // self.state_machine_handler_call_helper
-        //     .call_on_transition_end(self.bean_name.as_deref(), state_context)
+        //     .call_on_transition_end(self.singleton_name.as_deref(), state_context)
         //     .await?;
         // self.state_machine_handler_call_helper
         //     .call_on_transition_end(state_context.get_state_machine().get_id(), state_context)
@@ -278,7 +278,7 @@ where
     /// Notifies listeners about state machine started event.
     pub async fn notify_state_machine_started(&self, state_context: &dyn StateContext<S, E>) {
         // self.state_machine_handler_call_helper
-        //     .call_on_state_machine_start(self.bean_name.as_deref(), state_context)
+        //     .call_on_state_machine_start(self.singleton_name.as_deref(), state_context)
         //     .await?;
         // self.state_machine_handler_call_helper
         //     .call_on_state_machine_start(state_context.get_state_machine().get_id(), state_context)
@@ -304,7 +304,7 @@ where
     /// Notifies listeners about state machine stopped event.
     pub async fn notify_state_machine_stopped(&self, state_context: &dyn StateContext<S, E>) {
         // self.state_machine_handler_call_helper
-        //     .call_on_state_machine_stop(self.bean_name.as_deref(), state_context)
+        //     .call_on_state_machine_stop(self.singleton_name.as_deref(), state_context)
         //     .await?;
         // self.state_machine_handler_call_helper
         //     .call_on_state_machine_stop(state_context.get_state_machine().get_id(), state_context)
@@ -330,7 +330,7 @@ where
     /// Notifies listeners about state machine error event.
     pub async fn notify_state_machine_error(&self, state_context: &dyn StateContext<S, E>) {
         // self.state_machine_handler_call_helper
-        //     .call_on_state_machine_error(self.bean_name.as_deref(), state_context)
+        //     .call_on_state_machine_error(self.singleton_name.as_deref(), state_context)
         //     .await?;
         // self.state_machine_handler_call_helper
         //     .call_on_state_machine_error(state_context.get_state_machine().get_id(), state_context)
@@ -370,7 +370,7 @@ where
         E: 'static,
     {
         // self.state_machine_handler_call_helper
-        //     .call_on_extended_state_changed(self.bean_name.as_deref(), key, value, state_context)
+        //     .call_on_extended_state_changed(self.singleton_name.as_deref(), key, value, state_context)
         //     .await?;
         // self.state_machine_handler_call_helper
         //     .call_on_extended_state_changed(
@@ -438,7 +438,7 @@ impl<S, E> Default for StateMachineObjectSupport<S, E> {
             state_machine_event_publisher: None,
             context_events_enabled: true,
             interceptors: Default::default(),
-            bean_name: None,
+            singleton_name: None,
         }
     }
 }

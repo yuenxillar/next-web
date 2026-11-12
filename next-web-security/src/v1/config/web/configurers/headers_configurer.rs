@@ -15,6 +15,7 @@ use crate::{
     web::{
         default_security_filter_chain::DefaultSecurityFilterChain,
         header::{
+            HeaderWriter, HeaderWriterFilter,
             writers::{
                 CacheControlHeadersWriter, ContentSecurityPolicyHeaderWriter,
                 CrossOriginEmbedderPolicy, CrossOriginEmbedderPolicyHeaderWriter,
@@ -25,7 +26,6 @@ use crate::{
                 XFrameOptionsHeaderWriter, XFrameOptionsMode, XXssHeaderValue,
                 XXssProtectionHeaderWriter,
             },
-            HeaderWriter, HeaderWriterFilter,
         },
         util::matcher::RequestMatcher,
     },
@@ -197,7 +197,10 @@ where
 
     fn create_header_writer_filter(&mut self) -> HeaderWriterFilter {
         let writers = self.get_header_writers();
-        assert!(!writers.is_empty(), "Headers security is enabled, but no headers will be added. Either add headers or disable headers security");
+        assert!(
+            !writers.is_empty(),
+            "Headers security is enabled, but no headers will be added. Either add headers or disable headers security"
+        );
 
         // The writers are applied as they are: the filter is built from the
         // configuration of the application, which is what the post processor of

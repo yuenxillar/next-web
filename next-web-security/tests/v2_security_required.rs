@@ -1,5 +1,7 @@
 //! The startup checks of the `v2` web security auto-configuration.
 
+#![cfg(all(feature = "v2", feature = "web"))]
+
 use std::sync::Arc;
 
 use next_web::{

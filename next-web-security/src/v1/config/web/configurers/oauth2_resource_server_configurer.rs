@@ -12,8 +12,8 @@ use crate::{
         security_configurer::SecurityConfigurer,
         security_configurer_adapter::SecurityConfigurerAdapter,
         web::{
-            configurers::{error_handling_configurer::ErrorHandlingConfigurer, BaseHttpConfigurer},
             HttpSecurityBuilder,
+            configurers::{BaseHttpConfigurer, error_handling_configurer::ErrorHandlingConfigurer},
         },
     },
     oauth2::server::resource::{
@@ -30,8 +30,9 @@ use crate::{
         web::BearerTokenAuthenticationFilter,
     },
     web::{
-        access::AccessDeniedHandler, authentication::AuthenticationConverter,
-        default_security_filter_chain::DefaultSecurityFilterChain, AuthenticationEntryPoint,
+        AuthenticationEntryPoint, access::AccessDeniedHandler,
+        authentication::AuthenticationConverter,
+        default_security_filter_chain::DefaultSecurityFilterChain,
     },
 };
 

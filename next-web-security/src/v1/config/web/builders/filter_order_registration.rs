@@ -3,8 +3,10 @@ use std::collections::HashMap;
 use next_web_core::http::filter::{CorsFilter, HttpFilter};
 
 use crate::web::{
-    access::{intercept::AuthorizationFilter, ErrorTranslationFilter},
+    access::{ErrorTranslationFilter, intercept::AuthorizationFilter},
     authentication::{
+        AnonymousAuthenticationFilter, AuthenticationFilter, BasicAuthenticationFilter,
+        RememberMeAuthenticationFilter, UsernamePasswordAuthenticationFilter,
         logout::LogoutFilter,
         ott::{GenerateOneTimeTokenFilter, OneTimeTokenAuthenticationFilter},
         preauth::x509::X509AuthenticationFilter,
@@ -14,8 +16,6 @@ use crate::web::{
             DefaultOneTimeTokenSubmitPageGeneratingFilter, DefaultResourcesFilter,
         },
         www::DigestAuthenticationFilter,
-        AnonymousAuthenticationFilter, AuthenticationFilter, BasicAuthenticationFilter,
-        RememberMeAuthenticationFilter, UsernamePasswordAuthenticationFilter,
     },
     context::SecurityContextHolderFilter,
     csrf::CsrfFilter,

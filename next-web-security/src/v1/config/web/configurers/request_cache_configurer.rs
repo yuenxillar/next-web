@@ -4,9 +4,9 @@ use std::{
 };
 
 use next_web_core::{
+    Required,
     http::{HttpMethod, MediaType},
     web::accept::{ContentNegotiationStrategy, HeaderContentNegotiationStrategy},
-    Required,
 };
 
 use crate::{

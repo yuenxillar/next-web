@@ -16,7 +16,7 @@ use crate::{
             http_security_builder::HttpSecurityBuilder,
         },
     },
-    web::{default_security_filter_chain::DefaultSecurityFilterChain, PortMapper, PortMapperImpl},
+    web::{PortMapper, PortMapperImpl, default_security_filter_chain::DefaultSecurityFilterChain},
 };
 
 /// Allows configuring a shared PortMapper instance used to determine the

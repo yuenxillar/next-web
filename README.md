@@ -167,7 +167,7 @@ The `examples` directory contains runnable examples:
 | Scheduling | `cargo run -p next-web-examples --bin scheduled` | `#[scheduled]` and task registration |
 | Decoding and validation | `cargo run -p next-web-examples --bin decoder_and_vaild` | `Data`, `Validated`, and validators |
 | Internationalization | `cargo run -p next-web-examples --bin i18n` | `MessageSource` and localized messages |
-| Security | `cargo run -p next-web-examples --bin security` | Integrating the security module |
+| Security | `cargo run -p next-web-examples --bin web_security --features v2` | Integrating the `v2` security module (the `v1` tree is built with `--features v1`) |
 | WebSocket | `cargo run -p next-web-examples --bin ws` | Registering WebSocket handlers |
 | Redis | `cargo run -p next-web-examples --bin redis` | Redis templates and listeners |
 | Database | `cargo run -p next-web-examples --bin database` | Database services and transactions |

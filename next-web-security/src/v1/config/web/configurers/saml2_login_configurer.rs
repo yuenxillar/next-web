@@ -15,9 +15,9 @@ use crate::{
     saml2::{
         login::{
             AssertionReplayCache, AssertionVerifier, InMemoryAssertionReplayCache,
-            InMemorySaml2AuthenticationRequestRepository,
-            Saml2AuthenticationProvider, Saml2AuthenticationRequestRepository, SignatureVerifier,
-            StrictAssertionVerifier, XmlSignatureVerifier,
+            InMemorySaml2AuthenticationRequestRepository, Saml2AuthenticationProvider,
+            Saml2AuthenticationRequestRepository, SignatureVerifier, StrictAssertionVerifier,
+            XmlSignatureVerifier,
         },
         registration::RelyingPartyRegistrationRepository,
     },
@@ -146,12 +146,8 @@ where
             .unwrap_or_else(|| Arc::new(XmlSignatureVerifier));
 
         Arc::new(
-            StrictAssertionVerifier::new(
-                signature,
-                self.request_repository(),
-                self.replay_cache(),
-            )
-            .clock_skew(self.clock_skew_seconds),
+            StrictAssertionVerifier::new(signature, self.request_repository(), self.replay_cache())
+                .clock_skew(self.clock_skew_seconds),
         )
     }
 
@@ -170,7 +166,10 @@ where
     }
 
     /// Resolves the registrations a login is performed with.
-    fn resolve_registrations(&self, http: &H) -> Option<Arc<dyn RelyingPartyRegistrationRepository>> {
+    fn resolve_registrations(
+        &self,
+        http: &H,
+    ) -> Option<Arc<dyn RelyingPartyRegistrationRepository>> {
         if let Some(registrations) = &self.registrations {
             return Some(registrations.clone());
         }
@@ -223,10 +222,9 @@ where
             requests: None,
             replay: None,
             clock_skew_seconds: 0,
-            context: Arc::new(RwLock::new(
-                Box::new(super::super::builders::StandaloneApplicationContext::default())
-                    as Box<dyn ApplicationContext>,
-            )),
+            context: Arc::new(RwLock::new(Box::new(
+                super::super::builders::StandaloneApplicationContext::default(),
+            ) as Box<dyn ApplicationContext>)),
             base: Default::default(),
         }
     }
@@ -259,7 +257,7 @@ where
         let Some(user_details_service) = self.resolve_user_details_service() else {
             panic!(
                 "A UserDetailsService is required to enable saml2Login(). \
-                 Please provide it as a bean or pass it to the saml2Login() DSL."
+                 Please provide it as a singleton or pass it to the saml2Login() DSL."
             );
         };
 
@@ -357,18 +355,18 @@ mod tests {
         },
         core::userdetails::{User, UserDetailsService},
         provisioning::InMemoryUserDetailsManager,
+        saml2::Saml2Error,
         saml2::login::{AssertionVerifier, RejectingAssertionVerifier, Saml2Response},
         saml2::registration::{
             InMemoryRelyingPartyRegistrationRepository, RelyingPartyRegistration,
         },
-        saml2::Saml2Error,
         web::security_filter_chain::SecurityFilterChain,
     };
 
     /// Returns a context that contributes no relying party registrations.
     fn context() -> Arc<RwLock<Box<dyn ApplicationContext>>> {
         Arc::new(RwLock::new(
-            Box::new(StandaloneApplicationContext::default()) as Box<dyn ApplicationContext>
+            Box::new(StandaloneApplicationContext::default()) as Box<dyn ApplicationContext>,
         ))
     }
 
@@ -481,7 +479,8 @@ mod tests {
     }
 
     #[test]
-    fn the_login_registers_both_endpoints() {        let mut http = http_security();
+    fn the_login_registers_both_endpoints() {
+        let mut http = http_security();
         let mut configurer = configurer();
 
         configurer.init(&mut http);
@@ -666,7 +665,9 @@ mod tests {
         assert_eq!(authenticated_username(&request).as_deref(), Some("Max"));
         assert_eq!(
             authenticated_type(&request),
-            Some(std::any::TypeId::of::<crate::saml2::login::Saml2Authentication>()),
+            Some(std::any::TypeId::of::<
+                crate::saml2::login::Saml2Authentication,
+            >()),
             "the stored authentication is the SAML 2.0 one, not a rebuilt plain one"
         );
     }
@@ -757,12 +758,11 @@ mod tests {
                 r##"<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:SignedInfo><ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></ds:CanonicalizationMethod><ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"></ds:SignatureMethod><ds:Reference URI="#the-assertion"><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"></ds:Transform><ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></ds:Transform></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod><ds:DigestValue>{digest}</ds:DigestValue></ds:Reference></ds:SignedInfo><ds:SignatureValue>{signature}</ds:SignatureValue></ds:Signature>"##
             )
         };
-        let signed_info = signature_element_of(&digest, "")
-            .replacen(
-                "<ds:SignedInfo>",
-                r##"<ds:SignedInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#">"##,
-                1,
-            );
+        let signed_info = signature_element_of(&digest, "").replacen(
+            "<ds:SignedInfo>",
+            r##"<ds:SignedInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#">"##,
+            1,
+        );
         let start = signed_info
             .find("<ds:SignedInfo")
             .expect("the signature holds a SignedInfo");
@@ -770,8 +770,8 @@ mod tests {
             .find("</ds:SignedInfo>")
             .expect("the signature holds a SignedInfo")
             + "</ds:SignedInfo>".len();
-        let signature = SigningKey::<Sha256>::new(key.clone())
-            .sign(signed_info[start..end].as_bytes());
+        let signature =
+            SigningKey::<Sha256>::new(key.clone()).sign(signed_info[start..end].as_bytes());
 
         signature_element_of(&digest, &STANDARD.encode(signature.to_bytes()))
     }
@@ -784,7 +784,10 @@ mod tests {
         format!(
             r##"<saml2p:Response xmlns:saml2="urn:oasis:names:tc:SAML:2.0:assertion" xmlns:saml2p="urn:oasis:names:tc:SAML:2.0:protocol" ID="the-response" InResponseTo="the-request" IssueInstant="{issue}" Version="2.0"><saml2:Issuer>idp-entity-id</saml2:Issuer><saml2p:Status><saml2p:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"></saml2p:StatusCode></saml2p:Status>{assertion_with_signature}</saml2p:Response>"##,
             issue = instant(0),
-            assertion_with_signature = assertion.replace("</saml2:Assertion>", &format!("{signature}</saml2:Assertion>")),
+            assertion_with_signature = assertion.replace(
+                "</saml2:Assertion>",
+                &format!("{signature}</saml2:Assertion>")
+            ),
         )
     }
 

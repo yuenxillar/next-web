@@ -59,13 +59,13 @@ use crate::{
 /// # Examples
 ///
 /// ```ignore
-/// #[singleton(binds = [Self::into_web_security_configure])]
-/// #[derive(Clone)]
-/// struct AuthorizationServerConfigurer;
-///
-/// impl WebSecurityConfigurer for AuthorizationServerConfigurer {
-///     fn configure(&mut self, http: &mut HttpSecurity) {
-///         http.oauth2_authorization_server(|authorization_server| {
+/// #[configuration]
+/// impl AuthorizationServerConfiguration {
+///     #[provider]
+///     fn security_filter_chain(
+///         http_security: &mut HttpSecurity,
+///     ) -> Arc<dyn SecurityFilterChain> {
+///         http_security.oauth2_authorization_server(|authorization_server| {
 ///             authorization_server
 ///                 .registered_client_repository(Arc::new(InMemoryRegisteredClientRepository::new([
 ///                     RegisteredClient::with_client_id("demo-client")
@@ -79,6 +79,8 @@ use crate::{
 ///                         .build(),
 ///                 );
 ///         });
+///
+///         Arc::new(http_security.build())
 ///     }
 /// }
 /// ```
@@ -465,8 +467,7 @@ mod tests {
     use crate::{
         config::{
             authentication::builders::authentication_manager_builder::AuthenticationManagerBuilder,
-            security_builder::SecurityBuilder,
-            web::builders::HttpSecurity,
+            security_builder::SecurityBuilder, web::builders::HttpSecurity,
         },
         core::context::SecurityContextHolder,
         oauth2::server::authorization::{
@@ -507,9 +508,9 @@ mod tests {
         let mut http = HttpSecurity::new(AuthenticationManagerBuilder::default(), HashMap::new());
         http.csrf(|_| {});
         http.oauth2_authorization_server(|server| {
-            server.registered_client_repository(Arc::new(
-                InMemoryRegisteredClientRepository::new(vec![registered_client()]),
-            ));
+            server.registered_client_repository(Arc::new(InMemoryRegisteredClientRepository::new(
+                vec![registered_client()],
+            )));
         });
 
         http
@@ -525,7 +526,9 @@ mod tests {
             .expect("a valid request");
         request
             .extensions_mut()
-            .insert(next_web_core::http::RequestBody::new(form.as_bytes().to_vec()));
+            .insert(next_web_core::http::RequestBody::new(
+                form.as_bytes().to_vec(),
+            ));
 
         request
     }

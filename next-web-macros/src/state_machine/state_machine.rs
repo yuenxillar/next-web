@@ -26,7 +26,7 @@ struct Arguments {
 /// Wraps an `impl StateMachineConfigurer` block.
 ///
 /// # Arguments
-/// * `name = ".."` - the bean name of the machine, `stateMachine` by default
+/// * `name = ".."` - the singleton name of the machine, `stateMachine` by default
 pub fn impl_macro_state_machine(attr: TokenStream, item: TokenStream) -> TokenStream {
     let block = parse_macro_input!(item as ItemImpl);
 

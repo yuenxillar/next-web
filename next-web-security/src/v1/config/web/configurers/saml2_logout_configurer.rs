@@ -216,7 +216,7 @@ mod tests {
     use std::{collections::HashMap, sync::Arc};
 
     use axum::{body::Body, extract::Request, response::Response};
-    use base64::{engine::general_purpose::STANDARD, Engine};
+    use base64::{Engine, engine::general_purpose::STANDARD};
 
     use crate::{
         config::{

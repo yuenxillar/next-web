@@ -13,6 +13,7 @@ use crate::{
         web::{configurers::BaseHttpConfigurer, http_security_builder::HttpSecurityBuilder},
     },
     web::{
+        AuthenticationEntryPoint,
         access::{
             AccessDeniedHandler, AccessDeniedHandlerImpl,
             DelegatingMissingAuthorityAccessDeniedHandler,
@@ -26,7 +27,6 @@ use crate::{
         default_security_filter_chain::DefaultSecurityFilterChain,
         savedrequest::{HttpSessionRequestCache, RequestCache},
         util::matcher::RequestMatcher,
-        AuthenticationEntryPoint,
     },
 };
 

@@ -2,7 +2,7 @@ use std::marker::PhantomData;
 
 use next_web_core::error::BoxError;
 
-/// Helper which calls the state machine handlers after the properties of a bean
+/// Helper which calls the state machine handlers after the properties of a singleton
 /// are set.
 #[derive(Clone)]
 pub struct StateMachineHandlerCallHelper<S, E> {
@@ -10,7 +10,7 @@ pub struct StateMachineHandlerCallHelper<S, E> {
 }
 
 impl<S, E> StateMachineHandlerCallHelper<S, E> {
-    /// Calls the handlers once the properties of the bean are set.
+    /// Calls the handlers once the properties of the singleton are set.
     pub async fn after_properties_set(&self) -> Result<(), BoxError> {
         Ok(())
     }

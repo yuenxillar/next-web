@@ -13,8 +13,7 @@ use super::*;
 use crate::{
     config::{
         authentication::builders::authentication_manager_builder::AuthenticationManagerBuilder,
-        security_builder::SecurityBuilder,
-        web::builders::HttpSecurity,
+        security_builder::SecurityBuilder, web::builders::HttpSecurity,
     },
     core::AuthenticationError,
     oauth2::server::resource::jwt::{Jwt, JwtDecoder},
@@ -87,12 +86,7 @@ fn stored_authentication(
 /// Runs a request through the chain of a resource server that decodes with the
 /// test decoder, and returns the status of the answer and the authentication the
 /// chain stored.
-async fn run(
-    authorization: Option<&str>,
-) -> (
-    usize,
-    Option<Arc<dyn crate::core::Authentication>>,
-) {
+async fn run(authorization: Option<&str>) -> (usize, Option<Arc<dyn crate::core::Authentication>>) {
     let mut http = http_security();
     http.oauth2_resource_server(|resource_server| {
         resource_server.jwt(|jwt| {
@@ -146,7 +140,9 @@ async fn a_bearer_token_authenticates_the_request() {
         .map(|authority| authority.to_string())
         .collect::<Vec<_>>();
     assert!(
-        authorities.iter().any(|authority| authority == "SCOPE_read"),
+        authorities
+            .iter()
+            .any(|authority| authority == "SCOPE_read"),
         "the scopes of the token become authorities, the authorities were: {authorities:?}"
     );
     assert_eq!(

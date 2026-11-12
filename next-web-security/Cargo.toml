@@ -65,7 +65,7 @@ reqwest = { workspace = true, optional = true }
 hmac = { workspace = true, optional = true }
 
 [features]
-default = ["v2-web"]
+default = ["v1"]
 
 # The Spring Security style tree (`src/v1`). It is the tree the protocol
 # features below extend, and it is the only tree that needs the singletons of a
@@ -116,6 +116,10 @@ oauth2-authorization-server = ["dep:jsonwebtoken", "dep:hmac", "dep:rsa"]
 oauth2 = ["oauth2-client", "oauth2-resource-server", "oauth2-authorization-server"]
 
 [dev-dependencies]
+# The integration tests of the web tree run a real Next Web application on a real
+# socket, so the framework is a dev-dependency — never the other way around. The
+# TLS listener of the last one is the `tls-rustls` feature of the framework.
+next-web = { path = "../next-web", features = ["tls-rustls"] }
 axum.workspace = true
 # The router of a test is driven with `oneshot`, the way the framework layer
 # does it; `tower` is already in the graph through `axum`.
@@ -128,8 +132,9 @@ rustls.workspace = true
 tokio-rustls.workspace = true
 rustls-pemfile.workspace = true
 # The end-to-end tests drive the chain over a real socket, whatever feature the
-# crate is built with, so `reqwest` is a test dependency as well, and the virtual
-# authenticator of the passkey test builds a ceremony with `ciborium` and `p256`.
-reqwest = { workspace = true }
+# crate is built with, so `reqwest` is a test dependency as well; it keeps the
+# cookies of the responses, the way a browser does. The virtual authenticator of
+# the passkey test builds a ceremony with `ciborium` and `p256`.
+reqwest = { workspace = true, features = ["cookies"] }
 ciborium = { workspace = true }
 p256 = { workspace = true }

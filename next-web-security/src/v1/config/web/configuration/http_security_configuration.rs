@@ -4,23 +4,23 @@ use std::{any::TypeId, collections::HashMap, error::Error, sync::Arc};
 
 use next_web_context::{ApplicationContextExt, ApplicationEventPublisher};
 use next_web_core::{
+    ApplicationContext, Ordered,
     any::AnyClone,
     async_trait,
-    config::AutoConfiguration,
+    config::Configuration,
     error::BoxError,
     web::{
         accept::{ContentNegotiationStrategy, HeaderContentNegotiationStrategy},
         cors::UrlBasedCorsConfigurationSource,
     },
-    ApplicationContext, Ordered,
 };
 use next_web_macros::singleton;
 
 use crate::{
     access::{hierarchicalroles::RoleHierarchy, intercept::RequestAuthorizationContext},
     authentication::{
-        dao::DaoAuthenticationProvider, AuthenticationEventPublisher,
-        DefaultAuthenticationEventPublisher,
+        AuthenticationEventPublisher, DefaultAuthenticationEventPublisher,
+        dao::DaoAuthenticationProvider,
     },
     authorization::{AuthorizationEventPublisher, AuthorizationManagerFactory},
     config::{
@@ -33,7 +33,6 @@ use crate::{
             builders::HttpSecurity,
             configurers::{DefaultLoginPageConfigurer, PreAuthorizeConfigurer},
             http_security_builder::HttpSecurityBuilder,
-            WebSecurityConfigurer,
         },
     },
     core::userdetails::UserDetailsService,
@@ -72,30 +71,52 @@ const PASSWORD_ENCODER_SINGLETON_NAME: &str = "passwordEncoder";
 ///
 /// # Examples
 ///
+/// The filter chain of an application is a provider of its configuration: the
+/// provider takes the HTTP security this configuration contributed, applies the
+/// rules of the application to it, and builds the chain.
+///
 /// ```ignore
-/// // The filter chain of the application is declared with a provider that
-/// // depends on the HTTP security the configuration contributes.
 /// #[configuration]
 /// impl SecurityConfiguration {
 ///     #[provider]
-///     fn security_filter_chain(http_security: HttpSecurity) -> Arc<dyn SecurityFilterChain> {
-///         let mut http_security = http_security;
-///         http_security.authorize_http_requests(|requests| {
-///             requests.any_request().permit_all();
-///         });
+///     fn security_filter_chain(
+///         http_security: &mut HttpSecurity,
+///     ) -> Arc<dyn SecurityFilterChain> {
+///         http_security
+///             .form_login(|_| {})
+///             .authorize_http_requests(|requests| {
+///                 requests.any_request().authenticated();
+///             });
 ///
 ///         Arc::new(http_security.build())
 ///     }
 /// }
 /// ```
-#[singleton(binds = [Self::into_auto_configuration])]
+///
+/// The parameter is spelled `http_security` because a `&mut` parameter is
+/// resolved by the camelCase name of the parameter, and this configuration
+/// registers the HTTP security as `httpSecurity`.
+///
+/// A chain the application declares replaces the default one of the web
+/// auto-configuration, which backs off when a `SecurityFilterChain` is
+/// registered. The HTTP security itself already carries the framework defaults
+/// — CSRF protection, the headers, the session management, the security
+/// context, the request cache, anonymous authentication and logout — so the
+/// provider only has to add what the application changes.
+#[singleton(binds = [Self::into_configuration])]
 #[derive(Clone)]
 pub struct HttpSecurityConfiguration;
 
 impl HttpSecurityConfiguration {
-    /// Hands the configuration to the context as an auto-configuration.
+    /// Hands the configuration to the context as a configuration.
+    ///
+    /// The HTTP security is installed by a configuration rather than by an
+    /// auto-configuration, because a configuration of the application declares
+    /// the filter chain from it: the configurations of the application run
+    /// before the auto-configurations, so the HTTP security has to be there by
+    /// then.
     #[must_use]
-    pub fn into_auto_configuration(self) -> Box<dyn AutoConfiguration> {
+    pub fn into_configuration(self) -> Box<dyn Configuration> {
         Box::new(self)
     }
 
@@ -127,12 +148,6 @@ impl HttpSecurityConfiguration {
         http.logout(|_| {});
 
         apply_cors_if_available(ctx, &mut http);
-
-        // The configurers of the application run last, so that the rules they
-        // declare take precedence over the default ones.
-        for mut configurer in ctx.resolve_by_type::<Box<dyn WebSecurityConfigurer>>() {
-            configurer.configure(&mut http);
-        }
 
         // The users of the application are authenticated with a provider built
         // from the user details service of the application, unless the
@@ -184,7 +199,7 @@ fn apply_default_authentication_provider(
 }
 
 #[async_trait]
-impl AutoConfiguration for HttpSecurityConfiguration {
+impl Configuration for HttpSecurityConfiguration {
     async fn configure(&mut self, ctx: &mut dyn ApplicationContext) -> Result<(), Box<dyn Error>> {
         if ctx.contains_singleton_with_default_name::<HttpSecurity>() {
             tracing::debug!(
@@ -201,13 +216,16 @@ impl AutoConfiguration for HttpSecurityConfiguration {
     }
 
     /// The HTTP security is contributed before the filter chains that depend on
-    /// it are created.
-    fn auto_configure_before(&self) -> &'static [&'static str] {
+    /// it are created: every configuration of the application that declares a
+    /// chain resolves it.
+    fn configure_before(&self) -> &'static [&'static str] {
         &["WebSecurityAutoConfiguration"]
     }
 }
 
 impl Ordered for HttpSecurityConfiguration {
+    /// The HTTP security is installed before the configurations of the
+    /// application, which declare their filter chains from it.
     fn order(&self) -> i32 {
         i32::MIN + 20
     }
@@ -427,7 +445,7 @@ mod tests {
 
     use next_web_context::ApplicationContextExt;
 
-    use super::{apply_default_authentication_provider, HTTP_SECURITY_SINGLETON_NAME};
+    use super::{HTTP_SECURITY_SINGLETON_NAME, apply_default_authentication_provider};
     use crate::{
         config::{
             authentication::builders::authentication_manager_builder::AuthenticationManagerBuilder,

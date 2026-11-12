@@ -8,7 +8,7 @@ use crate::{ApplicationContext, Ordered};
 
 /// A configuration of an application.
 ///
-/// A configuration is a self-contained unit that contributes beans to the
+/// A configuration is a self-contained unit that contributes singletons to the
 /// application context while the application starts. It is the counterpart of
 /// the [`AutoConfiguration`](super::auto_configuration::AutoConfiguration) of a
 /// starter, and it is the abstraction a `#[configuration]` class implements.
@@ -32,7 +32,7 @@ where
 {
     /// Applies this configuration to the given application context.
     ///
-    /// Typically used to register beans, properties, or other resources on
+    /// Typically used to register singletons, properties, or other resources on
     /// `ctx`. Implementations should be idempotent where practical and must
     /// return an error if the configuration cannot be applied.
     ///

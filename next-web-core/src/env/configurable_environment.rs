@@ -87,7 +87,7 @@ where
     Self: Send + Sync,
 {
     /// Specify the set of profiles active for this `Environment`. Profiles are
-    /// evaluated during container bootstrap to determine whether bean definitions
+    /// evaluated during container bootstrap to determine whether singleton definitions
     /// should be registered with the container.
     ///
     /// Any existing active profiles will be replaced with the given arguments; call

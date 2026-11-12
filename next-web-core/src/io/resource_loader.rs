@@ -11,7 +11,7 @@ use crate::io::Resource;
 /// [`DefaultResourceLoader`] is a standalone implementation that is usable outside
 /// a context and is also used by `ResourceEditor`.
 ///
-/// Bean properties of type `Resource` and `Resource[]` can be populated from Strings
+/// Singleton properties of type `Resource` and `Resource[]` can be populated from Strings
 /// when running in a context, using the particular context's resource loading strategy.
 pub trait ResourceLoader
 where

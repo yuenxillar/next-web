@@ -38,7 +38,11 @@ use next_web::{
 use next_web_context::{ApplicationEvent, ApplicationEventPublisher};
 use next_web_core::error::BoxError;
 use next_web_security::{
-    config::web::{WebSecurityConfigurer, builders::HttpSecurity},
+    config::security_builder::SecurityBuilder, web::security_filter_chain::SecurityFilterChain,
+};
+
+use next_web_security::{
+    config::web::builders::HttpSecurity,
     oauth2::{
         jose::{JwkSource, JwtSigner, SecretJwtSigner},
         server::resource::jwt::NimbusJwtDecoder,
@@ -156,19 +160,15 @@ impl ApplyRouter for OAuth2ResourceServerRouter {
 }
 
 /// Configures the OAuth 2.0 resource server of the example.
-#[singleton(binds = [Self::into_web_security_configure])]
-#[derive(Clone)]
-struct OAuth2ResourceServerWebSecurityConfigurer;
+struct OAuth2ResourceServerWebSecurityConfiguration;
 
-impl OAuth2ResourceServerWebSecurityConfigurer {
-    fn into_web_security_configure(self) -> Box<dyn WebSecurityConfigurer> {
-        Box::new(self)
-    }
-}
+#[configuration]
+impl OAuth2ResourceServerWebSecurityConfiguration {
+    #[provider]
+    fn security_filter_chain(http_security: &mut HttpSecurity) -> Arc<dyn SecurityFilterChain> {
+        configure_oauth2_resource_server(http_security);
 
-impl WebSecurityConfigurer for OAuth2ResourceServerWebSecurityConfigurer {
-    fn configure(&mut self, http: &mut HttpSecurity) {
-        configure_oauth2_resource_server(http);
+        Arc::new(http_security.build())
     }
 }
 

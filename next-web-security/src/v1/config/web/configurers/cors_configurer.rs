@@ -5,9 +5,9 @@ use std::{
 
 use next_web_context::ApplicationContextExt;
 use next_web_core::{
+    ApplicationContext, Required,
     http::filter::{CorsFilter, PreFlightRequestFilter},
     web::cors::{CorsConfigurationSource, PreFlightRequestHandler},
-    ApplicationContext, Required,
 };
 
 use crate::{
@@ -20,9 +20,9 @@ use crate::{
     web::default_security_filter_chain::DefaultSecurityFilterChain,
 };
 
-/// Bean name of the `CorsConfigurationSource` singleton.
+/// Singleton name of the `CorsConfigurationSource` singleton.
 const CORS_CONFIGURATION_SOURCE_BEAN_NAME: &str = "corsConfigurationSource";
-/// Bean name of the `CorsFilter` singleton.
+/// Singleton name of the `CorsFilter` singleton.
 const CORS_FILTER_BEAN_NAME: &str = "corsFilter";
 
 /// Configures CORS (Cross-Origin Resource Sharing) support.
@@ -193,7 +193,7 @@ where
         }
 
         panic!(
-            "Failed to find a bean that implements `CorsConfigurationSource`. Please ensure that you are using `@EnableWebMvc`, are publishing a `WebMvcConfigurer`, or are publishing a `CorsConfigurationSource` bean."
+            "Failed to find a singleton that implements `CorsConfigurationSource`. Please ensure that you are using `@EnableWebMvc`, are publishing a `WebMvcConfigurer`, or are publishing a `CorsConfigurationSource` singleton."
         );
     }
 }

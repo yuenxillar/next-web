@@ -6,6 +6,8 @@
 //! makes the web layer of the framework run it. No call to `register` is made by
 //! the application.
 
+#![cfg(all(feature = "v2", feature = "web"))]
+
 use std::sync::{Arc, Mutex};
 
 use next_web::{
@@ -22,7 +24,6 @@ use next_web_core::{
         HttpRequest, HttpResponse,
         filter::{FilterError, HttpFilterChain},
     },
-
 };
 use next_web_security::{
     core::realm::{
@@ -42,7 +43,11 @@ static TEST_LOCK: Mutex<()> = Mutex::new(());
 #[singleton]
 fn account_realm() -> Arc<dyn Realm> {
     let mut realm = SimpleAccountRealm::with_name("autoConfigurationRealm");
-    realm.add_account(SimpleAccount::new("root").with_password("secret").with_role("admin"));
+    realm.add_account(
+        SimpleAccount::new("root")
+            .with_password("secret")
+            .with_role("admin"),
+    );
 
     Arc::new(realm)
 }
@@ -116,9 +121,7 @@ async fn the_declared_v2_configuration_is_installed_by_the_auto_configuration() 
 
     assert!(
         context
-            .get_singleton_option_with_name::<Arc<dyn WebSecurityManager>>(
-                "webSecurityManager",
-            )
+            .get_singleton_option_with_name::<Arc<dyn WebSecurityManager>>("webSecurityManager",)
             .is_some(),
         "the manager of the configuration is registered for the injector"
     );

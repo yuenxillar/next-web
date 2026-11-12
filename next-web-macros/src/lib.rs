@@ -1458,7 +1458,7 @@ pub fn on_transition(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// The configuration has to be a unit struct which derives `Clone`.
 ///
 /// # Arguments
-/// * `name = ".."` - the bean name of the machine, `stateMachine` by default
+/// * `name = ".."` - the singleton name of the machine, `stateMachine` by default
 ///
 /// # Example
 /// ```ignore

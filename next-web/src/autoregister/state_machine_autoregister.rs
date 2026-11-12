@@ -30,7 +30,7 @@ use next_web_state_machine::autoconfigure::state_machine_auto_configuration::Sta
 use next_web_state_machine::config::builders::state_machine_configurer::StateMachineConfigurer;
 use next_web_state_machine::persist::state_machine_persister::StateMachinePersister;
 
-/// The bean name of a machine whose attribute names none.
+/// The singleton name of a machine whose attribute names none.
 pub const DEFAULT_STATE_MACHINE_NAME: &str = "stateMachine";
 
 /// A configuration which contributes a state machine to the context.
@@ -45,7 +45,7 @@ where
     /// The type name of the configuration, used in diagnostics.
     fn configurer_name(&self) -> &'static str;
 
-    /// The bean name the machine is registered under.
+    /// The singleton name the machine is registered under.
     fn machine_name(&self) -> &'static str;
 
     /// Builds the machine and registers it in the given context.
@@ -88,7 +88,7 @@ fn stop_hooks() -> &'static Mutex<Vec<StopClosure>> {
 
 /// Builds the machine of a configuration and registers it in the context.
 ///
-/// The machine is registered under its bean name and by the type
+/// The machine is registered under its singleton name and by the type
 /// `Arc<dyn StateMachine<S, E>>`, which is what a component injects. When two
 /// machines share one state and event type, inject
 /// `Vec<(String, Arc<dyn StateMachine<S, E>>)>` or the service instead.
@@ -96,7 +96,7 @@ fn stop_hooks() -> &'static Mutex<Vec<StopClosure>> {
 /// # Arguments
 /// * `context` - the context which receives the machine
 /// * `configurer` - the configuration of the machine
-/// * `name` - the bean name of the machine
+/// * `name` - the singleton name of the machine
 pub fn register_machine<S, E, T>(
     context: &mut dyn ApplicationContext,
     configurer: T,
@@ -144,7 +144,7 @@ where
 /// Builds and registers every machine an inventory registration contributed.
 ///
 /// Two configurations which name their machine the same way are an error,
-/// because the bean name would be ambiguous.
+/// because the singleton name would be ambiguous.
 ///
 /// # Arguments
 /// * `context` - the context which receives the machines
@@ -219,7 +219,7 @@ fn install_shutdown_hook() {
 /// Rejects two configurations which name their machine the same way.
 ///
 /// # Arguments
-/// * `entries` - the bean name and the configuration of every machine
+/// * `entries` - the singleton name and the configuration of every machine
 fn check_unique<'a>(entries: impl IntoIterator<Item = (&'a str, &'a str)>) -> Result<(), BoxError> {
     let mut names: Vec<(&str, &str)> = Vec::new();
 
@@ -234,10 +234,10 @@ fn check_unique<'a>(entries: impl IntoIterator<Item = (&'a str, &'a str)>) -> Re
     Ok(())
 }
 
-/// Builds the error of two configurations which share a bean name.
+/// Builds the error of two configurations which share a singleton name.
 ///
 /// # Arguments
-/// * `name` - the bean name both configurations declare
+/// * `name` - the singleton name both configurations declare
 /// * `first` - the first configuration which uses it
 /// * `second` - the configuration which collides with the first one
 fn duplicate_name(name: &str, first: &str, second: &str) -> BoxError {

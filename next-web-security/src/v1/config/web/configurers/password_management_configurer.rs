@@ -3,7 +3,7 @@ use std::{
     sync::Arc,
 };
 
-use next_web_core::{util::StringUtils, Required};
+use next_web_core::{Required, util::StringUtils};
 
 use crate::{
     config::{
@@ -13,9 +13,8 @@ use crate::{
         web::{configurers::BaseHttpConfigurer, http_security_builder::HttpSecurityBuilder},
     },
     web::{
-        authentication::UsernamePasswordAuthenticationFilter,
+        RequestMatcherRedirectFilter, authentication::UsernamePasswordAuthenticationFilter,
         default_security_filter_chain::DefaultSecurityFilterChain, util::matcher::DEFAULT_BUILDER,
-        RequestMatcherRedirectFilter,
     },
 };
 

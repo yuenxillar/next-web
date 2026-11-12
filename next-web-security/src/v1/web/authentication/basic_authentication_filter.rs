@@ -87,7 +87,7 @@ impl BasicAuthenticationFilter {
     ///
     /// # Arguments
     ///
-    /// * `authentication_manager` - The bean to submit authentication requests to.
+    /// * `authentication_manager` - The singleton to submit authentication requests to.
     pub fn with_ignore_failure(authentication_manager: Arc<dyn AuthenticationManager>) -> Self {
         Self {
             security_context_holder_strategy: SecurityContextHolder::get_context_holder_strategy(),
@@ -111,7 +111,7 @@ impl BasicAuthenticationFilter {
     ///
     /// # Arguments
     ///
-    /// * `authentication_manager` - The bean to submit authentication requests to.
+    /// * `authentication_manager` - The singleton to submit authentication requests to.
     /// * `authentication_entry_point` - Will be invoked when authentication fails.
     ///   Typically an instance of `BasicAuthenticationEntryPoint`.
     pub fn new(

@@ -5,6 +5,8 @@
 //! filter proxy while the framework refreshes the context, and the real server
 //! this test starts runs it in front of the routes.
 
+#![cfg(all(feature = "v2", feature = "web"))]
+
 use std::{
     collections::HashMap,
     net::{Ipv4Addr, SocketAddr},

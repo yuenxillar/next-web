@@ -162,7 +162,7 @@ async fn the_machine_of_a_configuration_is_registered_and_injects() {
 
     assert!(
         names.iter().any(|name| name == "orderStateMachine"),
-        "the machine is registered under its bean name, got: {names:?}"
+        "the machine is registered under its singleton name, got: {names:?}"
     );
 
     machine.start().await.expect("the machine starts");

@@ -15,8 +15,7 @@ use crate::{
     web::{
         authentication::BasicAuthenticationFilter,
         default_security_filter_chain::DefaultSecurityFilterChain,
-        saml2::metadata::Saml2MetadataFilter,
-        util::matcher::PathPatternRequestMatcher,
+        saml2::metadata::Saml2MetadataFilter, util::matcher::PathPatternRequestMatcher,
     },
 };
 
@@ -28,7 +27,7 @@ use crate::{
 ///   `/saml2/service-provider-metadata/{registrationId}`)
 /// - Serve per-registration or aggregated `EntityDescriptor` XML
 ///
-/// Requires: `RelyingPartyRegistrationRepository` (from `Saml2LoginConfigurer` or bean).
+/// Requires: `RelyingPartyRegistrationRepository` (from `Saml2LoginConfigurer` or singleton).
 #[derive(Clone)]
 pub struct Saml2MetadataConfigurer<H>
 where
@@ -82,7 +81,10 @@ where
     ///
     /// The registrations set through the DSL win, then the ones shared with the
     /// builder, then the ones the application context contributes.
-    fn resolve_registrations(&mut self, http: &H) -> Option<Arc<dyn RelyingPartyRegistrationRepository>> {
+    fn resolve_registrations(
+        &mut self,
+        http: &H,
+    ) -> Option<Arc<dyn RelyingPartyRegistrationRepository>> {
         if let Some(registrations) = &self.registrations {
             return Some(registrations.clone());
         }
@@ -113,10 +115,9 @@ where
         Self {
             metadata_url: None,
             registrations: None,
-            context: Arc::new(RwLock::new(
-                Box::new(super::super::builders::StandaloneApplicationContext::default())
-                    as Box<dyn ApplicationContext>,
-            )),
+            context: Arc::new(RwLock::new(Box::new(
+                super::super::builders::StandaloneApplicationContext::default(),
+            ) as Box<dyn ApplicationContext>)),
             base: Default::default(),
         }
     }
@@ -215,7 +216,7 @@ mod tests {
     /// Returns a context that contributes no relying party registrations.
     fn context() -> Arc<RwLock<Box<dyn ApplicationContext>>> {
         Arc::new(RwLock::new(
-            Box::new(StandaloneApplicationContext::default()) as Box<dyn ApplicationContext>
+            Box::new(StandaloneApplicationContext::default()) as Box<dyn ApplicationContext>,
         ))
     }
 
@@ -253,8 +254,7 @@ mod tests {
             _request: &mut dyn next_web_core::http::HttpRequest,
             _response: &mut dyn next_web_core::http::HttpResponse,
         ) -> Result<(), FilterError> {
-            self.ran
-                .store(true, std::sync::atomic::Ordering::SeqCst);
+            self.ran.store(true, std::sync::atomic::Ordering::SeqCst);
             Ok(())
         }
     }
@@ -294,8 +294,7 @@ mod tests {
     #[tokio::test]
     async fn a_custom_metadata_url_replaces_the_endpoints() {
         let mut http = http_security();
-        let mut configurer =
-            Saml2MetadataConfigurer::new(context()).metadata_url("/saml/metadata");
+        let mut configurer = Saml2MetadataConfigurer::new(context()).metadata_url("/saml/metadata");
         configurer.relying_party_registration_repository(repository());
         configurer.init(&mut http);
         configurer.configure(&mut http);

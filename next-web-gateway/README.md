@@ -276,7 +276,7 @@ Gateway generated responses also pass through the response filters, so `SecureHe
 - **`XForwardedRemoteAddr` arguments are the client ranges**, and the trusted proxy list comes
   from the global `trusted_proxies` setting.
 - **`RequestRateLimiter` takes a bare rate.** The key is always the client address; there is no
-  `KeyResolver`/`RateLimiter` bean pair to compose.
+  `KeyResolver`/`RateLimiter` singleton pair to compose.
 - **`SaveSession` and `TokenRelay` are rejected at startup** because there is no authentication
   backend to relay a session or a token from.
 - **`LocalResponseCache` is opt-in per route** and stores bodies in process memory; it is not

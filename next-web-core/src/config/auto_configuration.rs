@@ -5,7 +5,7 @@ use dyn_clone::{DynClone, clone_trait_object};
 
 use crate::{ApplicationContext, Ordered};
 
-/// An auto-configuration that contributes beans to the application context.
+/// An auto-configuration that contributes singletons to the application context.
 ///
 /// Implementors describe a self-contained unit of configuration (analogous to
 /// Spring Boot's `@AutoConfiguration` classes). Each auto-configuration is
@@ -39,7 +39,7 @@ where
 {
     /// Applies this auto-configuration to the given application context.
     ///
-    /// Typically used to register beans, properties, or other resources on
+    /// Typically used to register singletons, properties, or other resources on
     /// `ctx`. Implementations should be idempotent where practical and must
     /// return an error if the configuration cannot be applied.
     ///

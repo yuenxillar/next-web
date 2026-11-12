@@ -53,10 +53,17 @@ jsonwebtoken    = { workspace = true }
 tower           = { workspace = true, features = ["util"] }
 
 [features]
-default = ["v2"]
-# The Apache Shiro style tree.
+# No security tree is built by default: `v1` and `v2` are two complete trees
+# that cannot be compiled together, and this crate is a member of a workspace
+# whose `next-web-security` defaults to `v1`. An example names the tree it needs
+# through `required-features`, so a workspace build never asks for both:
+#
+#   cargo run --example web_security --features v2
+#   cargo run --example oauth2_client --features v1,oauth2
+default = []
+# The Spring Security style tree.
 v1 = ["next-web-security/v1"]
-# The Shiro style tree with its web filters (the default).
+# The Apache Shiro style tree with its web filters.
 v2 = ["next-web-security/v2-web"]
 # Enables the OAuth 2.0 support the `oauth2` example exercises.
 oauth2 = [
@@ -76,17 +83,17 @@ path = "open_api.rs"
 [[bin]]
 name = "oauth2_client"
 path = "oauth2_client.rs"
-required-features = ["oauth2"]
+required-features = ["v1", "oauth2"]
 
 [[bin]]
 name = "oauth2_resource_server"
 path = "oauth2_resource_server.rs"
-required-features = ["oauth2"]
+required-features = ["v1", "oauth2"]
 
 [[bin]]
 name = "oauth2_authorization_server"
 path = "oauth2_authorization_server.rs"
-required-features = ["oauth2"]
+required-features = ["v1", "oauth2"]
 
 [[bin]]
 name = "application"

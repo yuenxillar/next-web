@@ -32,7 +32,11 @@ use next_web_core::{
     http::{HttpRequest, HttpResponse},
 };
 use next_web_security::{
-    config::web::{WebSecurityConfigurer, builders::HttpSecurity},
+    config::security_builder::SecurityBuilder, web::security_filter_chain::SecurityFilterChain,
+};
+
+use next_web_security::{
+    config::web::builders::HttpSecurity,
     oauth2::{
         AuthorizationRequestRepository, ClientRegistration, InMemoryClientRegistrationRepository,
         OAuth2AuthorizationRequest,
@@ -166,21 +170,17 @@ impl ApplyRouter for OAuth2ClientRouter {
 }
 
 /// Configures the OAuth 2.0 client of the example.
-#[singleton(binds = [Self::into_web_security_configure])]
-#[derive(Clone)]
-struct OAuth2ClientWebSecurityConfigurer;
+struct OAuth2ClientWebSecurityConfiguration;
 
-impl OAuth2ClientWebSecurityConfigurer {
-    fn into_web_security_configure(self) -> Box<dyn WebSecurityConfigurer> {
-        Box::new(self)
-    }
-}
-
-impl WebSecurityConfigurer for OAuth2ClientWebSecurityConfigurer {
-    fn configure(&mut self, http: &mut HttpSecurity) {
+#[configuration]
+impl OAuth2ClientWebSecurityConfiguration {
+    #[provider]
+    fn security_filter_chain(http_security: &mut HttpSecurity) -> Arc<dyn SecurityFilterChain> {
         // The application keeps the authorization request in the session, which
         // is the default repository of the framework.
-        configure_oauth2_client(http, None);
+        configure_oauth2_client(http_security, None);
+
+        Arc::new(http_security.build())
     }
 }
 

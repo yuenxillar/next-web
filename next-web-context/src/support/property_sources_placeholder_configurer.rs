@@ -498,8 +498,6 @@ impl PropertySourcesPlaceholderConfigurer {
 
     /// Assembles the sources the configurer resolves against, and records them.
     ///
-    /// Equivalent to `postProcessBeanFactory(ConfigurableListableBeanFactory)`
-    /// without a bean factory: it reads the resources of the configured
     /// locations, and it decides the precedence of the local properties. When
     /// [`set_property_sources`](Self::set_property_sources) was called, the
     /// given sources are used as they are and nothing is added.
@@ -641,7 +639,7 @@ impl PropertySourcesPlaceholderConfigurer {
     /// resolved.
     ///
     /// Equivalent to the value resolver of
-    /// `processProperties(ConfigurableListableBeanFactory, ConfigurablePropertyResolver)`:
+    /// `processProperties(ConfigurableListableSingletonFactory, ConfigurablePropertyResolver)`:
     /// the placeholders are resolved, the result is trimmed when
     /// [trimValues](Self::set_trim_values) is turned on, and a result that
     /// equals the configured [nullValue](Self::set_null_value) resolves to

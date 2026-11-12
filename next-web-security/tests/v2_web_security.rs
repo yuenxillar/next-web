@@ -11,6 +11,8 @@
 //! logout, the challenge of the HTTP authentication, remember-me, the invalid
 //! request filter, and several sessions served at once.
 
+#![cfg(all(feature = "v2", feature = "web"))]
+
 use std::{
     any::Any,
     collections::HashMap,

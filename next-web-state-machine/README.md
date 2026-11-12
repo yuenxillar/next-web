@@ -187,7 +187,7 @@ What the framework does with the annotation:
 
 - the configuration is submitted to the inventory of the framework;
 - while the application context is configured, the machine is built, started when
-  its configuration asks for it, and registered under the bean name the attribute
+  its configuration asks for it, and registered under the singleton name the attribute
   declares (`stateMachine` when it names none) and by the type
   `Arc<dyn StateMachine<S, E>>`;
 - two configurations which name their machine the same way stop the startup with
@@ -195,7 +195,7 @@ What the framework does with the annotation:
 
 The configuration has to be a unit struct which derives `Clone`. When two
 machines share one state and event type, inject
-`Vec<(String, Arc<dyn StateMachine<S, E>>)>` instead, which carries the bean
+`Vec<(String, Arc<dyn StateMachine<S, E>>)>` instead, which carries the singleton
 names.
 
 ## Feature flags

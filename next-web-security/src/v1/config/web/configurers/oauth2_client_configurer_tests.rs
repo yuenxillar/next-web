@@ -18,8 +18,7 @@ use super::*;
 use crate::{
     config::{
         authentication::builders::authentication_manager_builder::AuthenticationManagerBuilder,
-        security_builder::SecurityBuilder,
-        web::builders::HttpSecurity,
+        security_builder::SecurityBuilder, web::builders::HttpSecurity,
     },
     core::AuthenticationError,
     oauth2::{

@@ -13,19 +13,19 @@ use crate::{
     },
     core::context::SecurityContextHolderStrategy,
     oauth2::{
-        client::web::{
-            OAuth2AuthorizationCodeGrantFilter, OAuth2AuthorizationRequestRedirectFilter,
-        },
         AuthenticatedPrincipalOAuth2AuthorizedClientRepository, AuthorizationRequestRepository,
         ClientRegistrationRepository, DefaultOAuth2AuthorizationRequestResolver,
         NullOAuth2AuthorizedClientService, OAuth2AccessTokenResponseClient,
         OAuth2AuthorizationCodeAuthenticationProvider, OAuth2AuthorizationCodeGrantRequest,
         OAuth2AuthorizationRequestResolver, OAuth2AuthorizedClientRepository,
         RestClientAuthorizationCodeTokenResponseClient,
+        client::web::{
+            OAuth2AuthorizationCodeGrantFilter, OAuth2AuthorizationRequestRedirectFilter,
+        },
     },
     web::{
-        default_security_filter_chain::DefaultSecurityFilterChain, savedrequest::RequestCache,
-        RedirectStrategy,
+        RedirectStrategy, default_security_filter_chain::DefaultSecurityFilterChain,
+        savedrequest::RequestCache,
     },
 };
 

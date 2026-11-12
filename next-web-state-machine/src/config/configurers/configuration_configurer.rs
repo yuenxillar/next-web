@@ -14,7 +14,7 @@ use crate::{
 /// Base `ConfigurationConfigurer` interface for configuring generic config.
 ///
 /// This trait provides methods to configure various aspects of a state machine
-/// such as machine identification, bean factory integration, startup behavior,
+/// such as machine identification, singleton factory integration, startup behavior,
 /// listeners, conflict resolution policies, and execution policies.
 ///
 /// # Type Parameters

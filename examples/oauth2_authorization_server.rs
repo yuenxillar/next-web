@@ -54,8 +54,12 @@ use next_web::{
 use next_web_context::{ApplicationEvent, ApplicationEventPublisher};
 use next_web_core::error::BoxError;
 use next_web_security::{
+    config::security_builder::SecurityBuilder, web::security_filter_chain::SecurityFilterChain,
+};
+
+use next_web_security::{
     authentication::dao::DaoAuthenticationProvider,
-    config::web::{HttpSecurityBuilder, WebSecurityConfigurer, builders::HttpSecurity},
+    config::web::{HttpSecurityBuilder, builders::HttpSecurity},
     core::userdetails::User,
     crypto::bcrypt::BCryptPasswordEncoder,
     crypto::password::PasswordEncoder,
@@ -405,19 +409,15 @@ pub fn demo_user_details_service()
 
 /// Configures the authorization server, the resource server, and the login of
 /// the example.
-#[singleton(binds = [Self::into_web_security_configure])]
-#[derive(Clone)]
-struct OAuth2AuthorizationServerWebSecurityConfigurer;
+struct OAuth2AuthorizationServerWebSecurityConfiguration;
 
-impl OAuth2AuthorizationServerWebSecurityConfigurer {
-    fn into_web_security_configure(self) -> Box<dyn WebSecurityConfigurer> {
-        Box::new(self)
-    }
-}
+#[configuration]
+impl OAuth2AuthorizationServerWebSecurityConfiguration {
+    #[provider]
+    fn security_filter_chain(http_security: &mut HttpSecurity) -> Arc<dyn SecurityFilterChain> {
+        configure_oauth2_authorization_server(http_security);
 
-impl WebSecurityConfigurer for OAuth2AuthorizationServerWebSecurityConfigurer {
-    fn configure(&mut self, http: &mut HttpSecurity) {
-        configure_oauth2_authorization_server(http);
+        Arc::new(http_security.build())
     }
 }
 

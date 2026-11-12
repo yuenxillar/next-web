@@ -16,20 +16,20 @@ use crate::{
         web::{configurers::BaseHttpConfigurer, http_security_builder::HttpSecurityBuilder},
     },
     core::userdetails::UserDetailsService,
-    webauthn::{
-        ChallengeRepository, InMemoryChallengeRepository, InMemoryUserCredentialRepository,
-        RelyingParty, UserCredentialRepository, WebAuthnManager,
-    },
     web::{
         authentication::{
-            ui::DefaultLoginPageGeneratingFilter, BasicAuthenticationFilter,
-            SimpleUrlAuthenticationFailureHandler,
+            BasicAuthenticationFilter, SimpleUrlAuthenticationFailureHandler,
+            ui::DefaultLoginPageGeneratingFilter,
         },
         default_security_filter_chain::DefaultSecurityFilterChain,
         webauthn::{
             WebAuthnAuthenticationFilter, WebAuthnAuthenticationProvider,
             WebAuthnRegistrationFilter,
         },
+    },
+    webauthn::{
+        ChallengeRepository, InMemoryChallengeRepository, InMemoryUserCredentialRepository,
+        RelyingParty, UserCredentialRepository, WebAuthnManager,
     },
 };
 
@@ -176,7 +176,7 @@ where
         };
         let Some(user_details_service) = self.resolve_user_details_service() else {
             panic!(
-                "A UserDetailsService is required to enable webAuthn(). Please provide it as a bean \
+                "A UserDetailsService is required to enable webAuthn(). Please provide it as a singleton \
                  or pass it to the webAuthn() DSL."
             );
         };
@@ -188,7 +188,8 @@ where
         manager.allowed_origins(self.allowed_origins.iter().cloned());
         manager.require_user_verification(self.require_user_verification);
         manager.credential_repository(self.credential_repository.clone().unwrap_or_else(|| {
-            Arc::new(InMemoryUserCredentialRepository::default()) as Arc<dyn UserCredentialRepository>
+            Arc::new(InMemoryUserCredentialRepository::default())
+                as Arc<dyn UserCredentialRepository>
         }));
         manager.challenge_repository(self.challenge_repository.clone().unwrap_or_else(|| {
             Arc::new(InMemoryChallengeRepository::default()) as Arc<dyn ChallengeRepository>
@@ -255,7 +256,8 @@ where
         );
 
         let mut filter = WebAuthnAuthenticationFilter::new(manager);
-        if let Some(authentication_manager) = http.shared_object::<Arc<dyn AuthenticationManager>>() {
+        if let Some(authentication_manager) = http.shared_object::<Arc<dyn AuthenticationManager>>()
+        {
             filter.set_authentication_manager(authentication_manager.clone());
         }
         // A login has to outlive the request that made it. The context
@@ -328,10 +330,9 @@ where
             credential_repository: None,
             challenge_repository: None,
             manager: None,
-            context: Arc::new(RwLock::new(
-                Box::new(super::super::builders::StandaloneApplicationContext::default())
-                    as Box<dyn ApplicationContext>,
-            )),
+            context: Arc::new(RwLock::new(Box::new(
+                super::super::builders::StandaloneApplicationContext::default(),
+            ) as Box<dyn ApplicationContext>)),
         }
     }
 }
@@ -349,7 +350,8 @@ mod tests {
         core::userdetails::User,
         provisioning::InMemoryUserDetailsManager,
         web::{
-            authentication::ui::DefaultLoginPageGeneratingFilter, security_filter_chain::SecurityFilterChain,
+            authentication::ui::DefaultLoginPageGeneratingFilter,
+            security_filter_chain::SecurityFilterChain,
         },
     };
 
@@ -400,11 +402,15 @@ mod tests {
             .map(|filter| filter.name().to_owned())
             .collect::<Vec<_>>();
         assert!(
-            names.iter().any(|name| name == "WebAuthnRegistrationFilter"),
+            names
+                .iter()
+                .any(|name| name == "WebAuthnRegistrationFilter"),
             "the endpoints were: {names:?}"
         );
         assert!(
-            names.iter().any(|name| name == "WebAuthnAuthenticationFilter"),
+            names
+                .iter()
+                .any(|name| name == "WebAuthnAuthenticationFilter"),
             "the endpoints were: {names:?}"
         );
     }
@@ -577,12 +583,12 @@ mod tests {
         use crate::{
             core::context::SecurityContextHolder,
             webauthn::{
+                CREATE, GET, InMemoryUserCredentialRepository, UserCredentialRepository,
                 test_support::{
-                    attestation_object, authenticator_data, authentication_submission,
-                    client_data_json, cose_key_of, registration_submission, sha256, sign,
-                    signing_key, ATTESTED_CREDENTIAL_DATA, ORIGIN, RP_ID, USER_PRESENT,
+                    ATTESTED_CREDENTIAL_DATA, ORIGIN, RP_ID, USER_PRESENT, attestation_object,
+                    authentication_submission, authenticator_data, client_data_json, cose_key_of,
+                    registration_submission, sha256, sign, signing_key,
                 },
-                InMemoryUserCredentialRepository, UserCredentialRepository, CREATE, GET,
             },
         };
 

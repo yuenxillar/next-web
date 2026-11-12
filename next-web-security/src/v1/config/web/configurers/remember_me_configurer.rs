@@ -13,8 +13,8 @@ use crate::{
         security_configurer::SecurityConfigurer,
         web::{
             configurers::{
-                base_http_configurer::BaseHttpConfigurer, LogoutConfigurer,
-                SecurityContextConfigurer,
+                LogoutConfigurer, SecurityContextConfigurer,
+                base_http_configurer::BaseHttpConfigurer,
             },
             http_security_builder::HttpSecurityBuilder,
         },
@@ -22,6 +22,7 @@ use crate::{
     core::userdetails::UserDetailsService,
     web::{
         authentication::{
+            AuthenticationSuccessHandler, RememberMeAuthenticationFilter, RememberMeServices,
             logout::LogoutHandler,
             rememberme::{
                 PersistentTokenBasedRememberMeServices, PersistentTokenRepository,
@@ -29,7 +30,6 @@ use crate::{
             },
             session::SessionAuthenticationStrategy,
             ui::DefaultLoginPageGeneratingFilter,
-            AuthenticationSuccessHandler, RememberMeAuthenticationFilter, RememberMeServices,
         },
         default_security_filter_chain::DefaultSecurityFilterChain,
     },
@@ -92,8 +92,8 @@ where
     /// Specifies the `UserDetailsService` used to look up the `UserDetails` when a
     /// remember me token is valid.
     ///
-    /// When using a `SecurityFilterChain` bean, the default is to look for a
-    /// `UserDetailsService` bean. Alternatively, one can populate
+    /// When using a `SecurityFilterChain` singleton, the default is to look for a
+    /// `UserDetailsService` singleton. Alternatively, one can populate
     /// [`Self::remember_me_services`].
     ///
     /// # See also
@@ -318,7 +318,7 @@ where
     ///
     /// Either the explicitly configured `UserDetailsService` from
     /// [`Self::user_details_service`], a shared object from `HttpSecurity`, or the
-    /// `UserDetailsService` bean.
+    /// `UserDetailsService` singleton.
     fn get_user_details_service(&self, http: &H) -> Arc<dyn UserDetailsService> {
         if let Some(user_details_service) = self.user_details_service.as_ref() {
             return user_details_service.clone();
@@ -327,9 +327,9 @@ where
         let user_details_service =
             self.get_shared_or_singleton::<Arc<dyn UserDetailsService>>(http);
         assert!(
-              user_details_service.is_some(),
-              "user_details_service cannot be null. Invoke RememberMeConfigurer::user_details_service or see its documentation for alternative approaches."
-          );
+            user_details_service.is_some(),
+            "user_details_service cannot be null. Invoke RememberMeConfigurer::user_details_service or see its documentation for alternative approaches."
+        );
         user_details_service.unwrap()
     }
 

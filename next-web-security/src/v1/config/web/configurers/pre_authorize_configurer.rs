@@ -13,7 +13,7 @@ use crate::{
     },
     web::{
         access::{
-            prepost::PreAuthorizeAuthoritiesFilter, AccessDeniedHandler, AccessDeniedHandlerImpl,
+            AccessDeniedHandler, AccessDeniedHandlerImpl, prepost::PreAuthorizeAuthoritiesFilter,
         },
         default_security_filter_chain::DefaultSecurityFilterChain,
     },

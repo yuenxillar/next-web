@@ -12,26 +12,26 @@ use crate::{
         security_configurer::SecurityConfigurer,
         security_configurer_adapter::SecurityConfigurerAdapter,
         web::{
-            configurers::{logout_configurer::LogoutConfigurer, BaseHttpConfigurer},
             HttpSecurityBuilder,
+            configurers::{BaseHttpConfigurer, logout_configurer::LogoutConfigurer},
         },
     },
     oauth2::server::resource::jwt::{JwtDecoder, NimbusJwtDecoder},
     oauth2::{
+        ClientRegistrationRepository,
         client::{
+            OidcSessionRegistry,
             oidc_back_channel_logout::{
                 EitherLogoutHandler, OAuth2ClientConfigurerUtils,
                 OidcBackChannelLogoutAuthenticationProvider, OidcBackChannelLogoutFilter,
                 OidcBackChannelLogoutHandler, OidcLogoutAuthenticationConverter,
             },
-            OidcSessionRegistry,
         },
-        ClientRegistrationRepository,
     },
     web::{
         authentication::{
-            logout::{CompositeLogoutHandler, LogoutHandler, SecurityContextLogoutHandler},
             AuthenticationConverter,
+            logout::{CompositeLogoutHandler, LogoutHandler, SecurityContextLogoutHandler},
         },
         csrf::CsrfFilter,
         default_security_filter_chain::DefaultSecurityFilterChain,
@@ -278,16 +278,13 @@ mod tests {
     use crate::{
         config::{
             authentication::builders::authentication_manager_builder::AuthenticationManagerBuilder,
-            security_builder::SecurityBuilder,
-            web::builders::HttpSecurity,
+            security_builder::SecurityBuilder, web::builders::HttpSecurity,
         },
         core::AuthenticationError,
         oauth2::{
-            client::{
-                InMemoryOidcSessionRegistry, OidcLogoutToken, OidcSessionRegistry,
-            },
-            server::resource::jwt::{Jwt, JwtDecoder},
             ClientRegistration, InMemoryClientRegistrationRepository,
+            client::{InMemoryOidcSessionRegistry, OidcLogoutToken, OidcSessionRegistry},
+            server::resource::jwt::{Jwt, JwtDecoder},
         },
         web::{
             security_filter_chain::SecurityFilterChain, test_support::Chain,
@@ -361,7 +358,8 @@ mod tests {
                         .downcast_ref::<crate::oauth2::client::OidcBackChannelLogoutAuthentication>()
                 })
                 .map(|authentication| authentication.logout_token().clone());
-            if let (Some(logout_token), Ok(mut tokens)) = (logout_token, self.logout_tokens.lock()) {
+            if let (Some(logout_token), Ok(mut tokens)) = (logout_token, self.logout_tokens.lock())
+            {
                 tokens.push(logout_token);
             }
         }
@@ -436,7 +434,9 @@ mod tests {
         let logout = names
             .iter()
             .position(|name| name == "OidcBackChannelLogoutFilter")
-            .unwrap_or_else(|| panic!("the logout filter is installed, the filters were: {names:?}"));
+            .unwrap_or_else(|| {
+                panic!("the logout filter is installed, the filters were: {names:?}")
+            });
         let csrf = names
             .iter()
             .position(|name| name == "CsrfFilter")
@@ -458,7 +458,8 @@ mod tests {
             "the registrations of the clients are shared"
         );
         assert!(
-            http.shared_object::<Arc<dyn OidcSessionRegistry>>().is_some(),
+            http.shared_object::<Arc<dyn OidcSessionRegistry>>()
+                .is_some(),
             "the client-provider session registry is shared"
         );
     }

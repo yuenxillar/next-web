@@ -23,16 +23,19 @@ use crate::{
         },
     },
     web::{
+        AuthenticationEntryPoint,
         authentication::{
-            preauth::{
-                x509::{ClientCertificateAttributeFilter, X509AuthenticationFilter, X509PrincipalExtractor},
-                PreAuthenticatedAuthenticationProvider, PreAuthenticatedAuthenticationToken,
-            },
             Http403ForbiddenEntryPoint,
+            preauth::{
+                PreAuthenticatedAuthenticationProvider, PreAuthenticatedAuthenticationToken,
+                x509::{
+                    ClientCertificateAttributeFilter, X509AuthenticationFilter,
+                    X509PrincipalExtractor,
+                },
+            },
         },
         context::RequestAttributeSecurityContextRepository,
         default_security_filter_chain::DefaultSecurityFilterChain,
-        AuthenticationEntryPoint,
     },
 };
 
@@ -332,19 +335,14 @@ mod tests {
     use crate::{
         config::{
             authentication::builders::authentication_manager_builder::AuthenticationManagerBuilder,
-            security_builder::SecurityBuilder,
-            web::builders::HttpSecurity,
+            security_builder::SecurityBuilder, web::builders::HttpSecurity,
         },
-        core::{
-            userdetails::User,
-            AuthenticationError,
-        },
+        core::{AuthenticationError, userdetails::User},
         provisioning::InMemoryUserDetailsManager,
         web::{
             authentication::preauth::x509::DEFAULT_CLIENT_CERTIFICATE_ATTRIBUTE,
             context::RequestAttributeSecurityContextRepository,
-            security_filter_chain::SecurityFilterChain,
-            test_support::Chain,
+            security_filter_chain::SecurityFilterChain, test_support::Chain,
         },
     };
 
@@ -385,9 +383,8 @@ mod tests {
     ) -> Option<Arc<dyn crate::core::Authentication>> {
         use next_web_core::any::AnyValue;
 
-        let AnyValue::BoxedValue(value) = request.get_attribute(
-            RequestAttributeSecurityContextRepository::DEFAULT_REQUEST_ATTR_NAME,
-        )?
+        let AnyValue::BoxedValue(value) = request
+            .get_attribute(RequestAttributeSecurityContextRepository::DEFAULT_REQUEST_ATTR_NAME)?
         else {
             return None;
         };

@@ -2,9 +2,9 @@
 
 use std::{
     any::{Any, TypeId},
-    sync::Arc,
     collections::HashMap,
     fmt::{self},
+    sync::Arc,
 };
 
 use next_web_context::{

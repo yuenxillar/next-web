@@ -10,7 +10,7 @@ use next_web_macros::auto_configuration;
 
 /// Auto-configuration for Web Security when actuator is on the classpath.
 /// It allows unauthenticated access to the HealthEndpoint. If the user specifies
-/// their own SecurityFilterChain bean, this will back-off completely and the user should
+/// their own SecurityFilterChain singleton, this will back-off completely and the user should
 /// specify all the bits that they want to configure as part of the custom security configuration.
 #[derive(Debug, Clone)]
 pub struct ManagementWebSecurityAutoConfiguration;

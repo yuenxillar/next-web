@@ -121,7 +121,7 @@ where
     /// Creates a new state machine configuration with all parameters.
     ///
     /// # Arguments
-    /// * `bean_factory` - Dependency injection container
+    /// * `singleton_factory` - Dependency injection container
     /// * `auto_start` - Whether to automatically start the state machine
     /// * `ensemble` - Distributed coordination ensemble
     /// * `listeners` - State machine lifecycle listeners

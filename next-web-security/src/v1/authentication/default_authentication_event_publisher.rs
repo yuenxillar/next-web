@@ -17,7 +17,7 @@ use crate::{
 /// The default strategy for publishing authentication events.
 ///
 /// Maps well-known `AuthenticationErrorKind` values to authentication events and
-/// publishes them through the `ApplicationEventPublisher`. If configured as a bean,
+/// publishes them through the `ApplicationEventPublisher`. If configured as a singleton,
 /// it picks up the `ApplicationEventPublisher` automatically; otherwise the
 /// constructor that takes the publisher as an argument should be used.
 ///

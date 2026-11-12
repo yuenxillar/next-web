@@ -5,22 +5,21 @@ use std::{
 };
 
 use next_web_core::{
-    async_trait,
+    Required, async_trait,
     http::{HttpRequest, HttpResponse},
     util::StringUtils,
-    Required,
 };
 
 use crate::{
     config::{
         security_configurer::SecurityConfigurer,
         web::{
+            BaseRequestMatcherRegistry,
             configurers::{
                 BaseHttpConfigurer, ErrorHandlingConfigurer, LogoutConfigurer,
                 SessionManagementConfigurer,
             },
             http_security_builder::HttpSecurityBuilder,
-            BaseRequestMatcherRegistry,
         },
     },
     web::{

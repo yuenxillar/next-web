@@ -29,14 +29,13 @@ use crate::{
     core::session::{SessionRegistry, SessionRegistryImpl},
     web::{
         authentication::{
+            AuthenticationFailureHandler, SimpleUrlAuthenticationFailureHandler,
             session::{
-                session_limit_of, ChangeSessionIdAuthenticationStrategy,
-                CompositeSessionAuthenticationStrategy,
+                ChangeSessionIdAuthenticationStrategy, CompositeSessionAuthenticationStrategy,
                 ConcurrentSessionControlAuthenticationStrategy,
                 RegisterSessionAuthenticationStrategy, SessionAuthenticationStrategy,
-                SessionFixationProtectionStrategy, SessionLimit,
+                SessionFixationProtectionStrategy, SessionLimit, session_limit_of,
             },
-            AuthenticationFailureHandler, SimpleUrlAuthenticationFailureHandler,
         },
         context::{
             DelegatingSecurityContextRepository, HttpSessionSecurityContextRepository,
@@ -635,8 +634,8 @@ where
     }
 
     /// Creates the default `SessionAuthenticationStrategy` for session fixation.
-    fn create_default_session_fixation_protection_strategy(
-    ) -> Arc<dyn SessionAuthenticationStrategy> {
+    fn create_default_session_fixation_protection_strategy()
+    -> Arc<dyn SessionAuthenticationStrategy> {
         Arc::new(ChangeSessionIdAuthenticationStrategy::default())
     }
 }

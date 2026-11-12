@@ -3,17 +3,17 @@ use std::{
     collections::HashMap,
     fmt::Display,
     ops::{Deref, DerefMut},
-    sync::{atomic::Ordering, Arc, RwLock},
+    sync::{Arc, RwLock, atomic::Ordering},
 };
 
 use next_web_core::{
+    ApplicationContext, BoxAny, Named, Ordered,
     any::AnyClone,
     async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    ApplicationContext, BoxAny, Named, Ordered,
 };
 
 use next_web_context::ApplicationEventPublisher;
@@ -54,7 +54,7 @@ use crate::{
             http_security_builder::HttpSecurityBuilder,
         },
     },
-    core::{userdetails::UserDetailsService, Authentication},
+    core::{Authentication, userdetails::UserDetailsService},
     web::{
         default_security_filter_chain::DefaultSecurityFilterChain,
         util::matcher::{
@@ -63,20 +63,20 @@ use crate::{
     },
 };
 
-#[cfg(all(feature = "oauth2-client", feature = "oauth2-resource-server"))]
-use crate::config::web::configurers::oauth2::client::OidcLogoutConfigurer;
 #[cfg(feature = "oauth2-authorization-server")]
 use crate::config::web::configurers::OAuth2AuthorizationServerConfigurer;
 #[cfg(feature = "oauth2-resource-server")]
 use crate::config::web::configurers::OAuth2ResourceServerConfigurer;
+#[cfg(feature = "webauthn")]
+use crate::config::web::configurers::WebAuthnConfigurer;
+#[cfg(all(feature = "oauth2-client", feature = "oauth2-resource-server"))]
+use crate::config::web::configurers::oauth2::client::OidcLogoutConfigurer;
 #[cfg(feature = "oauth2-client")]
 use crate::config::web::configurers::{OAuth2ClientConfigurer, OAuth2LoginConfigurer};
 #[cfg(feature = "saml2")]
 use crate::config::web::configurers::{
     Saml2LoginConfigurer, Saml2LogoutConfigurer, Saml2MetadataConfigurer,
 };
-#[cfg(feature = "webauthn")]
-use crate::config::web::configurers::WebAuthnConfigurer;
 
 /// Configures the web security of one HTTP filter chain.
 ///
@@ -1469,7 +1469,10 @@ mod tests {
 
     #[test]
     fn the_built_chain_only_serves_the_requests_the_matchers_declare() {
-        use crate::{config::security_builder::SecurityBuilder, web::security_filter_chain::SecurityFilterChain};
+        use crate::{
+            config::security_builder::SecurityBuilder,
+            web::security_filter_chain::SecurityFilterChain,
+        };
 
         let builder = PathPatternRequestMatcherBuilder::default();
         let mut http = http_with_matcher_builder(builder);
@@ -1497,10 +1500,9 @@ mod tests {
             configurer.request_matchers(vec!["/admin/**"]);
         });
 
-        http.security_matcher(Arc::new(PathPatternRequestMatcherBuilder::default().matcher(
-            None,
-            "/api/**",
-        )));
+        http.security_matcher(Arc::new(
+            PathPatternRequestMatcherBuilder::default().matcher(None, "/api/**"),
+        ));
 
         assert!(
             http.request_matcher.matches(&request("/api/users")),
@@ -1541,7 +1543,8 @@ mod tests {
         async fn authenticate(
             &self,
             _authentication: &dyn crate::core::Authentication,
-        ) -> Result<Arc<dyn crate::core::Authentication>, crate::core::AuthenticationError> {
+        ) -> Result<Arc<dyn crate::core::Authentication>, crate::core::AuthenticationError>
+        {
             Err(crate::core::AuthenticationError::new(
                 "no provider of this manager accepts the token",
             ))

@@ -57,7 +57,7 @@ impl ConcurrentSessionControlAuthenticationStrategy {
 
     /// Method intended for use by subclasses to override the maximum number of sessions
     /// that are permitted for a particular authentication. The default implementation
-    /// simply returns the `maximum_sessions` value for the bean.
+    /// simply returns the `maximum_sessions` value for the singleton.
     ///
     /// # Arguments
     ///

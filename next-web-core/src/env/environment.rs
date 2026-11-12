@@ -9,7 +9,7 @@ use crate::env::{EnvError, Profiles, PropertyResolver, profiles_of};
 ///
 /// # Profiles
 ///
-/// A *profile* is a named, logical group of bean definitions to be registered
+/// A *profile* is a named, logical group of singleton definitions to be registered
 /// with the container only if the given profile is *active*. The role of the
 /// `Environment` with relation to profiles is in determining which profiles
 /// (if any) are currently [`active`](Self::active_profiles), and which

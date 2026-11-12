@@ -16,10 +16,6 @@ use crate::{
     },
     core::authority::mapping::GrantedAuthoritiesMapper,
     oauth2::{
-        client::web::{
-            OAuth2AuthorizationRequestRedirectFilter, OAuth2LoginAuthenticationFilter,
-            OAuth2LoginRequestMatcher,
-        },
         AuthenticatedPrincipalOAuth2AuthorizedClientRepository, AuthorizationGrantType,
         AuthorizationRequestRepository, ClientRegistrationRepository,
         DefaultOAuth2AuthorizationRequestResolver, DefaultOAuth2UserService,
@@ -30,12 +26,16 @@ use crate::{
         OAuth2UserRequest, OAuth2UserService, OidcAuthenticationRequestChecker,
         OidcLoginAuthenticationProvider, OidcUser, OidcUserRequest, OidcUserService,
         RestClientAuthorizationCodeTokenResponseClient,
+        client::web::{
+            OAuth2AuthorizationRequestRedirectFilter, OAuth2LoginAuthenticationFilter,
+            OAuth2LoginRequestMatcher,
+        },
     },
     web::{
-        authentication::{ui::DefaultLoginPageGeneratingFilter, LoginUrlAuthenticationEntryPoint},
+        DefaultRedirectStrategy, RedirectStrategy,
+        authentication::{LoginUrlAuthenticationEntryPoint, ui::DefaultLoginPageGeneratingFilter},
         context::SecurityContextRepository,
         default_security_filter_chain::DefaultSecurityFilterChain,
-        DefaultRedirectStrategy, RedirectStrategy,
     },
 };
 
@@ -616,12 +616,8 @@ mod tests {
 
     /// Returns the registration the flow is performed for.
     fn registration() -> ClientRegistration {
-        ClientRegistration::new(
-            "okta",
-            "Okta",
-            "https://idp.example.org/oauth2/authorize",
-        )
-        .set_client_id("client")
+        ClientRegistration::new("okta", "Okta", "https://idp.example.org/oauth2/authorize")
+            .set_client_id("client")
     }
 
     /// Returns a chain whose OAuth 2.0 login is configured for one registration.
@@ -651,9 +647,7 @@ mod tests {
             .expect("the encoder returns a hash");
         let user_details_service: Arc<dyn UserDetailsService> =
             Arc::new(InMemoryUserDetailsManager::with_users(vec![Arc::new(
-                User::with_username("user")
-                    .password(Some(hash))
-                    .build(),
+                User::with_username("user").password(Some(hash)).build(),
             )]));
         let mut provider = DaoAuthenticationProvider::new(user_details_service);
         provider.set_password_encoder(Arc::new(encoder));
@@ -782,21 +776,18 @@ mod callback_tests {
 
     /// Returns the registration the flow is performed for.
     fn registration() -> ClientRegistration {
-        ClientRegistration::new(
-            "okta",
-            "Okta",
-            "https://idp.example.org/oauth2/authorize",
-        )
-        .set_client_id("client")
+        ClientRegistration::new("okta", "Okta", "https://idp.example.org/oauth2/authorize")
+            .set_client_id("client")
     }
 
     /// Answers the token exchange with a fixed token.
     struct FakeTokenClient;
 
     #[next_web_core::async_trait]
-    impl crate::oauth2::OAuth2AccessTokenResponseClient<
-        crate::oauth2::OAuth2AuthorizationCodeGrantRequest,
-    > for FakeTokenClient
+    impl
+        crate::oauth2::OAuth2AccessTokenResponseClient<
+            crate::oauth2::OAuth2AuthorizationCodeGrantRequest,
+        > for FakeTokenClient
     {
         async fn get_token_response(
             &self,
@@ -805,9 +796,7 @@ mod callback_tests {
             crate::oauth2::core::endpoint::OAuth2AccessTokenResponse,
             crate::core::AuthenticationError,
         > {
-            Ok(crate::oauth2::core::endpoint::OAuth2AccessTokenResponse::new(
-                "an-access-token",
-            ))
+            Ok(crate::oauth2::core::endpoint::OAuth2AccessTokenResponse::new("an-access-token"))
         }
     }
 
@@ -815,8 +804,11 @@ mod callback_tests {
     struct FakeUserService;
 
     #[next_web_core::async_trait]
-    impl crate::oauth2::OAuth2UserService<crate::oauth2::OAuth2UserRequest, crate::oauth2::OAuth2User>
-        for FakeUserService
+    impl
+        crate::oauth2::OAuth2UserService<
+            crate::oauth2::OAuth2UserRequest,
+            crate::oauth2::OAuth2User,
+        > for FakeUserService
     {
         async fn load_user(
             &self,
@@ -1012,8 +1004,11 @@ mod callback_tests {
     struct RefusingUserService;
 
     #[next_web_core::async_trait]
-    impl crate::oauth2::OAuth2UserService<crate::oauth2::OAuth2UserRequest, crate::oauth2::OAuth2User>
-        for RefusingUserService
+    impl
+        crate::oauth2::OAuth2UserService<
+            crate::oauth2::OAuth2UserRequest,
+            crate::oauth2::OAuth2User,
+        > for RefusingUserService
     {
         async fn load_user(
             &self,
@@ -1033,9 +1028,9 @@ mod callback_tests {
             &self,
             _authorities: &[Arc<dyn crate::core::GrantedAuthority>],
         ) -> Vec<Arc<dyn crate::core::GrantedAuthority>> {
-            vec![Arc::new(crate::core::authority::SimpleGrantedAuthority::new(
-                "ROLE_USER",
-            ))]
+            vec![Arc::new(
+                crate::core::authority::SimpleGrantedAuthority::new("ROLE_USER"),
+            )]
         }
     }
 
@@ -1045,9 +1040,9 @@ mod callback_tests {
         repository: Arc<InMemoryAuthorizationRequestRepository>,
         user_service: Arc<
             dyn crate::oauth2::OAuth2UserService<
-                crate::oauth2::OAuth2UserRequest,
-                crate::oauth2::OAuth2User,
-            >,
+                    crate::oauth2::OAuth2UserRequest,
+                    crate::oauth2::OAuth2User,
+                >,
         >,
         user_authorities_mapper: Option<
             Arc<dyn crate::core::authority::mapping::GrantedAuthoritiesMapper>,
@@ -1085,7 +1080,9 @@ mod callback_tests {
 
     /// Runs the redirect that starts the flow, and returns the authorization
     /// request the callback has to answer.
-    async fn start_the_flow(filters: Arc<Vec<Arc<dyn next_web_core::http::filter::HttpFilter>>>) -> String {
+    async fn start_the_flow(
+        filters: Arc<Vec<Arc<dyn next_web_core::http::filter::HttpFilter>>>,
+    ) -> String {
         let mut request = Request::builder()
             .uri("https://sp.example.org/oauth2/authorization/okta")
             .body(Body::empty())
@@ -1126,9 +1123,7 @@ mod callback_tests {
             .extensions_mut()
             .insert(next_web_core::http::RequestBody::new(body.into_bytes()));
         let mut response = Response::default();
-        let _ = Chain::new(filters)
-            .run(&mut callback, &mut response)
-            .await;
+        let _ = Chain::new(filters).run(&mut callback, &mut response).await;
 
         (response, callback)
     }
@@ -1197,11 +1192,7 @@ mod callback_tests {
     #[tokio::test]
     async fn a_profile_that_cannot_be_loaded_does_not_sign_the_user_in() {
         let repository = Arc::new(InMemoryAuthorizationRequestRepository::default());
-        let mut http = http_security_with(
-            repository.clone(),
-            Arc::new(RefusingUserService),
-            None,
-        );
+        let mut http = http_security_with(repository.clone(), Arc::new(RefusingUserService), None);
         let chain = http.build();
         let filters = Arc::new(chain.get_filters().to_vec());
 

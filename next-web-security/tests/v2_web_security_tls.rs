@@ -1,6 +1,6 @@
 //! The v2 security filter chain over the application's real HTTPS listener.
 
-#![cfg(feature = "tls-rustls")]
+#![cfg(all(feature = "v2", feature = "web"))]
 
 use std::{
     collections::HashMap,
@@ -82,7 +82,7 @@ fn default_filter_chain_definition() -> DefaultFilterChainDefinition {
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../next-web-security/tests/fixtures/tls")
+        .join("tests/fixtures/tls")
         .join(name)
 }
 

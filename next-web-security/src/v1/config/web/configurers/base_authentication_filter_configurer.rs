@@ -4,7 +4,7 @@ use std::{
 };
 
 use next_web_core::{
-    http::{filter::HttpFilter, HttpMethod, MediaType},
+    http::{HttpMethod, MediaType, filter::HttpFilter},
     web::accept::{ContentNegotiationStrategy, HeaderContentNegotiationStrategy},
 };
 
@@ -15,19 +15,20 @@ use crate::{
         security_builder::SecurityBuilder,
         security_configurer::SecurityConfigurer,
         web::{
-            configurers::{
-                permit_all_support::PermitAllSupport, BaseHttpConfigurer, ErrorHandlingConfigurer,
-                LogoutConfigurer, SecurityContextConfigurer,
-            },
             HttpSecurityBuilder,
+            configurers::{
+                BaseHttpConfigurer, ErrorHandlingConfigurer, LogoutConfigurer,
+                SecurityContextConfigurer, permit_all_support::PermitAllSupport,
+            },
         },
     },
     web::{
+        AuthenticationEntryPoint, PortMapper,
         authentication::{
-            session::SessionAuthenticationStrategy, AuthenticationFailureHandler,
-            AuthenticationSuccessHandler, BaseAuthenticationProcessingFilter,
-            LoginUrlAuthenticationEntryPoint, RememberMeServices,
-            SavedRequestAwareAuthenticationSuccessHandler, SimpleUrlAuthenticationFailureHandler,
+            AuthenticationFailureHandler, AuthenticationSuccessHandler,
+            BaseAuthenticationProcessingFilter, LoginUrlAuthenticationEntryPoint,
+            RememberMeServices, SavedRequestAwareAuthenticationSuccessHandler,
+            SimpleUrlAuthenticationFailureHandler, session::SessionAuthenticationStrategy,
         },
         context::SecurityContextRepository,
         default_security_filter_chain::DefaultSecurityFilterChain,
@@ -36,7 +37,6 @@ use crate::{
             AndRequestMatcher, AntPathRequestMatcher, MediaTypeRequestMatcher,
             NegatedRequestMatcher, RequestHeaderRequestMatcher, RequestMatcher,
         },
-        AuthenticationEntryPoint, PortMapper,
     },
 };
 
@@ -45,7 +45,6 @@ use crate::{
 pub struct BaseAuthenticationFilterConfigurer<B, T, F>
 where
     B: HttpSecurityBuilder<B>,
-
     T: Deref<Target = Self>,
     T: DerefMut,
     F: Deref<Target = BaseAuthenticationProcessingFilter>,
@@ -70,7 +69,6 @@ impl<B, T, F> BaseAuthenticationFilterConfigurer<B, T, F>
 where
     B: HttpSecurityBuilder<B>,
     B: 'static,
-
     T: Deref<Target = Self>,
     T: DerefMut,
     F: Deref<Target = BaseAuthenticationProcessingFilter>,
@@ -336,7 +334,6 @@ where
 impl<B, T, F> Deref for BaseAuthenticationFilterConfigurer<B, T, F>
 where
     B: HttpSecurityBuilder<B>,
-
     T: Deref<Target = Self>,
     T: DerefMut,
     F: Deref<Target = BaseAuthenticationProcessingFilter>,
@@ -352,7 +349,6 @@ where
 impl<B, T, F> DerefMut for BaseAuthenticationFilterConfigurer<B, T, F>
 where
     B: HttpSecurityBuilder<B>,
-
     T: Deref<Target = Self>,
     T: DerefMut,
     F: Deref<Target = BaseAuthenticationProcessingFilter>,
@@ -368,7 +364,6 @@ impl<B, T, F> BaseAuthenticationFilterConfigurerExt<B>
 where
     B: HttpSecurityBuilder<B>,
     B: 'static,
-
     T: Deref<Target = Self>,
     T: DerefMut,
     F: Deref<Target = BaseAuthenticationProcessingFilter>,
@@ -401,7 +396,6 @@ where
     B: HttpSecurityBuilder<B>,
     B: SecurityBuilder<DefaultSecurityFilterChain>,
     B: 'static,
-
     T: Deref<Target = Self>,
     T: DerefMut,
     T: Send + Sync,
@@ -499,7 +493,6 @@ impl<B, T, F> Default for BaseAuthenticationFilterConfigurer<B, T, F>
 where
     B: HttpSecurityBuilder<B>,
     B: 'static,
-
     T: Deref<Target = Self>,
     T: DerefMut,
     F: Deref<Target = BaseAuthenticationProcessingFilter>,

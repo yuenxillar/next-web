@@ -432,7 +432,7 @@ where
             }
 
             // Everything the startup can fail on has happened: the context is
-            // refreshed, the routes are built and the beans are resolved. The
+            // refreshed, the routes are built and the singletons are resolved. The
             // guard is handed to the server so it is released once the router is
             // built and the server is about to answer requests: from there on a
             // panic is an ordinary panic again, and it is the hook of the standard
@@ -1356,7 +1356,7 @@ impl StandardStartup {
 
     /// Returns the process uptime, if it can be determined.
     ///
-    /// There is no portable equivalent of the JVM runtime MX bean, so this
+    /// There is no portable equivalent of the JVM runtime MX singleton, so this
     /// approximates uptime using the elapsed time since construction. A real
     /// implementation could read `/proc/self/stat` on Linux.
     ///
@@ -1371,7 +1371,7 @@ impl StandardStartup {
 
     /// Returns the process uptime, if it can be determined.
     ///
-    /// There is no portable equivalent of the JVM runtime MX bean, so this
+    /// There is no portable equivalent of the JVM runtime MX singleton, so this
     /// approximates uptime using the elapsed time since construction. A real
     /// implementation could read `/proc/self/stat` on Linux.
     ///

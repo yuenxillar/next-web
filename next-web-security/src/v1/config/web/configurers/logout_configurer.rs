@@ -3,7 +3,7 @@ use std::{
     sync::Arc,
 };
 
-use next_web_core::{http::HttpMethod, Required};
+use next_web_core::{Required, http::HttpMethod};
 
 use crate::{
     config::{
@@ -11,8 +11,8 @@ use crate::{
         security_configurer_adapter::SecurityConfigurerAdapter,
         web::{
             configurers::{
-                base_http_configurer::BaseHttpConfigurer, permit_all_support::PermitAllSupport,
-                CsrfConfigurer,
+                CsrfConfigurer, base_http_configurer::BaseHttpConfigurer,
+                permit_all_support::PermitAllSupport,
             },
             http_security_builder::HttpSecurityBuilder,
         },

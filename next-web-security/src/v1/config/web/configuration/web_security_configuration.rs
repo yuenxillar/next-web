@@ -5,7 +5,7 @@ use std::{error::Error, sync::Arc};
 
 use next_web_context::{ApplicationContextExt, SECURITY_FILTERS_SINGLETON_NAME};
 use next_web_core::{
-    async_trait, config::AutoConfiguration, http::filter::HttpFilter, ApplicationContext, Ordered,
+    ApplicationContext, Ordered, async_trait, config::AutoConfiguration, http::filter::HttpFilter,
 };
 use next_web_macros::singleton;
 
@@ -36,16 +36,18 @@ use crate::{
 ///
 /// ```ignore
 /// // The security filter chain of the application is declared with a
-/// // configuration class, and the auto-configuration builds the proxy from it.
+/// // configuration class, and this auto-configuration builds the proxy from it.
 /// #[configuration]
 /// impl SecurityConfiguration {
 ///     #[provider]
-///     fn security_filter_chain(mut http: HttpSecurity) -> Arc<dyn SecurityFilterChain> {
-///         http.authorize_http_requests(|requests| {
+///     fn security_filter_chain(
+///         http_security: &mut HttpSecurity,
+///     ) -> Arc<dyn SecurityFilterChain> {
+///         http_security.authorize_http_requests(|requests| {
 ///             requests.any_request().authenticated();
 ///         });
 ///
-///         Arc::new(http.build())
+///         Arc::new(http_security.build())
 ///     }
 /// }
 /// ```

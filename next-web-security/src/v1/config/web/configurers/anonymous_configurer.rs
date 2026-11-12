@@ -7,7 +7,7 @@ use next_web_core::Required;
 
 use crate::{
     authentication::{
-        anonymous_authentication_provider::AnonymousAuthenticationProvider, AuthenticationProvider,
+        AuthenticationProvider, anonymous_authentication_provider::AnonymousAuthenticationProvider,
     },
     config::{
         security_builder::SecurityBuilder,
@@ -18,7 +18,7 @@ use crate::{
             http_security_builder::HttpSecurityBuilder,
         },
     },
-    core::{authority::AuthorityUtils, GrantedAuthority},
+    core::{GrantedAuthority, authority::AuthorityUtils},
     web::{
         authentication::{AnonymousAuthenticationFilter, AuthPrincipal, Identity},
         default_security_filter_chain::DefaultSecurityFilterChain,

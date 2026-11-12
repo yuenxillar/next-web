@@ -5,16 +5,16 @@ use std::{
 };
 
 use next_web_context::ApplicationContextExt;
-use next_web_core::{any::AnyValue, http::HttpMethod, http::HttpRequest, ApplicationContext};
+use next_web_core::{ApplicationContext, any::AnyValue, http::HttpMethod, http::HttpRequest};
 
 use crate::{
     authentication::{
+        AuthenticationProvider,
         ott::{
             in_memory_one_time_token_service::InMemoryOneTimeTokenService,
             one_time_token_authentication_provider::OneTimeTokenAuthenticationProvider,
             one_time_token_service::OneTimeTokenService,
         },
-        AuthenticationProvider,
     },
     config::{
         security_builder::SecurityBuilder,
@@ -42,7 +42,7 @@ use crate::{
         },
         csrf::CsrfToken,
         default_security_filter_chain::DefaultSecurityFilterChain,
-        util::matcher::{RequestMatcher, DEFAULT_BUILDER},
+        util::matcher::{DEFAULT_BUILDER, RequestMatcher},
     },
 };
 
@@ -67,7 +67,7 @@ const DEFAULT_SUBMIT_PAGE_URL: &str = "/login/ott";
 /// token generation.
 ///
 /// The only required configuration is a `OneTimeTokenGenerationSuccessHandler`,
-/// which may be provided through the DSL or as a bean in the `ApplicationContext`.
+/// which may be provided through the DSL or as a singleton in the `ApplicationContext`.
 #[derive(Clone)]
 pub struct OneTimeTokenLoginConfigurer<H>
 where
@@ -97,11 +97,11 @@ where
     ///
     /// # Arguments
     ///
-    /// * `context` - the context used to resolve beans such as the
+    /// * `context` - the context used to resolve singletons such as the
     ///   `OneTimeTokenService` and the
     ///   `OneTimeTokenGenerationSuccessHandler`.
     ///
-    /// The beans are resolved right away: the configurer does not keep the
+    /// The singletons are resolved right away: the configurer does not keep the
     /// context itself, and a value set through the DSL still takes precedence.
     pub fn new(context: Arc<std::sync::RwLock<Box<dyn ApplicationContext>>>) -> Self {
         let mut context = context
@@ -306,7 +306,7 @@ where
         let Some(handler) = &self.one_time_token_generation_success_handler else {
             panic!(
                 "A OneTimeTokenGenerationSuccessHandler is required to enable \
-                 oneTimeTokenLogin().\nPlease provide it as a bean or pass it to the \
+                 oneTimeTokenLogin().\nPlease provide it as a singleton or pass it to the \
                  oneTimeTokenLogin() DSL."
             );
         };
@@ -345,7 +345,7 @@ where
         let Some(user_details_service) = self.user_details_service.clone() else {
             panic!(
                 "A UserDetailsService is required to enable oneTimeTokenLogin(). \
-                 Please provide it as a bean or pass it to the oneTimeTokenLogin() DSL."
+                 Please provide it as a singleton or pass it to the oneTimeTokenLogin() DSL."
             );
         };
 
@@ -582,12 +582,12 @@ mod tests {
 
     use axum::{body::Body, extract::Request, response::Response};
     use next_web_core::{
+        ApplicationContext,
         any::AnyValue,
         http::{
-            filter::{FilterError, HttpFilter, HttpFilterChain},
             HttpMethod, HttpResponse,
+            filter::{FilterError, HttpFilter, HttpFilterChain},
         },
-        ApplicationContext,
     };
 
     use super::*;
@@ -598,7 +598,7 @@ mod tests {
         },
         config::authentication::builders::authentication_manager_builder::AuthenticationManagerBuilder,
         config::web::builders::{HttpSecurity, StandaloneApplicationContext},
-        core::{userdetails::User, Authentication},
+        core::{Authentication, userdetails::User},
         provisioning::InMemoryUserDetailsManager,
         web::{
             csrf::{CsrfToken, DefaultCsrfToken},
@@ -608,9 +608,10 @@ mod tests {
 
     /// Returns a configurer whose application context contributes nothing.
     fn configurer() -> OneTimeTokenLoginConfigurer<HttpSecurity> {
-        let context: Arc<RwLock<Box<dyn ApplicationContext>>> =
-            Arc::new(RwLock::new(Box::new(StandaloneApplicationContext::default())
-                as Box<dyn ApplicationContext>));
+        let context: Arc<RwLock<Box<dyn ApplicationContext>>> = Arc::new(RwLock::new(Box::new(
+            StandaloneApplicationContext::default(),
+        )
+            as Box<dyn ApplicationContext>));
 
         OneTimeTokenLoginConfigurer::new(context)
     }
@@ -683,7 +684,10 @@ mod tests {
         let custom: Arc<dyn OneTimeTokenService> = Arc::new(InMemoryOneTimeTokenService::new());
         configurer.token_service(custom.clone());
 
-        assert!(Arc::ptr_eq(&configurer.get_one_time_token_service(), &custom));
+        assert!(Arc::ptr_eq(
+            &configurer.get_one_time_token_service(),
+            &custom
+        ));
     }
 
     #[test]
@@ -712,8 +716,11 @@ mod tests {
     #[test]
     fn the_csrf_token_is_rendered_as_a_hidden_input() {
         let mut request = request(HttpMethod::GET, "/login/ott");
-        let token: Arc<dyn CsrfToken> =
-            Arc::new(DefaultCsrfToken::new("X-CSRF-TOKEN", "_csrf", "csrf-token-value"));
+        let token: Arc<dyn CsrfToken> = Arc::new(DefaultCsrfToken::new(
+            "X-CSRF-TOKEN",
+            "_csrf",
+            "csrf-token-value",
+        ));
         request.set_attribute(
             std::any::type_name::<&dyn CsrfToken>(),
             AnyValue::BoxedValue(Box::new(token)),
@@ -910,10 +917,7 @@ mod tests {
             .expect("a token was issued");
 
         // Redeeming the token authenticates the user.
-        let mut login = request(
-            HttpMethod::POST,
-            &format!("/login/ott?token={token}"),
-        );
+        let mut login = request(HttpMethod::POST, &format!("/login/ott?token={token}"));
         let mut login_response = Response::default();
         Chain::new(filters.clone())
             .run(&mut login, &mut login_response)
@@ -927,10 +931,7 @@ mod tests {
         assert_eq!(redirect_of(&login_response), Some("/".to_owned()));
 
         // The same token cannot be redeemed a second time.
-        let mut replay = request(
-            HttpMethod::POST,
-            &format!("/login/ott?token={token}"),
-        );
+        let mut replay = request(HttpMethod::POST, &format!("/login/ott?token={token}"));
         let mut replay_response = Response::default();
         Chain::new(filters)
             .run(&mut replay, &mut replay_response)
