@@ -5,24 +5,24 @@ use std::{
 };
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 
 use crate::{
     core::{
+        Authentication,
         context::SecurityContextHolderStrategy,
-        Authentication, {AuthenticationError, AuthenticationErrorKind},
+        {AuthenticationError, AuthenticationErrorKind},
     },
     oauth2::{
-        request_parameter, AuthorizationRequestRepository, ClientRegistrationRepository,
+        AuthorizationRequestRepository, ClientRegistrationRepository,
         HttpSessionOAuth2AuthorizationRequestRepository, OAuth2AuthorizationExchange,
         OAuth2AuthorizationResponse, OAuth2AuthorizedClient, OAuth2AuthorizedClientRepository,
-        OAuth2LoginAuthenticationToken,
+        OAuth2LoginAuthenticationToken, request_parameter,
     },
     web::{
         authentication::{

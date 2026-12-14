@@ -6,9 +6,9 @@ use std::sync::Arc;
 use futures::future::BoxFuture;
 use next_web_core::error::BoxError;
 
+use crate::state::StateMachineState;
 use crate::state::pseudo_state_kind::PseudoStateKind;
 use crate::state::pseudo_state_listener::PseudoStateListener;
-use crate::state::StateMachineState;
 use crate::state_context::StateContext;
 
 /// Trait for pseudo state functionality.

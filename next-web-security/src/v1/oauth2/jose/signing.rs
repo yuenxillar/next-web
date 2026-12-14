@@ -4,15 +4,15 @@ use std::sync::Arc;
 
 use hmac::{Hmac, Mac};
 use rsa::{
+    RsaPrivateKey, RsaPublicKey,
     pkcs1v15::SigningKey,
     signature::{RandomizedSigner, SignatureEncoding},
-    RsaPrivateKey, RsaPublicKey,
 };
 use serde_json::Value;
 use sha2::Sha256;
 
 use crate::oauth2::{
-    jose::{base64_url, Jwk, JwkSet, JwkSource, HS256},
+    jose::{HS256, Jwk, JwkSet, JwkSource, base64_url},
     server::authorization::error::OAuth2Error,
 };
 
@@ -211,13 +211,13 @@ fn header(jwk: &Jwk) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
     use serde_json::json;
 
     use super::{
         Jwk, JwkSet, JwkSource, JwtSigner, RsaJwtSigner, SecretJwtSigner, SignerJwkSource,
     };
-    use crate::oauth2::jose::{base64_url_decode, HS256, RS256};
+    use crate::oauth2::jose::{HS256, RS256, base64_url_decode};
 
     #[test]
     fn a_symmetric_signer_signs_its_claims() {

@@ -4,7 +4,7 @@ mod oidc_id_token_validator;
 mod oidc_login_authentication_provider;
 
 pub use oidc_id_token_validator::{
-    access_token_hash_of, DefaultOidcIdTokenValidator, OidcIdToken, OidcIdTokenValidator,
+    DefaultOidcIdTokenValidator, OidcIdToken, OidcIdTokenValidator, access_token_hash_of,
 };
 pub use oidc_login_authentication_provider::OidcLoginAuthenticationProvider;
 

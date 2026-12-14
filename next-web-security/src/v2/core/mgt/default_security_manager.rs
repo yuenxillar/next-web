@@ -912,10 +912,7 @@ where
 
             if let Some(principals) = principals {
                 if !principals.is_empty() {
-                    if self
-                        .remembered_identity_is_active(&principals)
-                        .await
-                    {
+                    if self.remembered_identity_is_active(&principals).await {
                         debug!(
                             "Found remembered PrincipalCollection.  Adding to the context to be used for subject construction by the SubjectFactory."
                         );

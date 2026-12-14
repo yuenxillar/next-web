@@ -25,19 +25,13 @@ use crate::{
             modular_realm_authorizer::ModularRealmAuthorizer, permission::Permission,
         },
         cache::{
-            cache_manager_aware::CacheManagerAware,
-            default_cache_manager::DefaultCacheManager,
+            cache_manager_aware::CacheManagerAware, default_cache_manager::DefaultCacheManager,
         },
-        event::{
-            event_bus_aware::EventBusAware,
-            support::default_event_bus::DefaultEventBus,
-        },
+        event::{event_bus_aware::EventBusAware, support::default_event_bus::DefaultEventBus},
         mgt::{
             default_security_manager::DefaultSecurityManager,
-            default_subject_dao::DefaultSubjectDAO,
-            remember_me_manager::RememberMeManager,
-            security_manager::SecurityManager,
-            sessions_security_manager::SessionsSecurityManager,
+            default_subject_dao::DefaultSubjectDAO, remember_me_manager::RememberMeManager,
+            security_manager::SecurityManager, sessions_security_manager::SessionsSecurityManager,
         },
         realm::{Realm, simple_account_realm::SimpleAccountRealm},
         session::{

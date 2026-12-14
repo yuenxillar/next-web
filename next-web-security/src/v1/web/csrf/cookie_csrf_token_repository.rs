@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
 use next_web_core::{
+    Uuid,
     any::AnyValue,
     async_trait,
     error::BoxError,
     http::CookieBuilder,
     http::{HttpRequest, HttpResponse},
     util::WebUtils,
-    Uuid,
 };
 
 use crate::web::csrf::{CsrfToken, CsrfTokenRepository, DefaultCsrfToken};

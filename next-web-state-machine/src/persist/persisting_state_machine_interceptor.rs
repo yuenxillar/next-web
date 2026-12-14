@@ -81,10 +81,8 @@ where
         state_machine: &dyn StateMachine<S, E>,
         _root_state_machine: &dyn StateMachine<S, E>,
     ) {
-        let context = DefaultStateMachineContext::new(
-            state_machine.id().to_owned(),
-            state.id().clone(),
-        );
+        let context =
+            DefaultStateMachineContext::new(state_machine.id().to_owned(), state.id().clone());
 
         if let Err(error) = self.persist.write(&context, self.context_obj.clone()) {
             warn!(%error, "persisting the state machine failed");
@@ -137,8 +135,7 @@ mod tests {
             context: &dyn StateMachineContext<i32, i32>,
             _context_obj: (),
         ) -> Result<(), BoxError> {
-            *self.slot.lock().expect("lock") =
-                Some((context.id().to_owned(), *context.state()));
+            *self.slot.lock().expect("lock") = Some((context.id().to_owned(), *context.state()));
             Ok(())
         }
 
@@ -168,16 +165,16 @@ mod tests {
             Some(TransitionsData::new(vec![TransitionData::new(1, 2, 100)])),
         );
 
-        let factory =
-            BaseStateMachineFactory::<i32, i32>::new(Arc::new(model), None);
+        let factory = BaseStateMachineFactory::<i32, i32>::new(Arc::new(model), None);
         let machine: Arc<dyn crate::StateMachine<i32, i32>> =
             factory.get_state_machine().expect("machine builds");
 
         let persist = Arc::new(MemoryPersist::default());
         machine
-            .add_state_machine_interceptor(Arc::new(
-                PersistingStateMachineInterceptor::new(persist.clone(), ()),
-            ))
+            .add_state_machine_interceptor(Arc::new(PersistingStateMachineInterceptor::new(
+                persist.clone(),
+                (),
+            )))
             .expect("interceptor registers");
 
         machine.start().await.expect("start succeeds");

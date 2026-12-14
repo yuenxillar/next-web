@@ -1,6 +1,6 @@
 use std::{collections::HashSet, sync::Arc};
 
-use crate::core::{authority::SimpleGrantedAuthority, GrantedAuthority};
+use crate::core::{GrantedAuthority, authority::SimpleGrantedAuthority};
 
 /// Utility method for manipulating GrantedAuthority collections etc.
 /// Mainly intended for internal use

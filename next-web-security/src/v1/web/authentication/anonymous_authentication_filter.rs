@@ -1,24 +1,23 @@
 use std::{any::Any, sync::Arc};
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
     util::StringUtils,
-    Named,
 };
 use tracing::{debug, trace};
 
 use crate::{
     authentication::{
-        authentication_details_source::AuthenticationDetailsSource, AnonymousAuthenticationToken,
+        AnonymousAuthenticationToken, authentication_details_source::AuthenticationDetailsSource,
     },
     core::{
+        Authentication, GrantedAuthority,
         authority::AuthorityUtils,
         context::{SecurityContext, SecurityContextHolder, SecurityContextHolderStrategy},
-        Authentication, GrantedAuthority,
     },
     web::authentication::{AuthPrincipal, WebAuthenticationDetailsSource},
 };

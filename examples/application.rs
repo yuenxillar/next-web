@@ -21,7 +21,7 @@ async fn hello() -> &'static str {
 
 #[get_mapping(path = "/env")]
 async fn env(
-    #[find] application_environment: FindSingleton<Arc<dyn ConfigurableEnvironment>>,
+    #[name] application_environment: FindSingleton<Arc<dyn ConfigurableEnvironment>>,
 ) -> String {
     application_environment.get_property_or_default("next.application.name", "unknown")
 }

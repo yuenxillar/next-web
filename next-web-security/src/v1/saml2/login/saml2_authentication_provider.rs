@@ -5,11 +5,12 @@ use next_web_core::async_trait;
 
 use crate::{
     authentication::AuthenticationProvider,
-    core::{userdetails::UserDetailsService, Authentication, AuthenticationError, AuthenticationErrorKind},
+    core::{
+        Authentication, AuthenticationError, AuthenticationErrorKind,
+        userdetails::UserDetailsService,
+    },
     saml2::{
-        login::{
-            AssertionVerifier, Saml2Authentication, Saml2AuthenticationToken, Saml2Response,
-        },
+        login::{AssertionVerifier, Saml2Authentication, Saml2AuthenticationToken, Saml2Response},
         registration::RelyingPartyRegistrationRepository,
     },
 };

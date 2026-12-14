@@ -1,4 +1,4 @@
-use crate::core::{userdetails::UserDetails, AuthenticationError};
+use crate::core::{AuthenticationError, userdetails::UserDetails};
 
 /// Called by classes which make use of a UserDetailsService to check the status of the
 /// loaded UserDetails object. Typically this will involve examining the various flags associated with the account and

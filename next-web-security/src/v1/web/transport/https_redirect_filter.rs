@@ -1,18 +1,17 @@
 use std::sync::Arc;
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 
 use crate::web::{
+    DefaultRedirectStrategy, PortMapperImpl, RedirectStrategy,
     port_mapper::PortMapper,
     util::matcher::{AnyRequestMatcher, RequestMatcher},
-    DefaultRedirectStrategy, PortMapperImpl, RedirectStrategy,
 };
 
 /// Redirects HTTP requests to HTTPS, optionally using a `PortMapper`

@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use crate::core::authority::mapping::Attributes2GrantedAuthoritiesMapper;
-use crate::core::authority::SimpleGrantedAuthority;
 use crate::core::GrantedAuthority;
+use crate::core::authority::SimpleGrantedAuthority;
+use crate::core::authority::mapping::Attributes2GrantedAuthoritiesMapper;
 
 /// This class implements the [`Attributes2GrantedAuthoritiesMapper`] trait by doing a
 /// one-to-one mapping from roles to Spring Security `GrantedAuthority`s. Optionally a

@@ -23,14 +23,14 @@ mod simple_command_line_property_source;
 mod standard_environment;
 
 pub use base_environment::{
-    BaseEnvironment, ACTIVE_PROFILES_PROPERTY_NAME, DEFAULT_PROFILES_PROPERTY_NAME,
+    ACTIVE_PROFILES_PROPERTY_NAME, BaseEnvironment, DEFAULT_PROFILES_PROPERTY_NAME,
     IGNORE_GETENV_PROPERTY_NAME, RESERVED_DEFAULT_PROFILE_NAME,
 };
 pub use base_property_source::BasePropertySource;
 pub use bind::{BindError, Binder, ConfigurableEnvironmentBindExt};
 pub(crate) use command_line_args::CommandLineArgs;
 pub use command_line_property_source::{
-    CommandLinePropertySource, CommandLinePropertySourceExt, COMMAND_LINE_PROPERTY_SOURCE_NAME,
+    COMMAND_LINE_PROPERTY_SOURCE_NAME, CommandLinePropertySource, CommandLinePropertySourceExt,
     DEFAULT_NON_OPTION_ARGS_PROPERTY_NAME,
 };
 pub use composite_property_source::CompositePropertySource;
@@ -45,7 +45,7 @@ pub use mutable_property_sources::{
 };
 pub use parse_error::ParseError;
 pub(crate) use placeholders_resolver::PlaceholdersResolver;
-pub use profiles::{profiles_of, Profiles};
+pub use profiles::{Profiles, profiles_of};
 pub(crate) use profiles_parser::ProfilesParser;
 pub use property_lookup::{PropertyLookup, PropertySourcesLookup};
 pub use property_resolver::PropertyResolver;
@@ -53,6 +53,6 @@ pub use property_source::{PropertySource, StubPropertySource};
 pub(crate) use simple_command_line_args_parser::SimpleCommandLineArgsParser;
 pub use simple_command_line_property_source::SimpleCommandLinePropertySource;
 pub use standard_environment::{
-    StandardEnvironment, SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
-    SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME,
+    SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME,
+    StandardEnvironment,
 };

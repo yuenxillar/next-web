@@ -439,12 +439,7 @@ where
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("StateData")
             .field("parent", &"...")
-            .field(
-                "region",
-                &self
-                    .region.clone()
-                    .unwrap_or_default(),
-            )
+            .field("region", &self.region.clone().unwrap_or_default())
             .field("state", &self.state)
             .field("deferred", &self.deferred)
             .field(

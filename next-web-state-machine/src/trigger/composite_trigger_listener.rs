@@ -11,8 +11,7 @@ use crate::{
 };
 
 /// A trigger listener which dispatches to a set of listeners.
-#[derive(Clone)]
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct CompositeTriggerListener {
     base: BaseCompositeListener<Arc<dyn TriggerListener>>,
 }
@@ -39,4 +38,3 @@ impl DerefMut for CompositeTriggerListener {
         &mut self.base
     }
 }
-

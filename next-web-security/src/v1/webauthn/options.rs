@@ -321,8 +321,7 @@ mod tests {
         assert_eq!(json["rpId"], "sp.example.org");
         assert_eq!(json["allowCredentials"][0]["type"], "public-key");
         assert_eq!(
-            json["allowCredentials"][0]["id"],
-            "dGhlLWNyZWRlbnRpYWw",
+            json["allowCredentials"][0]["id"], "dGhlLWNyZWRlbnRpYWw",
             "the credential id is base64url"
         );
     }

@@ -1,11 +1,11 @@
 use next_web_core::{
     error::BoxError,
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
 };
 
 use crate::web::{
-    authentication::authentication_failure_handler::AuthenticationFailureHandler, util::UrlUtils,
-    WebAttributes,
+    WebAttributes, authentication::authentication_failure_handler::AuthenticationFailureHandler,
+    util::UrlUtils,
 };
 
 /// Forward Authentication Failure Handler

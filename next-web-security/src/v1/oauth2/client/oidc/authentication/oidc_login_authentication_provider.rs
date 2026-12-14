@@ -7,8 +7,8 @@ use next_web_core::async_trait;
 use crate::{
     authentication::AuthenticationProvider,
     core::{
-        authority::mapping::GrantedAuthoritiesMapper, Authentication, AuthenticationError,
-        AuthenticationErrorKind,
+        Authentication, AuthenticationError, AuthenticationErrorKind,
+        authority::mapping::GrantedAuthoritiesMapper,
     },
     oauth2::{
         DefaultOidcIdTokenValidator, OAuth2AccessToken, OAuth2AccessTokenResponseClient,
@@ -399,10 +399,12 @@ mod tests {
         );
         provider.set_oidc_id_token_validator(Arc::new(FixedIdTokenValidator));
 
-        assert!(provider
-            .authenticate(&login(registration(&["openid"])))
-            .await
-            .is_err());
+        assert!(
+            provider
+                .authenticate(&login(registration(&["openid"])))
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]

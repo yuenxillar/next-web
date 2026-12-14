@@ -17,15 +17,11 @@
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use next_web_security::saml2::{
+    Saml2ErrorKind,
     login::{Saml2Response, SignatureVerifier, XmlSignatureVerifier},
     registration::RelyingPartyRegistration,
-    Saml2ErrorKind,
 };
-use rsa::{
-    BigUint, RsaPublicKey,
-    pkcs1::EncodeRsaPublicKey,
-    pkcs8::LineEnding,
-};
+use rsa::{BigUint, RsaPublicKey, pkcs1::EncodeRsaPublicKey, pkcs8::LineEnding};
 
 /// The signed response of the fixture.
 const RESPONSE: &str = include_str!("fixtures/saml2/response-signed.xml");

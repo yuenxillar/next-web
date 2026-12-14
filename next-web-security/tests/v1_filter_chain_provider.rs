@@ -52,8 +52,21 @@ impl TestSecurityConfiguration {
 
 /// Builds and configures the context the way `NextWebApplication` does.
 async fn start_application() -> DefaultApplicationContext {
+    start_application_with_user_properties(IndexMap::new()).await
+}
+
+async fn start_application_with_user_properties(
+    values: IndexMap<String, String>,
+) -> DefaultApplicationContext {
+    let mut environment = StandardEnvironment::new();
+    if !values.is_empty() {
+        environment
+            .property_sources()
+            .add_first(Box::new(MapPropertySource::new("test".to_string(), values)));
+    }
+
     let mut context = DefaultApplicationContext::default();
-    context.set_environment(Arc::new(StandardEnvironment::new()));
+    context.set_environment(Arc::new(environment));
     // The refresh reads this back; `NextWebApplication` registers it before the
     // refresh as well.
     context.insert_singleton_with_name(false, "mainAllowOverride");
@@ -66,6 +79,39 @@ async fn start_application() -> DefaultApplicationContext {
         .expect("the application is configured");
 
     context
+}
+
+#[tokio::test]
+async fn the_default_user_is_configured_without_user_properties() {
+    let context = start_application().await;
+    let http_security = context
+        .get_singleton_option_with_default_name::<HttpSecurity>()
+        .expect("the HTTP security is installed by the configuration of the crate");
+    let builder = http_security
+        .shared_object::<AuthenticationManagerBuilder>()
+        .expect("the HTTP security shares its authentication builder");
+
+    assert!(
+        builder.is_configured(),
+        "the generated default user is registered when no user properties are set"
+    );
+}
+
+#[tokio::test]
+async fn the_default_user_is_configured_when_only_its_name_is_set() {
+    let values = IndexMap::from([("next.security.user.name".to_string(), "operator".to_string())]);
+    let context = start_application_with_user_properties(values).await;
+    let http_security = context
+        .get_singleton_option_with_default_name::<HttpSecurity>()
+        .expect("the HTTP security is installed by the configuration of the crate");
+    let builder = http_security
+        .shared_object::<AuthenticationManagerBuilder>()
+        .expect("the HTTP security shares its authentication builder");
+
+    assert!(
+        builder.is_configured(),
+        "a partially configured user still gets a generated password"
+    );
 }
 
 #[tokio::test]
@@ -98,21 +144,7 @@ async fn the_default_user_of_the_properties_reaches_the_chain() {
             "password".to_string(),
         ),
     ]);
-    let mut environment = StandardEnvironment::new();
-    environment
-        .property_sources()
-        .add_first(Box::new(MapPropertySource::new("test".to_string(), values)));
-
-    let mut context = DefaultApplicationContext::default();
-    context.set_environment(Arc::new(environment));
-    context.insert_singleton_with_name(false, "mainAllowOverride");
-    context.refresh().expect("the context refreshes");
-
-    let mut auto_configuration = WebAutoConfiguration;
-    auto_configuration
-        .configure(&mut context)
-        .await
-        .expect("the application is configured");
+    let context = start_application_with_user_properties(values).await;
 
     let http_security = context
         .get_singleton_option_with_default_name::<HttpSecurity>()

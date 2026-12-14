@@ -495,7 +495,7 @@ mod tests {
         OAuth2TokenType,
     };
     use crate::oauth2::{
-        jose::{base64_url_decode, JwtSigner, SecretJwtSigner},
+        jose::{JwtSigner, SecretJwtSigner, base64_url_decode},
         server::authorization::client::RegisteredClient,
     };
 

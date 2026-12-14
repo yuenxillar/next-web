@@ -400,10 +400,7 @@ impl DynSingle {
     /// * `instance` - The boxed instance.
     /// * `clone` - The function producing owned copies of the instance, when the
     ///   instance may be handed out as an owned value.
-    pub fn new(
-        instance: Box<dyn Any + Send + Sync>,
-        clone: Option<InstanceClone>,
-    ) -> Self {
+    pub fn new(instance: Box<dyn Any + Send + Sync>, clone: Option<InstanceClone>) -> Self {
         Self { instance, clone }
     }
 
@@ -492,7 +489,10 @@ impl DynSingle {
     where
         T: 'static,
     {
-        self.get_owned_boxed()?.downcast::<T>().ok().map(|value| *value)
+        self.get_owned_boxed()?
+            .downcast::<T>()
+            .ok()
+            .map(|value| *value)
     }
 
     /// Consumes this [`DynSingle`] and returns the instance when it has the
@@ -830,7 +830,10 @@ mod tests {
         registry.register_singleton("db", DatabaseConfig::new("localhost", 3));
 
         // `register_singleton` stores no clone function, so no owned copy exists.
-        assert_eq!(registry.get_singleton_owned::<DatabaseConfig, _>("db"), None);
+        assert_eq!(
+            registry.get_singleton_owned::<DatabaseConfig, _>("db"),
+            None
+        );
         assert!(registry.contains_singleton::<DatabaseConfig, _>("db"));
     }
 
@@ -838,7 +841,10 @@ mod tests {
     fn test_get_singleton_owned_of_a_missing_singleton() {
         let registry = DefaultSingletonRegistry::default();
 
-        assert_eq!(registry.get_singleton_owned::<DatabaseConfig, _>("db"), None);
+        assert_eq!(
+            registry.get_singleton_owned::<DatabaseConfig, _>("db"),
+            None
+        );
     }
 
     #[test]

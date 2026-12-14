@@ -102,8 +102,7 @@ where
 }
 
 /// A composite ObjectPostProcessor that delegates work to multiple ObjectPostProcessor implementations.
-#[derive(Clone)]
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct CompositeObjectPostProcessor {
     post_processors: Vec<Arc<dyn ObjectPostProcessor>>,
 }
@@ -132,7 +131,6 @@ impl ObjectPostProcessor for CompositeObjectPostProcessor {
         }
     }
 }
-
 
 /// Applies a configurer adapter to a builder.
 pub trait ConfigurerAdapterExt<O, B>

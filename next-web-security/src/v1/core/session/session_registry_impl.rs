@@ -6,13 +6,13 @@ use std::{
 };
 
 use next_web_context::{ApplicationEvent, ApplicationListener};
-use next_web_core::{async_trait, util::StringUtils, BoxFuture};
+use next_web_core::{BoxFuture, async_trait, util::StringUtils};
 use tokio::sync::RwLock;
-use tracing::{debug, enabled, trace, Level};
+use tracing::{Level, debug, enabled, trace};
 
 use crate::web::authentication::AuthPrincipal;
 
-use super::{session_event::SessionEvent, session_registry::SessionRegistry, SessionInformation};
+use super::{SessionInformation, session_event::SessionEvent, session_registry::SessionRegistry};
 
 /// Default implementation of `SessionRegistry` which listens for session
 /// events published in the application context.
@@ -46,7 +46,10 @@ impl SessionRegistryImpl {
 }
 
 impl ApplicationListener<Arc<dyn ApplicationEvent>> for SessionRegistryImpl {
-    fn on_application_event<'a>(&'a self, event: &'a Arc<dyn ApplicationEvent>) -> BoxFuture<'a, ()> {
+    fn on_application_event<'a>(
+        &'a self,
+        event: &'a Arc<dyn ApplicationEvent>,
+    ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             let session_event = match (event.as_ref() as &dyn Any).downcast_ref::<SessionEvent>() {
                 Some(event) => event,

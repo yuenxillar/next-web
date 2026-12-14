@@ -1,12 +1,11 @@
 //! The endpoint that publishes the information of the resource owner.
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::filter::FilterError,
-    http::{HttpMethod, StatusCode},
     http::filter::{HttpFilter, HttpFilterChain},
+    http::{HttpMethod, StatusCode},
     http::{HttpRequest, HttpResponse},
-    Named,
 };
 use serde_json::json;
 

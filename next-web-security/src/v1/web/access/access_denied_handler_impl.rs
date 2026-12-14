@@ -2,14 +2,14 @@ use next_web_core::{
     any::AnyValue,
     error::BoxError,
     http::StatusCode,
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
     util::StringUtils,
 };
-use tracing::{debug, enabled, trace, Level};
+use tracing::{Level, debug, enabled, trace};
 
 use crate::{
     access::AccessDeniedError,
-    web::{access::AccessDeniedHandler, WebAttributes},
+    web::{WebAttributes, access::AccessDeniedHandler},
 };
 
 /// Base implementation of AccessDeniedHandler.

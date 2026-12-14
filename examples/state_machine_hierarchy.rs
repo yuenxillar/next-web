@@ -63,9 +63,7 @@ async fn main() {
 
     let parent_model = DefaultStateMachineModel::new(
         configuration("parent"),
-        Some(
-            vec![StateData::<i32, i32>::with_initial(1, true), parent_state_2].into(),
-        ),
+        Some(vec![StateData::<i32, i32>::with_initial(1, true), parent_state_2].into()),
         Some(TransitionsData::new(vec![TransitionData::new(1, 2, 100)])),
     );
 

@@ -3,12 +3,11 @@
 use std::sync::Arc;
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
         HttpMethod, HttpRequest, HttpResponse, StatusCode,
         filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 
 use crate::{
@@ -101,7 +100,10 @@ impl Saml2LogoutResponseFilter {
             return refuse(response, error.message());
         }
         if !message.is_success() {
-            return refuse(response, "the asserting party did not report a successful logout");
+            return refuse(
+                response,
+                "the asserting party did not report a successful logout",
+            );
         }
 
         for logout_handler in self.logout_handlers.iter() {

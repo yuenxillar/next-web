@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use crate::authorization::{
-    authority_authorization_manager::ROLE_PREFIX, AllAuthoritiesAuthorizationManager,
-    AuthenticatedAuthorizationManager, AuthorityAuthorizationManager, AuthorizationManager,
-    SingleResultAuthorizationManager,
+    AllAuthoritiesAuthorizationManager, AuthenticatedAuthorizationManager,
+    AuthorityAuthorizationManager, AuthorizationManager, SingleResultAuthorizationManager,
+    authority_authorization_manager::ROLE_PREFIX,
 };
 
 /// A factory for creating different kinds of AuthorizationManager instances.

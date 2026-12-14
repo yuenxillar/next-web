@@ -8,7 +8,7 @@ use next_web_core::http::session::HttpSession;
 use next_web_core::http::{HeaderMap, HeaderValue, HttpRequestShare, ResourceDispatcher, Uri};
 use next_web_core::{
     http::HttpRequest,
-    http::{header::CONTENT_TYPE, Cookie, HttpMethod},
+    http::{Cookie, HttpMethod, header::CONTENT_TYPE},
     web::ViewModel,
 };
 

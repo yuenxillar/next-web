@@ -9,13 +9,13 @@ use std::sync::Arc;
 use std::sync::Mutex;
 
 use next_web::core::any::AnyValue;
-use next_web::state_machine::extended_state::ExtendedState;
 use next_web::state_machine::config::base_state_machine_factory::BaseStateMachineFactory;
 use next_web::state_machine::config::model::configuration_data::ConfigurationData;
 use next_web::state_machine::config::model::default_state_machine_model::DefaultStateMachineModel;
 use next_web::state_machine::config::model::state_data::StateData;
 use next_web::state_machine::config::model::transition_data::TransitionData;
 use next_web::state_machine::config::model::transitions_data::TransitionsData;
+use next_web::state_machine::extended_state::ExtendedState;
 use next_web::state_machine::persist::default_state_machine_persister::DefaultStateMachinePersister;
 use next_web::state_machine::service::default_state_machine_service::DefaultStateMachineService;
 use next_web::state_machine::service::state_machine_service::StateMachineService;
@@ -122,7 +122,10 @@ async fn main() {
         )])),
     );
 
-    let factory = Arc::new(BaseStateMachineFactory::<i32, i32>::new(Arc::new(model), None));
+    let factory = Arc::new(BaseStateMachineFactory::<i32, i32>::new(
+        Arc::new(model),
+        None,
+    ));
 
     let persister = DefaultStateMachinePersister::<i32, i32, String>::new(
         factory.clone(),

@@ -6,10 +6,11 @@ use next_web_core::async_trait;
 use crate::{
     authentication::AuthenticationProvider,
     core::{
-        userdetails::UserDetailsService, Authentication, AuthenticationError, AuthenticationErrorKind,
+        Authentication, AuthenticationError, AuthenticationErrorKind,
+        userdetails::UserDetailsService,
     },
-    webauthn::WebAuthnManager,
     web::webauthn::{WebAuthnAuthentication, WebAuthnAuthenticationToken},
+    webauthn::WebAuthnManager,
 };
 
 /// Authenticates the assertion a browser submitted.
@@ -48,9 +49,15 @@ impl AuthenticationProvider for WebAuthnAuthenticationProvider {
             return Ok(None);
         };
 
-        let credential = self.manager.authenticate(token.request()).map_err(|error| {
-            AuthenticationError::with_kind(error.message(), AuthenticationErrorKind::BadCredentials)
-        })?;
+        let credential = self
+            .manager
+            .authenticate(token.request())
+            .map_err(|error| {
+                AuthenticationError::with_kind(
+                    error.message(),
+                    AuthenticationErrorKind::BadCredentials,
+                )
+            })?;
 
         let user = self
             .user_details_service
@@ -86,11 +93,11 @@ mod tests {
     use crate::{
         core::userdetails::{User, UserDetailsService},
         provisioning::InMemoryUserDetailsManager,
-        webauthn::{
-            test_support::{authenticate_submission, register_credential, ORIGIN, RP_ID},
-            InMemoryUserCredentialRepository, RelyingParty, WebAuthnManager,
-        },
         web::webauthn::WebAuthnAuthenticationToken,
+        webauthn::{
+            InMemoryUserCredentialRepository, RelyingParty, WebAuthnManager,
+            test_support::{ORIGIN, RP_ID, authenticate_submission, register_credential},
+        },
     };
 
     /// Returns a manager that registered `the-credential` for `Max`.
@@ -116,15 +123,15 @@ mod tests {
     /// Returns the token of an assertion of the registered credential.
     fn token(manager: &Arc<WebAuthnManager>) -> Arc<dyn Authentication> {
         let raw = authenticate_submission(manager, b"the-credential", "Max", 1);
-        let request = crate::webauthn::AuthenticationRequest::parse(&raw).expect("the request parses");
+        let request =
+            crate::webauthn::AuthenticationRequest::parse(&raw).expect("the request parses");
 
         Arc::new(WebAuthnAuthenticationToken::new(request))
     }
 
     #[test]
     fn the_provider_supports_the_token_the_converter_produces() {
-        let provider =
-            WebAuthnAuthenticationProvider::new(manager(), user_details_service());
+        let provider = WebAuthnAuthenticationProvider::new(manager(), user_details_service());
 
         assert!(provider.supports(TypeId::of::<WebAuthnAuthenticationToken>()));
     }
@@ -142,7 +149,9 @@ mod tests {
 
         assert!(authentication.is_authenticated());
         assert_eq!(
-            authentication.principal().map(|principal| principal.to_string()),
+            authentication
+                .principal()
+                .map(|principal| principal.to_string()),
             Some("Max".to_owned())
         );
     }

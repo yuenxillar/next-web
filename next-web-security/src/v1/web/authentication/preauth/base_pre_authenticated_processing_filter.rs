@@ -5,8 +5,8 @@ use next_web_core::{
     any::AnyValue,
     error::BoxError,
     http::{
-        filter::{FilterError, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilterChain},
     },
 };
 use tracing::{debug, trace};
@@ -18,17 +18,17 @@ use crate::{
     },
     authorization::AuthenticationManager,
     core::{
-        context::{SecurityContextHolder, SecurityContextHolderStrategy},
         Authentication, AuthenticationError,
+        context::{SecurityContextHolder, SecurityContextHolderStrategy},
     },
     web::{
+        WebAttributes,
         authentication::{
             AuthPrincipal, AuthenticationFailureHandler, AuthenticationSuccessHandler,
             WebAuthenticationDetailsSource,
         },
         context::{HttpSessionSecurityContextRepository, SecurityContextRepository},
         util::matcher::RequestMatcher,
-        WebAttributes,
     },
 };
 

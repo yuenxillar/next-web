@@ -180,7 +180,9 @@ impl AttestationObject {
         if !self.statement_is_empty {
             return Err(AttestationError::new(
                 AttestationErrorKind::NonEmptyStatement,
-                format!("the attestation statement of the {NONE} format is empty, and this one is not"),
+                format!(
+                    "the attestation statement of the {NONE} format is empty, and this one is not"
+                ),
             ));
         }
 
@@ -506,10 +508,8 @@ mod tests {
             USER_PRESENT | ATTESTED_CREDENTIAL_DATA,
             Some((b"the-credential", &es256_cose_key())),
         );
-        raw_authenticator_data.extend_from_slice(&cbor_map(&[(
-            cbor_text("credProtect"),
-            cbor_integer(2),
-        )]));
+        raw_authenticator_data
+            .extend_from_slice(&cbor_map(&[(cbor_text("credProtect"), cbor_integer(2))]));
         let raw = none_attestation(&raw_authenticator_data);
 
         let attestation = AttestationObject::parse(&raw).expect("the attestation object parses");
@@ -576,7 +576,8 @@ mod tests {
 
     #[test]
     fn an_attestation_object_that_is_not_a_map_is_refused() {
-        let error = AttestationObject::parse(b"not a CBOR map at all").expect_err("this is not CBOR");
+        let error =
+            AttestationObject::parse(b"not a CBOR map at all").expect_err("this is not CBOR");
 
         assert_eq!(error.kind(), AttestationErrorKind::Malformed);
     }

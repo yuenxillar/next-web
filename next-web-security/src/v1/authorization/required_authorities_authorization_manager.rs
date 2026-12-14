@@ -4,9 +4,10 @@ use next_web_core::{async_trait, error::BoxError};
 
 use crate::{
     authorization::{
+        AuthorizationResult,
         all_authorities_authorization_manager::AllAuthoritiesAuthorizationManager,
         authorization_decision::AuthorizationDecision, authorization_manager::AuthorizationManager,
-        required_authorities_repository::RequiredAuthoritiesRepository, AuthorizationResult,
+        required_authorities_repository::RequiredAuthoritiesRepository,
     },
     core::Authentication,
 };

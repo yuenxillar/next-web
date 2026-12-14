@@ -119,16 +119,20 @@ where
 
         for mut state_data in data.incomplete.values().cloned().collect::<Vec<_>>() {
             if state_data.parent().is_none()
-                && let Some(parent) = data.parent.as_ref() {
-                    state_data.set_parent(Arc::new(parent.clone()));
-                }
+                && let Some(parent) = data.parent.as_ref()
+            {
+                state_data.set_parent(Arc::new(parent.clone()));
+            }
 
             if let Some(initial_state) = &data.initial_state
-                && state_data.state() == initial_state {
-                    state_data.set_initial(true);
+                && state_data.state() == initial_state
+            {
+                state_data.set_initial(true);
 
-                    if let Some(action) = data.initial_action.as_ref() { state_data.set_initial_action(action.clone()); }
+                if let Some(action) = data.initial_action.as_ref() {
+                    state_data.set_initial_action(action.clone());
                 }
+            }
 
             if data.ends.contains(&state_data.state) {
                 state_data.set_end(true);
@@ -150,12 +154,13 @@ where
 
             if let Some(history) = &data.history
                 && state_data.state() == history
-                    && let Some(history_type) = data.history_type.as_ref() {
-                        state_data.set_pseudo_state_kind(match history_type {
-                            History::Shallow => PseudoStateKind::HistoryShallow,
-                            History::Deep => PseudoStateKind::HistoryDeep,
-                        });
-                    }
+                && let Some(history_type) = data.history_type.as_ref()
+            {
+                state_data.set_pseudo_state_kind(match history_type {
+                    History::Shallow => PseudoStateKind::HistoryShallow,
+                    History::Deep => PseudoStateKind::HistoryDeep,
+                });
+            }
 
             if let Some(submachine) = data.submachines.get(state_data.state()) {
                 state_data.set_submachine(submachine.clone());
@@ -576,33 +581,38 @@ where
             ));
 
         if state_data.parent().is_none()
-            && let Some(parent) = parent.map(|s| Arc::new(s) as Arc<dyn Any + Send + Sync>) {
-                state_data.set_parent(parent);
-            }
+            && let Some(parent) = parent.map(|s| Arc::new(s) as Arc<dyn Any + Send + Sync>)
+        {
+            state_data.set_parent(parent);
+        }
 
         if state_data.region().is_none() {
             state_data.set_region(region.as_str());
         }
 
         if state_data.deferred().is_none()
-            && let Some(deferred) = deferred {
-                state_data.set_deferred(deferred);
-            }
+            && let Some(deferred) = deferred
+        {
+            state_data.set_deferred(deferred);
+        }
 
         if state_data.entry_actions().is_none()
-            && let Some(entry_actions) = entry_actions {
-                state_data.set_entry_actions(entry_actions);
-            }
+            && let Some(entry_actions) = entry_actions
+        {
+            state_data.set_entry_actions(entry_actions);
+        }
 
         if state_data.exit_actions().is_none()
-            && let Some(exit_actions) = exit_actions {
-                state_data.set_exit_actions(exit_actions);
-            }
+            && let Some(exit_actions) = exit_actions
+        {
+            state_data.set_exit_actions(exit_actions);
+        }
 
         if state_data.state_actions().is_none()
-            && let Some(state_actions) = state_actions {
-                state_data.set_state_actions(state_actions);
-            }
+            && let Some(state_actions) = state_actions
+        {
+            state_data.set_state_actions(state_actions);
+        }
 
         drop(data);
         self

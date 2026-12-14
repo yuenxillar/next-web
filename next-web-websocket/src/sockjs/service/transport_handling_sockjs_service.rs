@@ -123,7 +123,8 @@ impl TransportHandlingSockJsService {
     /// A service with no origin restriction accepts anything, which SockJS writes
     /// as `*:*`. With one configured, the lists are reported as they are.
     fn advertised_origins(&self) -> Vec<String> {
-        if self.config.allowed_origins.is_empty() && self.config.allowed_origin_patterns.is_empty() {
+        if self.config.allowed_origins.is_empty() && self.config.allowed_origin_patterns.is_empty()
+        {
             return vec!["*:*".to_string()];
         }
 

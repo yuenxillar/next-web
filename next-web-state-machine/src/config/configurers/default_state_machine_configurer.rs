@@ -122,21 +122,29 @@ where
     fn apply_to_builder(&self, builder: &StateMachineConfigurationBuilder<S, E>) {
         let data = self.shared.borrow();
 
-        if let Some(id) = data.machine_id.as_ref() { builder.set_machine_id(id.clone()); }
+        if let Some(id) = data.machine_id.as_ref() {
+            builder.set_machine_id(id.clone());
+        }
 
         builder
             .set_auto_start(data.auto_start)
             .set_state_machine_listeners(data.listeners.clone());
 
-        if let Some(policy) = data.transition_conflict_policy.as_ref() { builder.set_transition_conflict_policy(*policy); }
+        if let Some(policy) = data.transition_conflict_policy.as_ref() {
+            builder.set_transition_conflict_policy(*policy);
+        }
 
-        if let Some(policy) = data.state_do_action_policy.as_ref() { builder.set_state_do_action_policy(
+        if let Some(policy) = data.state_do_action_policy.as_ref() {
+            builder.set_state_do_action_policy(
                 *policy,
                 data.state_do_action_policy_timeout
                     .unwrap_or(Duration::from_millis(1)),
-            ); }
+            );
+        }
 
-        if let Some(policy) = data.region_execution_policy.as_ref() { builder.set_region_execution_policy(*policy); }
+        if let Some(policy) = data.region_execution_policy.as_ref() {
+            builder.set_region_execution_policy(*policy);
+        }
     }
 }
 

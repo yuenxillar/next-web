@@ -1,28 +1,27 @@
 //! The endpoint that issues the tokens of a grant.
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::filter::FilterError,
-    http::{HttpMethod, StatusCode},
     http::filter::{HttpFilter, HttpFilterChain},
+    http::{HttpMethod, StatusCode},
     http::{HttpRequest, HttpResponse},
-    Named,
 };
 
 use super::{
     super::{
         authorization::{
-            consume_authorization_code, OAuth2Authorization, CODE_CHALLENGE_ATTRIBUTE,
-            CODE_CHALLENGE_METHOD_ATTRIBUTE, NONCE_ATTRIBUTE, REDIRECT_URI_ATTRIBUTE,
-            SCOPES_ATTRIBUTE,
+            CODE_CHALLENGE_ATTRIBUTE, CODE_CHALLENGE_METHOD_ATTRIBUTE, NONCE_ATTRIBUTE,
+            OAuth2Authorization, REDIRECT_URI_ATTRIBUTE, SCOPES_ATTRIBUTE,
+            consume_authorization_code,
         },
         client::{AuthorizationGrantType, RegisteredClient},
         client_authentication::{authenticate_client, form_parameter},
         context::AuthorizationServerContext,
         error::OAuth2Error,
         token::{
-            now, OAuth2AccessToken, OAuth2RefreshToken, OAuth2Token, OAuth2TokenContext,
-            OAuth2TokenType,
+            OAuth2AccessToken, OAuth2RefreshToken, OAuth2Token, OAuth2TokenContext,
+            OAuth2TokenType, now,
         },
     },
     support::{error_response, json_response, verify_proof_key},
@@ -163,11 +162,12 @@ impl TokenEndpointFilter {
                 // authorization passed is told to slow down. The check applies
                 // while the request is pending, because an approved request is
                 // answered with the tokens as soon as it is polled.
-                let polled_too_soon = device_authorization
-                    .last_polled_at()
-                    .is_some_and(|last_polled_at| {
-                        now.saturating_sub(last_polled_at) < device_authorization.interval()
-                    });
+                let polled_too_soon =
+                    device_authorization
+                        .last_polled_at()
+                        .is_some_and(|last_polled_at| {
+                            now.saturating_sub(last_polled_at) < device_authorization.interval()
+                        });
                 device_authorization.record_poll(now);
                 self.context
                     .device_authorizations()
@@ -200,12 +200,8 @@ impl TokenEndpointFilter {
                     .device_authorizations()
                     .save(device_authorization);
 
-                let (access_token, refresh_token) = self.generate_tokens(
-                    registered_client,
-                    None,
-                    Some(&principal_name),
-                    &scopes,
-                )?;
+                let (access_token, refresh_token) =
+                    self.generate_tokens(registered_client, None, Some(&principal_name), &scopes)?;
 
                 let mut authorization = OAuth2Authorization::new(
                     next_web_core::Uuid::new_v4().to_string(),

@@ -1,6 +1,6 @@
 use std::sync::{
-    atomic::{AtomicUsize, Ordering},
     Arc, OnceLock, RwLock,
+    atomic::{AtomicUsize, Ordering},
 };
 
 use crate::core::context::{

@@ -4,9 +4,9 @@ use next_web_core::error::BoxError;
 use tracing::debug;
 
 use crate::web::{
+    DefaultRedirectStrategy, RedirectStrategy,
     session::{SessionInformationExpiredEvent, SessionInformationExpiredStrategy},
     util::UrlUtils,
-    DefaultRedirectStrategy, RedirectStrategy,
 };
 
 /// Performs a redirect to a fixed URL when an expired session is detected by the

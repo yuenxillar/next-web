@@ -3,8 +3,8 @@ use std::sync::Arc;
 use next_web_core::async_trait;
 
 use crate::core::{
-    userdetails::{UserCache, UserDetails, UserDetailsService},
     AuthenticationError,
+    userdetails::{UserCache, UserDetails, UserDetailsService},
 };
 
 pub struct CachingUserDetailsService {

@@ -1,6 +1,6 @@
 use quick_xml::{
-    events::{BytesStart, Event},
     Reader,
+    events::{BytesStart, Event},
 };
 
 use crate::saml2::error::{Saml2Error, Saml2ErrorKind};
@@ -299,7 +299,8 @@ mod tests {
 
     #[test]
     fn a_document_that_is_not_a_response_is_rejected() {
-        let error = Saml2Response::parse("<not-saml/>").expect_err("the document is not a response");
+        let error =
+            Saml2Response::parse("<not-saml/>").expect_err("the document is not a response");
 
         assert_eq!(error.kind(), crate::saml2::Saml2ErrorKind::InvalidResponse);
     }

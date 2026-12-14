@@ -6,8 +6,8 @@
 //! resource server reads them. The signing of a token belongs to the server, so
 //! it is only part of a build that supports the authorization server.
 
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use rsa::{traits::PublicKeyParts, RsaPublicKey};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use rsa::{RsaPublicKey, traits::PublicKeyParts};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -207,7 +207,7 @@ fn key_id(material: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Jwk, JwkSet, HS256, RS256};
+    use super::{HS256, Jwk, JwkSet, RS256};
 
     #[test]
     fn a_symmetric_key_is_derived_from_its_secret() {

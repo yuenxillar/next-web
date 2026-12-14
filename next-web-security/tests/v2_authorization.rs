@@ -19,7 +19,8 @@ use next_web_security::core::{
     authc::{
         AuthenticationError,
         credential::{
-            credentials_matcher::CredentialsMatcher, simple_credentials_matcher::SimpleCredentialsMatcher,
+            credentials_matcher::CredentialsMatcher,
+            simple_credentials_matcher::SimpleCredentialsMatcher,
         },
     },
     authz::{

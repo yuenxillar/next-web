@@ -49,7 +49,7 @@ pub trait OidcSessionRegistry: Send + Sync {
     /// Removes and returns the session information identified by the given
     /// client session id.
     fn remove_session_information(&self, client_session_id: &str)
-        -> Option<OidcSessionInformation>;
+    -> Option<OidcSessionInformation>;
 
     /// Removes and returns every session information whose `sid` or `sub` matches
     /// the supplied logout token.

@@ -3,18 +3,18 @@ use std::{
     sync::Arc,
 };
 
-use next_web_core::{async_trait, ArcSwap};
+use next_web_core::{ArcSwap, async_trait};
 use tracing::debug;
 
 use crate::{
     authentication::{
+        UsernamePasswordAuthenticationToken, dao::BaseUserDetailsAuthenticationProvider,
         dao::base_user_details_authentication_provider::BaseUserDetailsAuthenticationProviderExt,
-        dao::BaseUserDetailsAuthenticationProvider, password::CompromisedPasswordChecker,
-        UsernamePasswordAuthenticationToken,
+        password::CompromisedPasswordChecker,
     },
     core::{
-        userdetails::{UserDetails, UserDetailsPasswordService, UserDetailsService},
         Authentication, AuthenticationError, AuthenticationErrorKind,
+        userdetails::{UserDetails, UserDetailsPasswordService, UserDetailsService},
     },
     crypto::{bcrypt::BCryptPasswordEncoder, password::PasswordEncoder},
     web::authentication::AuthPrincipal,
@@ -150,7 +150,7 @@ impl DaoAuthenticationProvider {
             None => {
                 return Err(AuthenticationError::new(
                     "Authentication.credentials() cannot be none",
-                ))
+                ));
             }
         };
         let is_password_compromised = self
@@ -292,7 +292,7 @@ impl DerefMut for DaoAuthenticationProvider {
 mod tests {
     use super::*;
     use crate::{
-        authentication::{dao::UserDetailsPrincipal, AuthenticationProvider},
+        authentication::{AuthenticationProvider, dao::UserDetailsPrincipal},
         core::{
             authority::{FactorGrantedAuthority, SimpleGrantedAuthority},
             userdetails::{MapUserDetailsService, User},
@@ -345,10 +345,12 @@ mod tests {
 
         assert!(result.is_authenticated());
         assert_eq!(result.name(), "user");
-        assert!(result
-            .principal()
-            .and_then(|principal| principal.as_any().downcast_ref::<UserDetailsPrincipal>())
-            .is_some());
+        assert!(
+            result
+                .principal()
+                .and_then(|principal| principal.as_any().downcast_ref::<UserDetailsPrincipal>())
+                .is_some()
+        );
         assert!(result.authorities().iter().any(|authority| {
             authority.authority() == Some(FactorGrantedAuthority::PASSWORD_AUTHORITY)
         }));

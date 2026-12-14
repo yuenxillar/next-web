@@ -342,7 +342,10 @@ impl CircuitBreakerConfigBuilder {
     }
 
     /// Sets the predicate deciding whether a call counts as slow.
-    pub fn record_slow_call_predicate(mut self, record_slow_call_predicate: SlowCallPredicate) -> Self {
+    pub fn record_slow_call_predicate(
+        mut self,
+        record_slow_call_predicate: SlowCallPredicate,
+    ) -> Self {
         self.config.record_slow_call_predicate = record_slow_call_predicate;
         self.slow_call_predicate_overridden = true;
         self
@@ -436,7 +439,10 @@ mod tests {
         assert_eq!(config.failure_rate_threshold(), 50.0);
         assert_eq!(config.slow_call_rate_threshold(), 100.0);
         assert_eq!(config.sliding_window_time(), Duration::from_secs(60));
-        assert_eq!(config.wait_duration_in_open_state(), Duration::from_secs(60));
+        assert_eq!(
+            config.wait_duration_in_open_state(),
+            Duration::from_secs(60)
+        );
         assert_eq!(config.permitted_number_of_calls_in_half_open_state(), 10);
         assert_eq!(
             config.max_wait_duration_in_half_open_state(),
@@ -508,10 +514,9 @@ mod tests {
         }
         impl std::error::Error for Rejected {}
 
-        let predicate: ErrorPredicate =
-            Arc::new(|error: &(dyn std::error::Error + 'static)| {
-                error.downcast_ref::<Rejected>().is_none()
-            });
+        let predicate: ErrorPredicate = Arc::new(|error: &(dyn std::error::Error + 'static)| {
+            error.downcast_ref::<Rejected>().is_none()
+        });
         let config = CircuitBreakerConfig::builder()
             .record_failure_predicate(predicate)
             .build();
@@ -530,6 +535,8 @@ mod tests {
     #[test]
     #[should_panic(expected = "sliding window size")]
     fn a_zero_sized_window_is_rejected() {
-        let _ = CircuitBreakerConfig::builder().sliding_window_size(0).build();
+        let _ = CircuitBreakerConfig::builder()
+            .sliding_window_size(0)
+            .build();
     }
 }

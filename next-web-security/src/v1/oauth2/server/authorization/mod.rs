@@ -26,19 +26,19 @@ pub use authorization::{
     InMemoryOAuth2AuthorizationService, OAuth2Authorization, OAuth2AuthorizationService,
 };
 pub use client::{
-    AuthorizationGrantType, ClientAuthenticationMethod, ClientSettings,
-    InMemoryRegisteredClientRepository, RegisteredClient, RegisteredClientRepository,
-    TokenSettings, CLIENT_ASSERTION_TYPE_JWT_BEARER,
-};
-pub use device::{
-    DeviceAuthorizationStatus, InMemoryOAuth2DeviceAuthorizationService, OAuth2DeviceAuthorization,
-    OAuth2DeviceAuthorizationService,
+    AuthorizationGrantType, CLIENT_ASSERTION_TYPE_JWT_BEARER, ClientAuthenticationMethod,
+    ClientSettings, InMemoryRegisteredClientRepository, RegisteredClient,
+    RegisteredClientRepository, TokenSettings,
 };
 pub use consent::{
     InMemoryOAuth2AuthorizationConsentService, OAuth2AuthorizationConsent,
     OAuth2AuthorizationConsentService,
 };
 pub use context::{AuthorizationServerContext, AuthorizationServerContextBuilder};
+pub use device::{
+    DeviceAuthorizationStatus, InMemoryOAuth2DeviceAuthorizationService, OAuth2DeviceAuthorization,
+    OAuth2DeviceAuthorizationService,
+};
 pub use error::OAuth2Error;
 pub use pushed_authorization_request::{
     InMemoryOAuth2PushedAuthorizationRequestRepository, OAuth2PushedAuthorizationRequestRepository,

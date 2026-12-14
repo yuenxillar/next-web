@@ -1,21 +1,19 @@
 # next-web-security
 
-Security, authentication, and authorization for [Next Web](https://github.com/yuenxillar/next-web).
+Security, authentication and authorization for [Next Web](https://github.com/yuenxillar/next-web).
 
-The crate is a Rust port of the [Spring Security](https://spring.io/projects/spring-security)
-architecture. An application declares the chain it wants through an `HttpSecurity` DSL, the
-configurers contribute the filters of that chain, and the chain runs in front of the application on
-the `HttpFilter` pipeline of `next-web-core`.
+The crate carries two complete trees that share one idea: a filter chain runs in front of the
+application on the `HttpFilter` pipeline of `next-web-core`, and the chain decides what a request may
+do.
 
-Two trees live in the crate:
-
-| Tree | Module root | Shape | Status |
+| Tree | Module root | Style | Build |
 | --- | --- | --- | --- |
-| `v1` | `src/v1` | Spring Security 6 style: `HttpSecurity`, configurers, configuration providers, the security context | supported, and the default build; documented in this README |
-| `v2` | `src/v2` | Apache Shiro style: security manager, realms, subjects, sessions, and the filter chain | supported; documented in [`src/v2/README.md`](src/v2/README.md) |
+| `v1` | `src/v1` | Spring Security style: `HttpSecurity`, configurers, the security context | default |
+| `v2` | `src/v2` | Apache Shiro style: security manager, realms, subjects, sessions, filter chain | `--no-default-features --features v2-web` |
 
-The two trees are mutually exclusive. The default features build the `v1` tree, which is the one the
-examples below configure; the `v2` tree is built with `--no-default-features --features v2-web`.
+The two trees are mutually exclusive — each is re-exported at the crate root — so a build compiles
+exactly one of them. `v1` is what a default build gets. The `v2` tree is documented in
+[`src/v2/README.md`](src/v2/README.md).
 
 ## Installation
 
@@ -26,11 +24,9 @@ next-web-security = "0.2"
 
 A default build compiles the `v1` tree: the `HttpSecurity` DSL, the configurers, the security
 context, and the filters the DSL builds. The `v2` tree is built with
-`--no-default-features --features v2-web` — the security manager, realms, subjects, sessions, the
-filter chain, and the HTTP authentication and authorization filters.
+`--no-default-features --features v2-web`.
 
-The protocol subsystems are opt-in, and each one brings only its own third-party dependencies with
-it:
+The protocol subsystems are opt-in, and each one brings only its own third-party dependencies:
 
 ```toml
 [dependencies]
@@ -63,19 +59,18 @@ Gated code is gated as a whole: with `saml2` off, the `saml2` module is not comp
 
 ### What a build costs
 
-`cargo tree -e normal` resolves, for the whole graph of this crate:
+`cargo tree -e normal` resolves, for the graph of this crate (the crate itself included):
 
-| Build | Crates |
+| Build | Packages |
 | --- | --- |
-| default (feature `v1`) | 129 |
-| `v2-web` | 126 |
-| `v2` alone (no web integration) | 126 |
-| `saml2` | 148 |
-| `webauthn` | 165 |
-| `oauth2-authorization-server` | 147 |
-| `oauth2-client` | 195 |
-| `saml2,webauthn,oauth2` | 224 |
-| before the split — every dependency was unconditional, whatever the features | 228 |
+| default (`v1`) | 132 |
+| `v2-web` | 128 |
+| `v2` alone (no web integration) | 128 |
+| `saml2` | 151 |
+| `webauthn` | 181 |
+| `oauth2-authorization-server` | 150 |
+| `oauth2-client` | 198 |
+| `saml2,webauthn,oauth2` | 241 |
 
 The OAuth 2.0 features pull `reqwest`, which builds a TLS backend (`aws-lc-sys` or `ring`); those
 builds need a C toolchain.
@@ -83,24 +78,23 @@ builds need a C toolchain.
 Each tree also keeps its own crates out of the other. A `v2` build resolves neither `simple_asn1`
 nor the `num-bigint`, `num-integer` and `time` crates it pulls; a `v1` build resolves none of the
 AEAD of a `v2` cache (`aes`, `aes-gcm`, `ghash`, `polyval`, `universal-hash`, `ctr`, `aead`,
-`opaque-debug`). `sha1` is the `v2` tree's, and `next-web-singletons` is the `v1` tree's.
+`opaque-debug`). `sha1` belongs to `v2`, `next-web-singletons` to `v1`.
 
 ### What is not behind a feature
 
 A few crates stay unconditional, because both trees need them:
 
-- `bcrypt` — `BCryptPasswordEncoder` and the `DaoAuthenticationProvider` of `v1`, the credential
+- `bcrypt` — `BCryptPasswordEncoder` and `DaoAuthenticationProvider` of `v1`, the credential
   matchers of `v2`
-- `md5` — the remember-me token digest and HTTP Digest authentication, and `SimpleHash` of `v2`
+- `md5` — the remember-me token digest, HTTP Digest authentication, and `SimpleHash` of `v2`
 - `sha2`, `base64`, `hex`, `urlencoding`, `rand`, `chrono` — one-time tokens, remember-me tokens,
   CSRF tokens, session ids, and the hashes of both trees
 
-`simple_asn1` used to be listed here. It is the X.509 client-certificate pre-authentication of
-`v1`, so it is now behind the `v1` feature, and `v2` builds without it.
+## Declaring a chain (`v1`)
 
-`futures` used to be listed here and was not referenced by the crate at all; it is gone.
-
-## Quick start
+An application does not implement a configurer type. It declares a `#[configuration]` whose
+`#[provider]` receives the `HttpSecurity` the framework contributed, applies the rules of the
+application to it, and returns the chain:
 
 ```rust
 use std::sync::Arc;
@@ -118,7 +112,7 @@ use next_web_security::{
     web::security_filter_chain::SecurityFilterChain,
 };
 
-/// The security configuration of an application: a form login over users in memory.
+/// A form login over users held in memory.
 struct SecurityConfiguration;
 
 #[configuration]
@@ -145,7 +139,8 @@ impl SecurityConfiguration {
         provider.set_password_encoder(Arc::new(BCryptPasswordEncoder::new(10)));
         http_security.authentication_provider(Arc::new(provider));
 
-        http_security.form_login(|_| {})
+        http_security
+            .form_login(|_| {})
             .logout(|_| {})
             // Every request that is not one of the login endpoints needs an
             // authentication; the generated login page is served to the rest.
@@ -159,22 +154,24 @@ impl SecurityConfiguration {
 }
 ```
 
-The provider receives the `HttpSecurity` the framework contributed — the one that already carries
-CSRF protection, the headers, the session management, the security context, the request cache,
-anonymous authentication and logout — so the configuration only adds what the application changes.
-A chain declared this way replaces the default one of the web auto-configuration. The method is a
-`#[provider]` of a `#[configuration]`; see `examples/web_security.rs` in the workspace for a
-complete application.
+The `HttpSecurity` the provider receives already carries the framework defaults — CSRF protection,
+the headers, the session management, the security context, the request cache, anonymous
+authentication and logout. The provider only adds what the application changes. A chain declared
+this way replaces the default one of the web auto-configuration.
 
 The parameter is spelled `http_security`: a `&mut` parameter is resolved by the camelCase name of
-the parameter, and the HTTP security is registered as `httpSecurity`. A parameter named `http`
-would ask the context for an instance of that name and fail. The HTTP security is installed by a
+the parameter, and the HTTP security is registered as `httpSecurity`. A parameter named `http` would
+ask the context for an instance of that name and fail. The HTTP security is installed by a
 configuration of the crate that runs before the configurations of the application, which is what
 makes the parameter resolvable.
 
-Every configuration takes a closure that receives the configurer of that configuration. A closure
-that does nothing keeps the defaults of the configurer, so `.form_login(|_| {})` is the whole of
-the default form login.
+Every configurer method takes a closure that receives the configurer of that configuration. A
+closure that does nothing keeps the defaults, so `.form_login(|_| {})` is the whole of the default
+form login.
+
+A complete application is in
+[`examples/web_security.rs`](https://github.com/yuenxillar/next-web/blob/main/examples/web_security.rs);
+run it with `cargo run -p next-web-examples --bin web_security --features v1`.
 
 ## The `v1` tree
 
@@ -184,7 +181,7 @@ the default form login.
 | `acl` | the access control list model: `Acl`, `ObjectIdentity`, `Sid`, `Permission` | `v1` |
 | `authentication` | the providers and tokens of a login: `DaoAuthenticationProvider`, one-time tokens, authentication events | `v1` |
 | `authorization` | `AuthorizationFilter`, the authorization managers and events, the required-factor rules | `v1` |
-| `autoconfigure` | the auto configuration that installs the default chain: properties, user details service, filter registration, request matchers | `v1` |
+| `autoconfigure` | the auto-configuration that installs the default chain: properties, user details service, filter registration, request matchers | `v1` |
 | `config` | the DSL itself: `HttpSecurity`, `SecurityBuilder`, the configurers | `v1` |
 | `context` | `DelegatingApplicationListener` and the glue to the application context | `v1` |
 | `core` | `Authentication`, `UserDetails`, authorities, `AuthenticationError` | `v1` |
@@ -200,23 +197,19 @@ the default form login.
 
 ## The `v2` tree (Apache Shiro style)
 
-The `v2` feature is the Apache Shiro 3.0.1 model, ported class by class: the
-`Subject` as the application-facing handle, `SecurityManager` behind it, realms
-that look accounts up, and the credentials matchers and authorization that decide
-what a login may do. The two trees are mutually exclusive — each is re-exported at
-the crate root — so a build enables exactly one of them.
+The `v2` feature is the Apache Shiro 3.0.1 model, ported class by class: the `Subject` as the
+application-facing handle, `SecurityManager` behind it, realms that look accounts up, and the
+credential matchers and authorization that decide what a login may do.
 
-The tree is layered the way Shiro is: `v2` is the core — no HTTP at all — and
-`v2-web` adds the filter chain and the session cookie on top of it. The default
-features build `v2-web`. The two builds, the module map, and a complete example of
-each are documented in [`src/v2/README.md`](src/v2/README.md).
+The tree is layered the way Shiro is: `v2` is the core — no HTTP at all — and `v2-web` adds the
+filter chain and the session cookie on top of it.
 
 ```toml
-# The core tree, without the web integration.
+# Core only: no filter chain, no cookies, no `web` module.
 next-web-security = { version = "0.2", default-features = false, features = ["v2"] }
 
-# The core tree and the web integration (the default build).
-next-web-security = { version = "0.2", features = ["v2-web"] }
+# Core plus the web integration.
+next-web-security = { version = "0.2", default-features = false, features = ["v2-web"] }
 ```
 
 ```rust,ignore
@@ -255,21 +248,21 @@ assert!(authorizer.is_permitted_from_str(Some(principals.as_ref()), "printer:pri
 assert!(authorizer.has_role(Some(principals.as_ref()), "admin"));
 ```
 
-Stored passwords are hashed, never kept as text. The port has the whole chain
-Shiro uses for that:
+Stored passwords are hashed, never kept as text. The port has the whole chain Shiro uses for that:
 
-* `SimpleHash` — the salted, iterated digest (MD5, SHA-1, SHA-256, SHA-384, SHA-512).
-* `HashedCredentialsMatcher` and `Sha256/384/512CredentialsMatcher` — a stored hash
-  compared with the hash of what the user submitted.
-* `DefaultPasswordService` and `PasswordMatcher` — the modular crypt format
-  `$shiro1$ALGORITHM$ITERATIONS$salt$hash`, where the parameters travel with the
-  stored value, so a stored password keeps verifying after the configuration of
-  the application changes.
-* `AllowAllCredentialsMatcher` — for a realm that verified the credential already.
+- `SimpleHash` — the salted, iterated digest (MD5, SHA-1, SHA-256, SHA-384, SHA-512).
+- `HashedCredentialsMatcher` and `Sha256/384/512CredentialsMatcher` — a stored hash compared with
+  the hash of what the user submitted.
+- `DefaultPasswordService` and `PasswordMatcher` — the modular crypt format
+  `$shiro1$ALGORITHM$ITERATIONS$salt$hash`, where the parameters travel with the stored value, so a
+  stored password keeps verifying after the configuration changes.
+- `AllowAllCredentialsMatcher` — for a realm that verified the credential already.
 
 The web side is the filter chain of the `v2` tree: `DefaultFilterChainManager` and
-`PathMatchingFilterChainResolver` pick the chain of a request path (`/login.jsp`
-with `anon`, `/**` with `authc`), and the filters of that chain run in order.
+`PathMatchingFilterChainResolver` pick the chain of a request path (`/login.jsp` with `anon`, `/**`
+with `authc`), and the filters of that chain run in order. The tree also carries the pieces a
+session-backed deployment needs: the session validation scheduler, CSRF protection, remember-me, and
+the trusted-proxy handling of `X-Forwarded-*`.
 
 Accounts can come from a document instead of code, with the sections Shiro uses:
 
@@ -286,37 +279,36 @@ let realm = IniRealm::new(document)?;
 ```
 
 Sessions are created by the manager a subject asks, swept for expiry by
-`ExecutorServiceSessionValidationScheduler`, and cached by `CachingSessionDAO`.
-The scheduler takes a `SessionSweeper` — the same store, without a reference back
-to the manager that owns the scheduler — so periodic sweeping can be wired up
-before the manager is wrapped in an `Arc`.
+`ExecutorServiceSessionValidationScheduler`, and cached by `CachingSessionDAO`. The scheduler takes a
+`SessionSweeper` — the same store, without a reference back to the manager that owns the scheduler —
+so periodic sweeping can be wired up before the manager is wrapped in an `Arc`.
 
 Authentication strategies decide what a configuration of several realms requires:
-`AtLeastOneSuccessfulStrategy` (the default), `AllSuccessfulStrategy`, and
-`FirstSuccessfulStrategy`, which stops asking as soon as one realm authenticated.
+`AtLeastOneSuccessfulStrategy` (the default), `AllSuccessfulStrategy`, and `FirstSuccessfulStrategy`,
+which stops asking as soon as one realm authenticated.
 
 ### What the `v2` tree deliberately does not port
 
-The Shiro classes that are tied to a runtime the port does not target are left
-out rather than translated into something that only looks the same:
+The Shiro classes that are tied to a runtime the port does not target are left out rather than
+translated into something that only looks the same:
 
-* the servlet and JSP surfaces — `ShiroHttpServletRequest`, `ShiroHttpSession`, the
-  `*Tag` taglib classes, `AbstractShiroFilter` — because the port runs on axum and
-  a filter chain, not on a servlet container;
-* the annotation interceptors — `@RequiresPermissions` and friends — because Rust
-  has no annotation-driven AOP, so the checks are called explicitly;
-* JNDI, LDAP and Active Directory realms — the port has no directory client, so a
-  deployment registers its own `Realm`;
-* the Spring and OSGi bootstrap — `EnvironmentUser`, the ini factories,
-  `EnvironmentLoader` — because an application builds the manager in code.
+- the servlet and JSP surfaces — `ShiroHttpServletRequest`, `ShiroHttpSession`, the `*Tag` taglib
+  classes, `AbstractShiroFilter` — because the port runs on axum and a filter chain, not on a
+  servlet container;
+- the annotation interceptors — `@RequiresPermissions` and friends — because Rust has no
+  annotation-driven AOP, so the checks are called explicitly;
+- JNDI, LDAP and Active Directory realms — the port has no directory client, so a deployment
+  registers its own `Realm`;
+- the Spring and OSGi bootstrap — `EnvironmentUser`, the ini factories, `EnvironmentLoader` —
+  because an application builds the manager in code.
 
-The Java exception hierarchy is collapsed into the error enums of the port
-(`AuthenticationError`, `AuthorizationError`, `SessionError`), which keeps the
-cases an HTTP layer has to tell apart and drops the ones it does not.
+The Java exception hierarchy is collapsed into the error enums of the port (`AuthenticationError`,
+`AuthorizationError`, `SessionError`), which keeps the cases an HTTP layer has to tell apart and
+drops the ones it does not.
 
 ## SAML 2.0
 
-```rust
+```rust,ignore
 use std::sync::Arc;
 
 use next_web_security::saml2::registration::{
@@ -324,8 +316,8 @@ use next_web_security::saml2::registration::{
     RelyingPartyRegistrationRepository,
 };
 
-// `http: &mut HttpSecurity` and `users: Arc<dyn UserDetailsService>` of the
-// application, as in the quick start above.
+// Inside the `security_filter_chain` provider: `http_security: &mut HttpSecurity`,
+// and `users: Arc<dyn UserDetailsService>` of the application.
 let registrations: Arc<dyn RelyingPartyRegistrationRepository> = Arc::new(
     InMemoryRelyingPartyRegistrationRepository::new(vec![
         RelyingPartyRegistration::with_registration_id("okta")
@@ -339,17 +331,18 @@ let registrations: Arc<dyn RelyingPartyRegistrationRepository> = Arc::new(
     ]),
 );
 
-http.saml2_login(|saml2| {
-    saml2
-        .relying_party_registration_repository(registrations.clone())
-        .user_details_service(users.clone());
-})
-.saml2_metadata(|metadata| {
-    metadata.relying_party_registration_repository(registrations.clone());
-})
-.saml2_logout(|logout| {
-    logout.relying_party_registration_repository(registrations.clone());
-});
+http_security
+    .saml2_login(|saml2| {
+        saml2
+            .relying_party_registration_repository(registrations.clone())
+            .user_details_service(users.clone());
+    })
+    .saml2_metadata(|metadata| {
+        metadata.relying_party_registration_repository(registrations.clone());
+    })
+    .saml2_logout(|logout| {
+        logout.relying_party_registration_repository(registrations.clone());
+    });
 ```
 
 A response is believed only when its XML signature verifies against the key of the registration
@@ -359,10 +352,9 @@ signed is refused.
 
 ## WebAuthn (passkeys)
 
-```rust
-// `http: &mut HttpSecurity` and `users: Arc<dyn UserDetailsService>` of the
-// application, as in the quick start above.
-http.web_authn(|web_authn| {
+```rust,ignore
+// Inside the `security_filter_chain` provider.
+http_security.web_authn(|web_authn| {
     web_authn
         .rp_id("example.org")
         .rp_name("The application")
@@ -380,7 +372,7 @@ format is believed.
 
 The three sides are independent features; `oauth2` enables all of them.
 
-```rust
+```rust,ignore
 // A client: the authorization code flow against a registration of the application.
 use std::sync::Arc;
 
@@ -399,29 +391,30 @@ let registrations: Arc<dyn ClientRegistrationRepository> = Arc::new(
     ]),
 );
 
-http.oauth2_login(|login| {
-    login.client_registration_repository(registrations.clone());
-})
-.oauth2_client(|client| {
-    client.client_registration_repository(registrations.clone());
-});
+http_security
+    .oauth2_login(|login| {
+        login.client_registration_repository(registrations.clone());
+    })
+    .oauth2_client(|client| {
+        client.client_registration_repository(registrations.clone());
+    });
 ```
 
-```rust
+```rust,ignore
 // A resource server: the decoder of the application verifies the access token.
 // It is an `Arc<dyn JwtDecoder>`: `oauth2::server::resource::jwt::JwtDecoder`.
-http.oauth2_resource_server(|resource_server| {
+http_security.oauth2_resource_server(|resource_server| {
     resource_server.jwt(|jwt| {
         jwt.decoder(Arc::new(my_jwt_decoder));
     });
 });
 ```
 
-```rust
+```rust,ignore
 // An authorization server: the registered clients of the application.
 use next_web_security::oauth2::server::authorization::InMemoryRegisteredClientRepository;
 
-http.oauth2_authorization_server(|server| {
+http_security.oauth2_authorization_server(|server| {
     server.registered_client_repository(Arc::new(
         InMemoryRegisteredClientRepository::default(),
     ));
@@ -430,13 +423,13 @@ http.oauth2_authorization_server(|server| {
 
 ## Testing
 
-The tests of the crate are split the same way the features are:
+The tests are split the same way the features are:
 
 ```text
-cargo test -p next-web-security                                   # the v1 tree (default)
-cargo test -p next-web-security --features saml2,webauthn         # the two protocol modules
-cargo test -p next-web-security --features oauth2                 # the three OAuth 2.0 sides
-cargo test -p next-web-security --no-default-features --features v2-web   # the v2 tree
+cargo test -p next-web-security                                            # the v1 tree (default)
+cargo test -p next-web-security --features saml2,webauthn                  # the two protocol modules
+cargo test -p next-web-security --features oauth2                          # the three OAuth 2.0 sides
+cargo test -p next-web-security --no-default-features --features v2-web    # the v2 tree
 ```
 
 The `end_to_end_flow` test drives a real chain over a real socket; its passkey test is part of the

@@ -93,11 +93,7 @@ impl StateMachineConfigurer<i32, i32> for FlowConfigurer {
         &mut self,
         transitions: &mut StateMachineTransitionBuilder<i32, i32>,
     ) -> Result<(), BoxError> {
-        transitions
-            .with_external()?
-            .source(1)
-            .target(2)
-            .event(100);
+        transitions.with_external()?.source(1).target(2).event(100);
 
         Ok(())
     }

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use next_web_core::async_trait;
 
-use crate::core::{userdetails::UserDetails, AuthenticationError};
+use crate::core::{AuthenticationError, userdetails::UserDetails};
 
 /// Core interface which loads user-specific data.
 /// It is used throughout the framework as a user DAO and is the strategy used by the DaoAuthenticationProvider.

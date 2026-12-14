@@ -64,7 +64,10 @@ mod tests {
         let repository = InMemoryChallengeRepository::default();
         repository.save(b"the-challenge", Utc::now() + Duration::minutes(5));
 
-        assert!(repository.consume(b"the-challenge"), "the first answer is accepted");
+        assert!(
+            repository.consume(b"the-challenge"),
+            "the first answer is accepted"
+        );
         assert!(
             !repository.consume(b"the-challenge"),
             "the second answer of the same challenge is a replay"

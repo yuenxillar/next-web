@@ -11,8 +11,8 @@
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
 use syn::{
-    Expr, FnArg, GenericArgument, ItemFn, PathArguments, ReturnType, Token, Type, parse_macro_input,
-    punctuated::Punctuated,
+    parse_macro_input, punctuated::Punctuated, Expr, FnArg, GenericArgument, ItemFn, PathArguments,
+    ReturnType, Token, Type,
 };
 
 /// Wraps a transition handler function.
@@ -205,10 +205,12 @@ fn context_types(function: &ItemFn) -> syn::Result<(Type, Type)> {
         ));
     };
 
-    let PathArguments::AngleBracketed(arguments) = &bound.path.segments.last().map_or(
-        PathArguments::None,
-        |segment| segment.arguments.clone(),
-    ) else {
+    let PathArguments::AngleBracketed(arguments) = &bound
+        .path
+        .segments
+        .last()
+        .map_or(PathArguments::None, |segment| segment.arguments.clone())
+    else {
         return Err(syn::Error::new_spanned(
             &bound.path,
             "the first parameter has to be `&dyn StateContext<S, E>`",

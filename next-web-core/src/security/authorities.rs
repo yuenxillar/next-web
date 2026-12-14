@@ -77,7 +77,7 @@ pub fn current_principal_name() -> Option<String> {
 mod tests {
     use std::sync::Arc;
 
-    use super::{current_authorities, install_current_authorities, CurrentAuthorities};
+    use super::{CurrentAuthorities, current_authorities, install_current_authorities};
 
     /// A source that answers a fixed authority.
     struct FixedAuthorities;

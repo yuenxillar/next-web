@@ -1,4 +1,4 @@
-use next_web_core::{async_trait, clone_trait_object, DynClone};
+use next_web_core::{DynClone, async_trait, clone_trait_object};
 
 /// A message interceptor of the MQTT client.
 ///

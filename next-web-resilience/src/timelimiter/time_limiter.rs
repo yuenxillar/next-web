@@ -54,10 +54,8 @@ use tokio::{
 use tracing::{debug, warn};
 
 use super::{
-    time_limiter_config::TimeLimiterConfig,
-    time_limiter_error::TimeLimiterError,
-    time_limiter_event::TimeLimiterEvent,
-    time_limiter_snapshot::TimeLimiterSnapshot,
+    time_limiter_config::TimeLimiterConfig, time_limiter_error::TimeLimiterError,
+    time_limiter_event::TimeLimiterEvent, time_limiter_snapshot::TimeLimiterSnapshot,
 };
 use crate::{
     error::{AbortedError, TimeoutError},
@@ -335,7 +333,10 @@ mod tests {
         let defaults = TimeLimiterConfig::default();
 
         assert_eq!(limiter.name(), "payments");
-        assert_eq!(limiter.config().timeout_duration(), defaults.timeout_duration());
+        assert_eq!(
+            limiter.config().timeout_duration(),
+            defaults.timeout_duration()
+        );
         assert!(limiter.cancel_running_future());
         assert_eq!(
             limiter.snapshot(),

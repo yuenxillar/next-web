@@ -158,10 +158,7 @@ where
     ///
     /// # Arguments
     /// * `trigger` - the trigger which fired
-    async fn process_trigger(
-        &self,
-        trigger: &Arc<dyn Trigger<S, E>>,
-    ) -> Result<bool, BoxError> {
+    async fn process_trigger(&self, trigger: &Arc<dyn Trigger<S, E>>) -> Result<bool, BoxError> {
         let Some(machine) = self.state_machine() else {
             return Ok(false);
         };
@@ -236,10 +233,7 @@ where
     ///
     /// # Arguments
     /// * `message` - the message to process
-    async fn process_message(
-        &self,
-        message: Arc<dyn Message<E>>,
-    ) -> Result<bool, BoxError> {
+    async fn process_message(&self, message: Arc<dyn Message<E>>) -> Result<bool, BoxError> {
         let Some(machine) = self.state_machine() else {
             return Ok(false);
         };
@@ -367,13 +361,14 @@ where
             let mut states = lock(&self.join_sync_states);
             if states.is_empty()
                 && let Some(pseudo_state) = target.pseudo_state()
-                    && let Some(join) = (pseudo_state.as_ref() as &dyn std::any::Any)
-                        .downcast_ref::<crate::state::join_pseudo_state::JoinPseudoState<S, E>>()
-                    {
-                        for group in join.get_joins() {
-                            states.push(group.iter().map(|state| state.id().clone()).collect());
-                        }
-                    }
+                && let Some(join) = (pseudo_state.as_ref() as &dyn std::any::Any)
+                    .downcast_ref::<crate::state::join_pseudo_state::JoinPseudoState<S, E>>(
+                )
+            {
+                for group in join.get_joins() {
+                    states.push(group.iter().map(|state| state.id().clone()).collect());
+                }
+            }
 
             if let Some(source) = transition.source() {
                 states.retain(|group| !group.iter().any(|item| item == source.id()));
@@ -404,10 +399,7 @@ where
     ///
     /// # Arguments
     /// * `state` - the state whose transitions are checked
-    async fn run_triggerless(
-        &self,
-        state: &dyn StateMachineState<S, E>,
-    ) -> Result<bool, BoxError> {
+    async fn run_triggerless(&self, state: &dyn StateMachineState<S, E>) -> Result<bool, BoxError> {
         let Some(transit) = self.transit_handler() else {
             return Ok(false);
         };

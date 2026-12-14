@@ -2,12 +2,12 @@ use std::fmt::Debug;
 
 use next_web_core::{
     error::BoxError,
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
 };
-use tracing::{enabled, Level};
+use tracing::{Level, enabled};
 
 use crate::web::{
-    session::InvalidSessionStrategy, util::UrlUtils, DefaultRedirectStrategy, RedirectStrategy,
+    DefaultRedirectStrategy, RedirectStrategy, session::InvalidSessionStrategy, util::UrlUtils,
 };
 
 /// Performs a redirect to a fixed URL when an invalid requested session is detected by

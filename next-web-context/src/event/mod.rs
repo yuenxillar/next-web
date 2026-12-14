@@ -73,7 +73,5 @@ pub use default_application_event_multicaster::{
 pub use listener_dispatch::{
     ChannelDispatch, ChannelStatistics, ChannelStatisticsSnapshot, ListenerDispatch, WhenFull,
 };
-pub use typed_application_listener::{
-    TypedApplicationListener, downcast_event, typed_listener,
-};
+pub use typed_application_listener::{TypedApplicationListener, downcast_event, typed_listener};
 pub use typed_listener_fn::{TypedListenerFn, typed_listener_fn};

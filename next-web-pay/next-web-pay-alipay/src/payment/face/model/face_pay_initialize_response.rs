@@ -19,8 +19,7 @@ pub struct FacePayInitializeResponse {
     pub zim_init_client_data: String,
 }
 
-
-impl Named for FacePayInitializeResponse  {
+impl Named for FacePayInitializeResponse {
     fn name() -> &'static str {
         "zoloz_authentication_smilepay_initialize_response"
     }

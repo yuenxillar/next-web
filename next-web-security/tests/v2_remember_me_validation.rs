@@ -13,14 +13,10 @@ use next_web_security::core::{
     mgt::{
         default_security_manager::DefaultSecurityManager, remember_me_manager::RememberMeManager,
     },
-    realm::{
-        simple_account_realm::{SimpleAccount, SimpleAccountRealm},
-    },
+    realm::simple_account_realm::{SimpleAccount, SimpleAccountRealm},
     subject::{
-        Subject,
-        principal_collection::PrincipalCollection,
-        simple_principal_collection::SimplePrincipalCollection,
-        subject_context::SubjectContext,
+        Subject, principal_collection::PrincipalCollection,
+        simple_principal_collection::SimplePrincipalCollection, subject_context::SubjectContext,
         support::default_subject_context::DefaultSubjectContext,
     },
 };
@@ -65,7 +61,10 @@ fn principals(realm: &str, username: &str) -> Arc<dyn PrincipalCollection> {
     ))
 }
 
-fn manager_for(realm: SimpleAccountRealm, principals: Arc<dyn PrincipalCollection>) -> DefaultSecurityManager {
+fn manager_for(
+    realm: SimpleAccountRealm,
+    principals: Arc<dyn PrincipalCollection>,
+) -> DefaultSecurityManager {
     let mut manager = DefaultSecurityManager::from(realm);
     manager.set_remember_me_manager(FixedRememberMe { principals });
     manager
@@ -96,7 +95,11 @@ async fn an_active_remembered_account_is_accepted() {
 #[tokio::test]
 async fn a_remembered_disabled_account_is_rejected() {
     let mut realm = SimpleAccountRealm::with_name("rememberRealm");
-    realm.add_account(SimpleAccount::new("root").with_password("secret").with_disabled());
+    realm.add_account(
+        SimpleAccount::new("root")
+            .with_password("secret")
+            .with_disabled(),
+    );
 
     let manager = manager_for(realm, principals("rememberRealm", "root"));
     let mut context = DefaultSubjectContext::default();

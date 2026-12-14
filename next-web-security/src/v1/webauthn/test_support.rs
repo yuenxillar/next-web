@@ -92,7 +92,8 @@ pub(crate) const RFC_7515_A3_Y: &str = "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI
 pub(crate) const RFC_7515_A3_SIGNING_INPUT: &str = "eyJhbGciOiJFUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ";
 
 /// The signature of RFC 7515 appendix A.3, over the signing input above.
-pub(crate) const RFC_7515_A3_SIGNATURE: &str = "DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q";
+pub(crate) const RFC_7515_A3_SIGNATURE: &str =
+    "DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q";
 
 /// The signing input RFC 7515 appendix A.2 signs.
 pub(crate) const RFC_7515_A2_SIGNING_INPUT: &str = "eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ";
@@ -106,7 +107,12 @@ pub(crate) const RFC_7515_A2_SIGNATURE: &str = "cC4hiUPoj9Eetdgtv3hF80EGrhuB__dz
 /// The COSE key of RFC 7515 appendix A.3, the way an authenticator with a
 /// P-256 credential writes it.
 pub(crate) fn es256_cose_key() -> Vec<u8> {
-    ec2_cose_key(-7, 1, &base64_url(RFC_7515_A3_X), &base64_url(RFC_7515_A3_Y))
+    ec2_cose_key(
+        -7,
+        1,
+        &base64_url(RFC_7515_A3_X),
+        &base64_url(RFC_7515_A3_Y),
+    )
 }
 
 /// The COSE key of RFC 7515 appendix A.2, the way an authenticator with an RSA
@@ -115,7 +121,10 @@ pub(crate) fn rs256_cose_key() -> Vec<u8> {
     cbor_map(&[
         (cbor_integer(1), cbor_integer(3)),
         (cbor_integer(3), cbor_integer(-257)),
-        (cbor_integer(-1), cbor_bytes(&base64_url(RFC_7515_A2_MODULUS))),
+        (
+            cbor_integer(-1),
+            cbor_bytes(&base64_url(RFC_7515_A2_MODULUS)),
+        ),
         (cbor_integer(-2), cbor_bytes(&[0x01, 0x00, 0x01])),
     ])
 }
@@ -332,4 +341,3 @@ pub(crate) fn authentication_submission(
     }))
     .expect("the submission serializes")
 }
-

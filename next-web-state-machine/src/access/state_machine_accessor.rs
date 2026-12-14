@@ -6,8 +6,5 @@ pub trait StateMachineAccessor<S, E> {
     ///
     /// # Arguments
     /// * `state_machine_access` - the closure which receives the region access
-    fn do_with_region(
-        &self,
-        state_machine_access: Box<dyn Fn(&dyn StateMachineAccess<S, E>)>,
-    );
+    fn do_with_region(&self, state_machine_access: Box<dyn Fn(&dyn StateMachineAccess<S, E>)>);
 }

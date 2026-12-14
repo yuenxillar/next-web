@@ -8,12 +8,11 @@ use std::{
 };
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::filter::FilterError,
-    http::{HttpMethod, StatusCode},
     http::filter::{HttpFilter, HttpFilterChain},
+    http::{HttpMethod, StatusCode},
     http::{HttpRequest, HttpResponse},
-    Named,
 };
 
 use crate::{
@@ -25,8 +24,8 @@ use crate::{
     },
     oauth2::server::resource::jwt::{Jwt, JwtDecoder},
     oauth2::{
-        request_parameter, ClientRegistration, ClientRegistrationRepository,
-        InMemoryClientRegistrationRepository,
+        ClientRegistration, ClientRegistrationRepository, InMemoryClientRegistrationRepository,
+        request_parameter,
     },
     web::{
         authentication::logout::LogoutHandler,
@@ -796,7 +795,6 @@ impl HttpFilter for OidcBackChannelLogoutFilter {
         // CSRF filter, which runs after it, for instance — has nothing to say
         // about a request the provider signed.
         Ok(())
-
     }
 
     fn supports(&self, name: &str) -> bool {

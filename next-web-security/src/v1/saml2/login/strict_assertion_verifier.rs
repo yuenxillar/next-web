@@ -50,7 +50,10 @@ impl Saml2AuthenticationRequestRepository for InMemorySaml2AuthenticationRequest
             .write()
             .expect("the request repository lock is poisoned");
         requests.retain(|_, (_, expiry)| *expiry > Utc::now());
-        requests.insert(request_id.to_owned(), (registration_id.to_owned(), expires_at));
+        requests.insert(
+            request_id.to_owned(),
+            (registration_id.to_owned(), expires_at),
+        );
     }
 
     fn consume(&self, request_id: &str) -> Option<String> {
@@ -172,7 +175,9 @@ impl AssertionVerifier for StrictAssertionVerifier {
             return Err(failed("the response answers no request"));
         };
         if self.requests.consume(in_response_to).is_none() {
-            return Err(failed("the response answers no request of this application"));
+            return Err(failed(
+                "the response answers no request of this application",
+            ));
         }
 
         let Some(assertion_id) = response.assertion_id() else {
@@ -209,9 +214,9 @@ mod tests {
     use chrono::{Duration, Utc};
 
     use super::*;
+    use crate::saml2::Saml2ErrorKind;
     use crate::saml2::login::Saml2Response;
     use crate::saml2::registration::RelyingPartyRegistration;
-    use crate::saml2::Saml2ErrorKind;
 
     /// A signature verifier that believes every signature.
     struct AcceptingSignature;

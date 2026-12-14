@@ -28,7 +28,7 @@ impl IntoResponse for ApiResponse {
 #[get_mapping(path = "/message/{msg}")]
 async fn req_message(
     Path(code): Path<String>,
-    #[find] FindSingleton(message_source): FindSingleton<Arc<dyn MessageSource>>,
+    #[name] FindSingleton(message_source): FindSingleton<Arc<dyn MessageSource>>,
 ) -> impl IntoResponse {
     message_source
         .message(code.as_str(), &[], None)

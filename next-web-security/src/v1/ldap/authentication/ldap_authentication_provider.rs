@@ -8,8 +8,8 @@ use next_web_core::async_trait;
 use crate::{
     authentication::AuthenticationProvider,
     core::{
-        authority::mapping::{GrantedAuthoritiesMapper, NullAuthoritiesMapper},
         Authentication, AuthenticationError,
+        authority::mapping::{GrantedAuthoritiesMapper, NullAuthoritiesMapper},
     },
     ldap::{
         authentication::{

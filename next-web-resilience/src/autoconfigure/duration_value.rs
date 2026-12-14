@@ -96,9 +96,9 @@ fn parse_millis(text: &str) -> Result<u64, DurationParseError> {
 
     // Underscores are allowed between digits, as they are in written byte sizes.
     let number: String = number.trim().chars().filter(|c| *c != '_').collect();
-    let value: u64 = number
-        .parse()
-        .map_err(|_| DurationParseError::new(text, "that is not a number followed by ms, s, m or h"))?;
+    let value: u64 = number.parse().map_err(|_| {
+        DurationParseError::new(text, "that is not a number followed by ms, s, m or h")
+    })?;
 
     value
         .checked_mul(multiplier)
@@ -178,14 +178,24 @@ mod tests {
 
     #[test]
     fn a_value_too_large_to_hold_is_refused_rather_than_wrapped() {
-        assert!(DurationValue::Text(format!("{}h", u64::MAX)).to_duration().is_err());
+        assert!(
+            DurationValue::Text(format!("{}h", u64::MAX))
+                .to_duration()
+                .is_err()
+        );
     }
 
     #[test]
     fn a_bare_number_is_milliseconds() {
-        assert_eq!(DurationValue::Millis(0).to_duration().unwrap().as_millis(), 0);
         assert_eq!(
-            DurationValue::Millis(1_500).to_duration().unwrap().as_millis(),
+            DurationValue::Millis(0).to_duration().unwrap().as_millis(),
+            0
+        );
+        assert_eq!(
+            DurationValue::Millis(1_500)
+                .to_duration()
+                .unwrap()
+                .as_millis(),
             1_500
         );
     }

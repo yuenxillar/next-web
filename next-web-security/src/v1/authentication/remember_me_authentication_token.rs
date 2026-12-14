@@ -4,7 +4,7 @@ use next_web_core::error::BoxError;
 
 use crate::{
     authentication::{
-        anonymous_authentication_token::EMPTY_STRING, string_hash, BaseAuthenticationToken,
+        BaseAuthenticationToken, anonymous_authentication_token::EMPTY_STRING, string_hash,
     },
     core::{Authentication, GrantedAuthority, Principal},
     web::authentication::AuthPrincipal,

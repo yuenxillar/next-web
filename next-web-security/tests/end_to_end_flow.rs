@@ -14,20 +14,19 @@
 
 // The test drives the Spring Security style tree.
 #![cfg(feature = "v1")]
-
 // The virtual authenticator plays the browser's part only in a build that serves
 // the passkey ceremonies; the rest of the flow runs without them.
 #![cfg_attr(not(feature = "webauthn"), allow(dead_code))]
 
 use std::{collections::HashMap, sync::Arc};
 
-use axum::{body::Body, http::Request, response::Response, Router};
+use axum::{Router, body::Body, http::Request, response::Response};
 use base64::Engine;
 use next_web_core::{
     async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
 };
 use next_web_security::{
@@ -36,7 +35,7 @@ use next_web_security::{
         authentication::builders::authentication_manager_builder::AuthenticationManagerBuilder,
         security_builder::SecurityBuilder,
         web::{
-            builders::HttpSecurity, configurers::DefaultLoginPageConfigurer, HttpSecurityBuilder,
+            HttpSecurityBuilder, builders::HttpSecurity, configurers::DefaultLoginPageConfigurer,
         },
     },
     core::userdetails::{User, UserDetailsService},

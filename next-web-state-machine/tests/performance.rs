@@ -106,7 +106,10 @@ fn cycle_machine(
             timed_transition(1, 2, period),
             timed_transition(2, 1, period),
         ],
-        None => vec![TransitionData::new(1, 2, 100), TransitionData::new(2, 1, 100)],
+        None => vec![
+            TransitionData::new(1, 2, 100),
+            TransitionData::new(2, 1, 100),
+        ],
     };
 
     let model = DefaultStateMachineModel::new(
@@ -169,7 +172,12 @@ fn performance_matrix() {
     run("async actions, current thread", async_action(), true, false);
     run("sync actions, four workers", sync_action(), false, false);
     run("async actions, four workers", async_action(), false, false);
-    run("concurrent senders, four tasks", async_action(), false, true);
+    run(
+        "concurrent senders, four tasks",
+        async_action(),
+        false,
+        true,
+    );
     denied_events();
     timer_driven();
 }

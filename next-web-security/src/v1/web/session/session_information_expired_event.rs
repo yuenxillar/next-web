@@ -1,8 +1,8 @@
 use next_web_context::EventAttributes;
 use next_web_core::{
     http::{
-        filter::{HttpFilterChain, HttpFilterChainShare},
         HttpRequest, HttpResponse,
+        filter::{HttpFilterChain, HttpFilterChainShare},
     },
     http::{HttpRequestShare, HttpResponseShare},
 };

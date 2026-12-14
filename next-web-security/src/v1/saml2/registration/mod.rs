@@ -10,9 +10,7 @@ mod relying_party_registration;
 mod relying_party_registration_repository;
 mod saml2_message_binding;
 
-pub use relying_party_registration::{
-    RelyingPartyRegistration, RelyingPartyRegistrationBuilder,
-};
+pub use relying_party_registration::{RelyingPartyRegistration, RelyingPartyRegistrationBuilder};
 pub use relying_party_registration_repository::{
     InMemoryRelyingPartyRegistrationRepository, RelyingPartyRegistrationRepository,
 };

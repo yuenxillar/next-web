@@ -1,28 +1,27 @@
 use std::{any::TypeId, collections::HashSet, sync::Arc};
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     error::BoxError,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
-use tracing::{debug, enabled, trace, Level};
+use tracing::{Level, debug, enabled, trace};
 
 use crate::{
     authentication::{
-        authentication_details_source::AuthenticationDetailsSource, AnonymousAuthenticationToken,
+        AnonymousAuthenticationToken, authentication_details_source::AuthenticationDetailsSource,
     },
     authorization::AuthenticationManager,
     core::{
-        context::{SecurityContextHolder, SecurityContextHolderStrategy},
         Authentication, AuthenticationError,
+        context::{SecurityContextHolder, SecurityContextHolderStrategy},
     },
     web::{
         authentication::{
-            www::BasicAuthenticationConverter, AuthenticationConverter, RememberMeServices,
+            AuthenticationConverter, RememberMeServices, www::BasicAuthenticationConverter,
         },
         authentication_entry_point::AuthenticationEntryPoint,
         context::{RequestAttributeSecurityContextRepository, SecurityContextRepository},
@@ -303,7 +302,9 @@ impl HttpFilter for BasicAuthenticationFilter {
         let auth_request = match self.authentication_converter.convert(request)? {
             Some(auth_request) => auth_request,
             None => {
-                trace!("Did not process authentication request since failed to find username and password in Basic Authorization header");
+                trace!(
+                    "Did not process authentication request since failed to find username and password in Basic Authorization header"
+                );
                 return filter_chain.do_filter(request, response).await;
             }
         };

@@ -83,9 +83,7 @@ impl AuthenticationError {
             Self::ExcessiveAttempts => {
                 "The account is locked after too many failed attempts.".to_string()
             }
-            Self::ConcurrentAccess => {
-                "The account is used by too many logins at once.".to_string()
-            }
+            Self::ConcurrentAccess => "The account is used by too many logins at once.".to_string(),
             Self::UnknownAccount => "No account of any realm matches the token.".to_string(),
             Self::Unknown => "No realm knows the token that was submitted.".to_string(),
             Self::NotImplemented(message) | Self::Custom(message) | Self::Session(message) => {
@@ -169,9 +167,20 @@ mod tests {
     fn the_two_unknown_cases_are_different() {
         // `Unknown` is a token no realm reads; `UnknownAccount` is a token a
         // realm read and knows no account for.
-        assert_ne!(AuthenticationError::Unknown, AuthenticationError::UnknownAccount);
-        assert!(!AuthenticationError::Unknown.message().contains("account of any realm"));
-        assert!(AuthenticationError::UnknownAccount.message().contains("account"));
+        assert_ne!(
+            AuthenticationError::Unknown,
+            AuthenticationError::UnknownAccount
+        );
+        assert!(
+            !AuthenticationError::Unknown
+                .message()
+                .contains("account of any realm")
+        );
+        assert!(
+            AuthenticationError::UnknownAccount
+                .message()
+                .contains("account")
+        );
     }
 }
 

@@ -102,7 +102,7 @@ pub trait MutableAcl: Acl {
     );
 
     fn update_ace(&mut self, ace_index: usize, permission: &dyn Permission)
-        -> Result<(), AclError>;
+    -> Result<(), AclError>;
 
     fn delete_ace(&mut self, ace_index: usize) -> Result<(), AclError>;
 }

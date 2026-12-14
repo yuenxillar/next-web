@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use next_web_core::security::{install_current_authorities, CurrentAuthorities};
+use next_web_core::security::{CurrentAuthorities, install_current_authorities};
 
 use crate::core::context::SecurityContextHolder;
 

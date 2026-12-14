@@ -113,6 +113,9 @@ mod tests {
         assert!(!error.is_timeout());
         assert!(error.inner_error().is_none());
         assert!(error.to_string().contains("task 7 panicked"));
-        assert_eq!(error.source().map(ToString::to_string), Some("call ended without a result: task 7 panicked".to_owned()));
+        assert_eq!(
+            error.source().map(ToString::to_string),
+            Some("call ended without a result: task 7 panicked".to_owned())
+        );
     }
 }

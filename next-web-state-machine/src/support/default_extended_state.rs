@@ -60,10 +60,7 @@ impl ExtendedState for DefaultExtendedState {
         }
     }
 
-    fn set_extended_state_change_listener(
-        &self,
-        listener: Arc<dyn ExtendedStateChangeListener>,
-    ) {
+    fn set_extended_state_change_listener(&self, listener: Arc<dyn ExtendedStateChangeListener>) {
         if let Ok(mut current) = self.listener.write() {
             *current = Some(listener);
         }

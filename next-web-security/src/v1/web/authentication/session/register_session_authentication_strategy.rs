@@ -6,7 +6,7 @@ use next_web_core::{
 };
 
 use crate::{
-    core::{session::SessionRegistry, Authentication, AuthenticationError},
+    core::{Authentication, AuthenticationError, session::SessionRegistry},
     web::authentication::session::SessionAuthenticationStrategy,
 };
 

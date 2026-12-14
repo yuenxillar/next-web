@@ -14,8 +14,8 @@
 //! inventory can hold.
 
 use proc_macro::TokenStream;
-use quote::{ToTokens, quote};
-use syn::{Expr, ExprLit, ItemImpl, Lit, Type, parse_macro_input};
+use quote::{quote, ToTokens};
+use syn::{parse_macro_input, Expr, ExprLit, ItemImpl, Lit, Type};
 
 /// The arguments of the attribute.
 #[derive(Default)]
@@ -82,7 +82,8 @@ fn expand(block: &ItemImpl, attr: TokenStream) -> syn::Result<proc_macro2::Token
 
 /// Parses the `name` argument of the attribute.
 fn arguments(attr: TokenStream) -> syn::Result<Arguments> {
-    let parser = syn::punctuated::Punctuated::<syn::MetaNameValue, syn::Token![,]>::parse_terminated;
+    let parser =
+        syn::punctuated::Punctuated::<syn::MetaNameValue, syn::Token![,]>::parse_terminated;
     let entries = syn::parse::Parser::parse(parser, attr)?;
 
     let mut arguments = Arguments::default();

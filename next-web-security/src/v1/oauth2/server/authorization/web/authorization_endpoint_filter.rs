@@ -3,37 +3,37 @@
 use std::{collections::HashMap, sync::Arc};
 
 use next_web_core::{
+    Named,
     any::AnyValue,
     async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpMethod, HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 
 use super::{
     super::{
         authorization::{
-            OAuth2Authorization, AUTHORIZATION_CODE_ATTRIBUTE, CODE_CHALLENGE_ATTRIBUTE,
-            CODE_CHALLENGE_METHOD_ATTRIBUTE, NONCE_ATTRIBUTE, REDIRECT_URI_ATTRIBUTE,
-            SCOPES_ATTRIBUTE, STATE_ATTRIBUTE,
+            AUTHORIZATION_CODE_ATTRIBUTE, CODE_CHALLENGE_ATTRIBUTE,
+            CODE_CHALLENGE_METHOD_ATTRIBUTE, NONCE_ATTRIBUTE, OAuth2Authorization,
+            REDIRECT_URI_ATTRIBUTE, SCOPES_ATTRIBUTE, STATE_ATTRIBUTE,
         },
         client::{AuthorizationGrantType, RegisteredClient},
         client_authentication::{
-            form_parameter, form_parameter_map, PUSHED_AUTHORIZATION_REQUEST_ATTRIBUTE,
+            PUSHED_AUTHORIZATION_REQUEST_ATTRIBUTE, form_parameter, form_parameter_map,
         },
         consent::OAuth2AuthorizationConsent,
         context::AuthorizationServerContext,
         error::OAuth2Error,
-        token::{now, OAuth2TokenType},
+        token::{OAuth2TokenType, now},
     },
     support::{error_response, resource_owner_required, send_redirect},
 };
 use crate::{
     authentication::AuthenticationTrustResolverImpl,
     authorization::AuthenticationTrustResolver,
-    core::{context::SecurityContextHolder, Authentication},
+    core::{Authentication, context::SecurityContextHolder},
 };
 
 /// Serves the authorization endpoint of the authorization server.
@@ -129,7 +129,7 @@ impl AuthorizationEndpointFilter {
                     &redirect_uri,
                     error,
                     state.as_deref(),
-                )
+                );
             }
         };
         let proof_key = match self.proof_key(request, &registered_client) {
@@ -141,7 +141,7 @@ impl AuthorizationEndpointFilter {
                     &redirect_uri,
                     error,
                     state.as_deref(),
-                )
+                );
             }
         };
 

@@ -857,10 +857,12 @@ impl Subject for DelegatingSubject {
             // response, and a plain subject has neither.
             let _ = (_req, _resp);
 
-            Err("A `DelegatingSubject` of a web build cannot log out: the logout of this build \
+            Err(
+                "A `DelegatingSubject` of a web build cannot log out: the logout of this build \
                  drops the session cookie in the response of the call. Build the subject with \
                  `DefaultWebSecurityManager`, which builds a `WebDelegatingSubject`."
-                .into())
+                    .into(),
+            )
         }
     }
 

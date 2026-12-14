@@ -1,20 +1,20 @@
 #![allow(dead_code)]
 
 use std::sync::{
-    atomic::{AtomicUsize, Ordering},
     Arc,
+    atomic::{AtomicUsize, Ordering},
 };
 
 use next_web_core::{
+    Named,
     any::AnyValue,
     async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
-use tracing::{event, field, span, Instrument, Level, Span};
+use tracing::{Instrument, Level, Span, event, field, span};
 
 use crate::web::FilterChainDecorator;
 
@@ -733,9 +733,11 @@ mod tests {
         );
 
         let key_values = convention.low_cardinality_key_values(&context);
-        assert!(key_values
-            .iter()
-            .any(|(key, _)| key == "next.security.filterchain.size"));
+        assert!(
+            key_values
+                .iter()
+                .any(|(key, _)| key == "next.security.filterchain.size")
+        );
         assert!(key_values.iter().any(|(_, value)| value == "CsrfFilter"));
     }
 }

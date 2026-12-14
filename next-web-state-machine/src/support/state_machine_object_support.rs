@@ -122,11 +122,12 @@ where
         self.state_listener.state_context(state_context);
 
         if self.context_events_enabled
-            && let Some(publisher) = self.state_machine_event_publisher.as_ref() {
-                {
-                    publisher.publish_state_changed(self, source, target).await;
-                }
+            && let Some(publisher) = self.state_machine_event_publisher.as_ref()
+        {
+            {
+                publisher.publish_state_changed(self, source, target).await;
             }
+        }
 
         // warn!("Error during notify_state_changed: {}", e);
     }
@@ -148,9 +149,10 @@ where
         self.state_listener.state_context(state_context);
 
         if self.context_events_enabled
-            && let Some(publisher) = self.state_machine_event_publisher.as_ref() {
-                publisher.publish_state_entered(self, target).await;
-            }
+            && let Some(publisher) = self.state_machine_event_publisher.as_ref()
+        {
+            publisher.publish_state_entered(self, target).await;
+        }
 
         // warn!("Error during notify_state_entered: {}", e);
     }
@@ -172,9 +174,10 @@ where
         self.state_listener.state_context(state_context);
 
         if self.context_events_enabled
-            && let Some(publisher) = self.state_machine_event_publisher.as_ref() {
-                publisher.publish_state_exited(self, source).await;
-            }
+            && let Some(publisher) = self.state_machine_event_publisher.as_ref()
+        {
+            publisher.publish_state_exited(self, source).await;
+        }
 
         // warn!("Error during notify_state_exited: {}", e);
     }
@@ -196,9 +199,10 @@ where
         self.state_listener.state_context(state_context);
 
         if self.context_events_enabled
-            && let Some(publisher) = self.state_machine_event_publisher.as_ref() {
-                publisher.publish_event_not_accepted(self, message).await;
-            }
+            && let Some(publisher) = self.state_machine_event_publisher.as_ref()
+        {
+            publisher.publish_event_not_accepted(self, message).await;
+        }
 
         // warn!("Error during notify_event_not_accepted: {}", e);
     }
@@ -220,9 +224,10 @@ where
         self.state_listener.state_context(state_context);
 
         if self.context_events_enabled
-            && let Some(publisher) = self.state_machine_event_publisher.as_ref() {
-                publisher.publish_transition_start(self, transition).await;
-            }
+            && let Some(publisher) = self.state_machine_event_publisher.as_ref()
+        {
+            publisher.publish_transition_start(self, transition).await;
+        }
 
         // warn!("Error during notify_transition_start: {}", e);
     }
@@ -244,9 +249,10 @@ where
         self.state_listener.state_context(state_context);
 
         if self.context_events_enabled
-            && let Some(publisher) = &self.state_machine_event_publisher {
-                publisher.publish_transition(self, transition).await;
-            }
+            && let Some(publisher) = &self.state_machine_event_publisher
+        {
+            publisher.publish_transition(self, transition).await;
+        }
 
         // warn!("Error during notify_transition: {}", e);
     }
@@ -268,9 +274,10 @@ where
         self.state_listener.state_context(state_context);
 
         if self.context_events_enabled
-            && let Some(publisher) = &self.state_machine_event_publisher {
-                publisher.publish_transition_end(self, transition).await;
-            }
+            && let Some(publisher) = &self.state_machine_event_publisher
+        {
+            publisher.publish_transition_end(self, transition).await;
+        }
 
         // warn!("Error during notify_transition_end: {}", e);
     }
@@ -292,11 +299,12 @@ where
         self.state_listener.state_context(state_context);
 
         if self.context_events_enabled
-            && let Some(publisher) = &self.state_machine_event_publisher {
-                publisher
-                    .publish_state_machine_start(self, state_machine)
-                    .await;
-            }
+            && let Some(publisher) = &self.state_machine_event_publisher
+        {
+            publisher
+                .publish_state_machine_start(self, state_machine)
+                .await;
+        }
 
         // warn!("Error during notify_state_machine_started: {}", e);
     }
@@ -318,11 +326,12 @@ where
         self.state_listener.state_context(state_context);
 
         if self.context_events_enabled
-            && let Some(publisher) = self.state_machine_event_publisher.as_ref() {
-                publisher
-                    .publish_state_machine_stop(self, state_machine)
-                    .await;
-            }
+            && let Some(publisher) = self.state_machine_event_publisher.as_ref()
+        {
+            publisher
+                .publish_state_machine_stop(self, state_machine)
+                .await;
+        }
 
         // warn!("Error during notify_state_machine_stopped: {}", e);
     }
@@ -350,11 +359,12 @@ where
         self.state_listener.state_context(state_context);
 
         if self.context_events_enabled
-            && let Some(publisher) = self.state_machine_event_publisher.as_ref() {
-                publisher
-                    .publish_state_machine_error(self, state_machine, error.as_ref())
-                    .await;
-            }
+            && let Some(publisher) = self.state_machine_event_publisher.as_ref()
+        {
+            publisher
+                .publish_state_machine_error(self, state_machine, error.as_ref())
+                .await;
+        }
 
         // warn!("Error during notify_state_machine_error: {}", e);
     }
@@ -385,11 +395,12 @@ where
         self.state_listener.state_context(state_context);
 
         if self.context_events_enabled
-            && let Some(publisher) = self.state_machine_event_publisher.as_ref() {
-                publisher
-                    .publish_extended_state_changed(self, key, value)
-                    .await;
-            }
+            && let Some(publisher) = self.state_machine_event_publisher.as_ref()
+        {
+            publisher
+                .publish_extended_state_changed(self, key, value)
+                .await;
+        }
 
         // warn!("Error during notify_extended_state_changed: {}", e);
     }

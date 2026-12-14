@@ -17,7 +17,7 @@ pub use media_type_request_matcher::MediaTypeRequestMatcher;
 pub use negated_request_matcher::NegatedRequestMatcher;
 pub use or_request_matcher::OrRequestMatcher;
 pub use path_pattern_request_matcher::{
-    PathPatternRequestMatcher, PathPatternRequestMatcherBuilder, DEFAULT_BUILDER,
+    DEFAULT_BUILDER, PathPatternRequestMatcher, PathPatternRequestMatcherBuilder,
 };
 pub use request_header_request_matcher::RequestHeaderRequestMatcher;
 pub use request_matcher::{MatchResult, RequestMatcher};

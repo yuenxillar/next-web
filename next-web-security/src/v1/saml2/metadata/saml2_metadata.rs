@@ -215,8 +215,8 @@ fn escape_xml(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use crate::saml2::registration::{RelyingPartyRegistration, Saml2MessageBinding};
     use crate::saml2::metadata::Saml2Metadata;
+    use crate::saml2::registration::{RelyingPartyRegistration, Saml2MessageBinding};
 
     /// Returns the registration the assertions are made against.
     fn registration() -> RelyingPartyRegistration {
@@ -224,9 +224,7 @@ mod tests {
             .entity_id("rp-entity-id")
             .assertion_consumer_service_location("https://rp.example.org/acs")
             .single_logout_service_location("https://rp.example.org/logout/saml2/request")
-            .single_logout_service_response_location(
-                "https://rp.example.org/logout/saml2/response",
-            )
+            .single_logout_service_response_location("https://rp.example.org/logout/saml2/response")
             .signing_certificate(
                 "-----BEGIN CERTIFICATE-----\n\
                  MIICgTCCAeoCCQCuVzyqFgMSyDANBgkqhkiG9w0BAQsFADCBhDELMAkGA1UEBh\n\
@@ -263,8 +261,7 @@ mod tests {
     fn the_base_url_and_registration_id_placeholders_are_resolved() {
         let registration = RelyingPartyRegistration::with_registration_id("okta").build();
 
-        let metadata =
-            Saml2Metadata::default().resolve(&registration, "http://localhost:8080");
+        let metadata = Saml2Metadata::default().resolve(&registration, "http://localhost:8080");
 
         assert!(
             metadata.contains(
@@ -273,9 +270,7 @@ mod tests {
             "metadata was: {metadata}"
         );
         assert!(
-            metadata.contains(
-                r#"Location="http://localhost:8080/login/saml2/sso/okta" index="1""#
-            ),
+            metadata.contains(r#"Location="http://localhost:8080/login/saml2/sso/okta" index="1""#),
             "metadata was: {metadata}"
         );
     }
@@ -286,11 +281,16 @@ mod tests {
             .entity_id("rp-entity-id")
             .build();
 
-        let metadata =
-            Saml2Metadata::default().resolve(&registration, "https://sp.example.org");
+        let metadata = Saml2Metadata::default().resolve(&registration, "https://sp.example.org");
 
-        assert!(!metadata.contains("SingleLogoutService"), "metadata was: {metadata}");
-        assert!(!metadata.contains("ResponseLocation"), "metadata was: {metadata}");
+        assert!(
+            !metadata.contains("SingleLogoutService"),
+            "metadata was: {metadata}"
+        );
+        assert!(
+            !metadata.contains("ResponseLocation"),
+            "metadata was: {metadata}"
+        );
     }
 
     #[test]
@@ -313,8 +313,7 @@ mod tests {
             .assertion_consumer_service_binding(Saml2MessageBinding::Redirect)
             .build();
 
-        let metadata =
-            Saml2Metadata::default().resolve(&registration, "https://sp.example.org");
+        let metadata = Saml2Metadata::default().resolve(&registration, "https://sp.example.org");
 
         assert!(
             metadata.contains(
@@ -346,11 +345,16 @@ mod tests {
             .entity_id("rp-entity-id")
             .build();
 
-        let metadata =
-            Saml2Metadata::default().resolve(&registration, "https://sp.example.org");
+        let metadata = Saml2Metadata::default().resolve(&registration, "https://sp.example.org");
 
-        assert!(!metadata.contains("KeyDescriptor"), "metadata was: {metadata}");
-        assert!(!metadata.contains("X509Certificate"), "metadata was: {metadata}");
+        assert!(
+            !metadata.contains("KeyDescriptor"),
+            "metadata was: {metadata}"
+        );
+        assert!(
+            !metadata.contains("X509Certificate"),
+            "metadata was: {metadata}"
+        );
     }
 
     #[test]
@@ -360,8 +364,7 @@ mod tests {
             .name_id_format("urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress")
             .build();
 
-        let metadata =
-            Saml2Metadata::default().resolve(&registration, "https://sp.example.org");
+        let metadata = Saml2Metadata::default().resolve(&registration, "https://sp.example.org");
 
         assert!(
             metadata.contains(
@@ -373,13 +376,17 @@ mod tests {
 
     #[test]
     fn a_single_registration_is_not_wrapped_in_an_entities_descriptor() {
-        let metadata = Saml2Metadata::default().resolve_all(
-            &[registration()],
-            "https://sp.example.org",
-        );
+        let metadata =
+            Saml2Metadata::default().resolve_all(&[registration()], "https://sp.example.org");
 
-        assert!(metadata.contains("<md:EntityDescriptor"), "metadata was: {metadata}");
-        assert!(!metadata.contains("<md:EntitiesDescriptor"), "metadata was: {metadata}");
+        assert!(
+            metadata.contains("<md:EntityDescriptor"),
+            "metadata was: {metadata}"
+        );
+        assert!(
+            !metadata.contains("<md:EntitiesDescriptor"),
+            "metadata was: {metadata}"
+        );
     }
 
     #[test]
@@ -388,10 +395,8 @@ mod tests {
             .entity_id("two")
             .build();
 
-        let metadata = Saml2Metadata::default().resolve_all(
-            &[registration(), second],
-            "https://sp.example.org",
-        );
+        let metadata = Saml2Metadata::default()
+            .resolve_all(&[registration(), second], "https://sp.example.org");
 
         assert!(
             metadata.contains(
@@ -403,7 +408,10 @@ mod tests {
             metadata.contains(r#"entityID="rp-entity-id""#),
             "metadata was: {metadata}"
         );
-        assert!(metadata.contains(r#"entityID="two""#), "metadata was: {metadata}");
+        assert!(
+            metadata.contains(r#"entityID="two""#),
+            "metadata was: {metadata}"
+        );
     }
 
     #[test]
@@ -412,8 +420,7 @@ mod tests {
             .entity_id(r#"rp-entity-id&"quoted""#)
             .build();
 
-        let metadata =
-            Saml2Metadata::default().resolve(&registration, "https://sp.example.org");
+        let metadata = Saml2Metadata::default().resolve(&registration, "https://sp.example.org");
 
         assert!(
             metadata.contains(r#"entityID="rp-entity-id&amp;&quot;quoted&quot;""#),

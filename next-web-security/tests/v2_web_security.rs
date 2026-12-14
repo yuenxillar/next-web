@@ -53,8 +53,7 @@ use next_web_security::{
     requires_permissions, requires_roles,
     web::{
         config::default_filter_chain_definition::DefaultFilterChainDefinition,
-        extract::CurrentSubject,
-        filter::csrf_filter::CsrfFilter,
+        extract::CurrentSubject, filter::csrf_filter::CsrfFilter,
     },
 };
 use reqwest::{Client, StatusCode, redirect::Policy};

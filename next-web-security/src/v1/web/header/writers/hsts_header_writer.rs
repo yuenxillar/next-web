@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use tracing::{enabled, trace, Level};
+use tracing::{Level, enabled, trace};
 
 use crate::web::{header::HeaderWriter, util::matcher::RequestMatcher};
 

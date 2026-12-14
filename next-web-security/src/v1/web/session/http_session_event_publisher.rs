@@ -65,7 +65,8 @@ impl HttpSessionEventPublisher {
 
 impl std::fmt::Debug for HttpSessionEventPublisher {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("HttpSessionEventPublisher").finish_non_exhaustive()
+        f.debug_struct("HttpSessionEventPublisher")
+            .finish_non_exhaustive()
     }
 }
 
@@ -188,9 +189,7 @@ mod tests {
 
     /// Returns a session of the tests.
     fn session(id: &str) -> Arc<dyn HttpSession> {
-        Arc::new(TestSession {
-            id: id.to_owned(),
-        })
+        Arc::new(TestSession { id: id.to_owned() })
     }
 
     #[test]

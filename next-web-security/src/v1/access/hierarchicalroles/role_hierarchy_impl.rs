@@ -9,7 +9,7 @@ use crate::{
     access::hierarchicalroles::{
         cycle_in_role_hierarchy_error::CycleInRoleHierarchyError, role_hierarchy::RoleHierarchy,
     },
-    core::{authority::SimpleGrantedAuthority, GrantedAuthority},
+    core::{GrantedAuthority, authority::SimpleGrantedAuthority},
 };
 
 /// This struct defines a role hierarchy for use with various access checking components.
@@ -67,9 +67,9 @@ impl RoleHierarchyImpl {
                 let higher = pair[0].to_string();
                 let lower = pair[1].to_string();
                 debug!(
-                               "build_roles_reachable_in_one_step_map - From role {} one can reach role {} in one step",
-                               higher, lower
-                           );
+                    "build_roles_reachable_in_one_step_map - From role {} one can reach role {} in one step",
+                    higher, lower
+                );
                 roles_reachable_in_one_or_more_steps_map
                     .entry(higher)
                     .or_default()

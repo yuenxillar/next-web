@@ -50,11 +50,10 @@ use std::{
 
 use next_web_context::{
     APPLICATION_ENVIRONMENT_SINGLETON_NAME, APPLICATION_EVENT_MULTICASTER_SINGLETON_NAME,
-    APPLICATION_EVENT_PUBLISHER_SINGLETON_NAME,
-    ApplicationContext, ApplicationContextExt, ApplicationEvent, ApplicationEventPublisher,
-    ApplicationListener, Definition, DynProvider, EagerCreateFunction, InstanceClone, Locale,
-    MESSAGE_SOURCE_SINGLETON_NAME, MessageSource, MessageSourceResolvable, NoSuchMessageError,
-    RESOURCE_LOADER_SINGLETON_NAME, Scope,
+    APPLICATION_EVENT_PUBLISHER_SINGLETON_NAME, ApplicationContext, ApplicationContextExt,
+    ApplicationEvent, ApplicationEventPublisher, ApplicationListener, Definition, DynProvider,
+    EagerCreateFunction, InstanceClone, Locale, MESSAGE_SOURCE_SINGLETON_NAME, MessageSource,
+    MessageSourceResolvable, NoSuchMessageError, RESOURCE_LOADER_SINGLETON_NAME, Scope,
     event::{ApplicationEventMulticaster, DefaultApplicationEventMulticaster},
 };
 use next_web_core::{
@@ -512,10 +511,9 @@ impl DefaultApplicationContext {
         // provider of the application contributes the multicaster of the
         // application, and the context creates it here so that the events of the
         // refresh itself reach it.
-        let installed = self
-            .resolve_option_with_name::<Arc<dyn ApplicationEventMulticaster>>(
-                APPLICATION_EVENT_MULTICASTER_SINGLETON_NAME,
-            );
+        let installed = self.resolve_option_with_name::<Arc<dyn ApplicationEventMulticaster>>(
+            APPLICATION_EVENT_MULTICASTER_SINGLETON_NAME,
+        );
 
         let event_multicaster = match installed {
             Some(event_multicaster) => {
@@ -615,10 +613,7 @@ impl DefaultApplicationContext {
                     event_multicaster: Arc::clone(multicaster),
                     parent: self.parent.clone(),
                 });
-            self.insert_singleton_with_name(
-                publisher,
-                APPLICATION_EVENT_PUBLISHER_SINGLETON_NAME,
-            );
+            self.insert_singleton_with_name(publisher, APPLICATION_EVENT_PUBLISHER_SINGLETON_NAME);
         }
 
         Ok(())

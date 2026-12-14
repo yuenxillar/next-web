@@ -53,10 +53,7 @@ impl<S, E> DefaultStateMachineSecurityInterceptor<S, E> {
     /// # Arguments
     /// * `event_rule` - the rule applied to events
     /// * `transition_rule` - the rule applied to transitions
-    pub fn new(
-        event_rule: Option<SecurityRule>,
-        transition_rule: Option<SecurityRule>,
-    ) -> Self {
+    pub fn new(event_rule: Option<SecurityRule>, transition_rule: Option<SecurityRule>) -> Self {
         Self {
             event_rule,
             transition_rule,
@@ -140,7 +137,10 @@ where
                 .map(authorities_of_authentication)
                 .unwrap_or_default();
 
-            return if rule.comparison_type().evaluate_access(required, &authorities) {
+            return if rule
+                .comparison_type()
+                .evaluate_access(required, &authorities)
+            {
                 Ok(())
             } else {
                 Err(state_machine_error(

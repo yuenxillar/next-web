@@ -38,8 +38,8 @@ use std::{
     sync::{Arc, LazyLock},
 };
 
-use next_web_core::http::{HttpRequest, HttpResponse};
 use next_web_core::Regex;
+use next_web_core::http::{HttpRequest, HttpResponse};
 
 use crate::web::firewall::request_rejected_error::RequestRejectedError;
 
@@ -800,9 +800,8 @@ mod tests {
     use axum::{body::Body, extract::Request, http::header::HOST};
 
     use super::{
-        contains_only_printable_ascii_characters, is_assigned_and_not_iso_control,
-        is_assigned_and_not_iso_control_or_tab, is_normalized, StrictHttpFirewall,
-        ALLOWED_PARAMETER_VALUES,
+        ALLOWED_PARAMETER_VALUES, StrictHttpFirewall, contains_only_printable_ascii_characters,
+        is_assigned_and_not_iso_control, is_assigned_and_not_iso_control_or_tab, is_normalized,
     };
     use crate::web::firewall::http_firewall::HttpFirewall;
 
@@ -877,12 +876,16 @@ mod tests {
     #[test]
     fn url_encoded_period_and_percent_can_be_allowed() {
         let mut firewall = StrictHttpFirewall::default();
-        assert!(firewall
-            .validate_request(&request("GET", "/a%2eb"))
-            .is_err());
-        assert!(firewall
-            .validate_request(&request("GET", "/a%25b"))
-            .is_err());
+        assert!(
+            firewall
+                .validate_request(&request("GET", "/a%2eb"))
+                .is_err()
+        );
+        assert!(
+            firewall
+                .validate_request(&request("GET", "/a%25b"))
+                .is_err()
+        );
 
         firewall.set_allow_url_encoded_period(true);
         firewall
@@ -944,9 +947,11 @@ mod tests {
             .unwrap();
         assert!(firewall.validate_request(&blocked_header).is_err());
 
-        assert!(firewall
-            .validate_request(&request("GET", "/?secret=1"))
-            .is_err());
+        assert!(
+            firewall
+                .validate_request(&request("GET", "/?secret=1"))
+                .is_err()
+        );
         firewall
             .validate_request(&request("GET", "/?name=1"))
             .unwrap();

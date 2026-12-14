@@ -440,7 +440,8 @@ impl SockJsSession {
     /// cache for the next poll and the newest frames are the ones a client that
     /// comes back can still use.
     pub fn set_queue_capacity(&self, capacity: usize) {
-        self.queue_capacity.store(capacity.max(1), Ordering::Relaxed);
+        self.queue_capacity
+            .store(capacity.max(1), Ordering::Relaxed);
     }
 
     /// Returns how many frames have been dropped because the queue was full.
@@ -735,7 +736,10 @@ mod tests {
         assert_eq!(session.dropped_message_count(), 3);
         assert_eq!(
             session.drain_messages().await,
-            vec!["a[\"message-3\"]".to_string(), "a[\"message-4\"]".to_string()]
+            vec![
+                "a[\"message-3\"]".to_string(),
+                "a[\"message-4\"]".to_string()
+            ]
         );
     }
 
@@ -911,7 +915,10 @@ mod tests {
 
         // And nothing vanished: what the receivers took plus what is left is
         // everything that was sent.
-        assert_eq!(delivered.len() + session.queued_message_count().await, FRAMES);
+        assert_eq!(
+            delivered.len() + session.queued_message_count().await,
+            FRAMES
+        );
     }
 
     /// Sends from `on_open`, so the pump has to keep up with a producer rather
@@ -963,11 +970,12 @@ mod tests {
         // Above the delivery queue's cap too, so a count short of the total can
         // only mean the pump lost something.
         session.set_queue_capacity(MESSAGES * 2);
-        session.set_websocket_handler(Arc::new(BurstHandler {
-            messages: MESSAGES,
-        }));
+        session.set_websocket_handler(Arc::new(BurstHandler { messages: MESSAGES }));
 
-        session.ensure_handler().await.expect("the handler is opened");
+        session
+            .ensure_handler()
+            .await
+            .expect("the handler is opened");
 
         // The pump forwards asynchronously, so let the queue settle.
         let mut queued = 0;

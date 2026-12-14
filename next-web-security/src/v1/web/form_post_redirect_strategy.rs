@@ -2,8 +2,8 @@
 
 use std::borrow::Cow;
 
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use next_web_core::http::HttpRequest;
 use next_web_core::http::HttpResponse;
 use next_web_core::{error::BoxError, util::HtmlUtils};
@@ -11,7 +11,7 @@ use rand::RngCore;
 use std::fmt::Write;
 
 use crate::web::RedirectStrategy;
-use next_web_core::http::{header::CONTENT_TYPE, StatusCode, Uri};
+use next_web_core::http::{StatusCode, Uri, header::CONTENT_TYPE};
 use next_web_core::util::form_urlencoded;
 
 /// Content-Security-Policy header name.

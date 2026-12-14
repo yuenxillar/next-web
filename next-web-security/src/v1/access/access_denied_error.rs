@@ -49,12 +49,14 @@ impl AccessDeniedError {
                 let header_name = &expected_access_token.1;
 
                 Cow::Owned(format!(
-                      "Invalid CSRF Token '{}' was found on the request parameter '{}' or header '{}'.",
-                      actual_access_token
-                          .as_ref()
-                          .map(|token| token.as_str())
-                          .unwrap_or_default(), param_name, header_name
-                  ))
+                    "Invalid CSRF Token '{}' was found on the request parameter '{}' or header '{}'.",
+                    actual_access_token
+                        .as_ref()
+                        .map(|token| token.as_str())
+                        .unwrap_or_default(),
+                    param_name,
+                    header_name
+                ))
             }
             Self::MissingCsrfToken => Cow::Borrowed(
                 "Could not verify the provided CSRF token because no token was found to compare.",

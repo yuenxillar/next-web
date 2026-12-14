@@ -1,7 +1,7 @@
 use crate::{
     authentication::{
-        authentication_details_source::AuthenticationDetailsSource,
         UsernamePasswordAuthenticationToken,
+        authentication_details_source::AuthenticationDetailsSource,
     },
     core::{Authentication, AuthenticationError, AuthenticationErrorKind},
     web::authentication::{AuthenticationConverter, WebAuthenticationDetailsSource},

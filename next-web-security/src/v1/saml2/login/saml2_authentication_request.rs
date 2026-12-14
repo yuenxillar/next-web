@@ -2,7 +2,7 @@ use std::io::Write;
 
 use base64::Engine;
 use chrono::Utc;
-use flate2::{write::DeflateEncoder, Compression};
+use flate2::{Compression, write::DeflateEncoder};
 
 use crate::saml2::{
     error::{Saml2Error, Saml2ErrorKind},
@@ -49,7 +49,11 @@ impl Saml2AuthenticationRequest {
         };
 
         Ok(Self {
-            id: format!("_{:016x}{:016x}", rand::random::<u64>(), rand::random::<u64>()),
+            id: format!(
+                "_{:016x}{:016x}",
+                rand::random::<u64>(),
+                rand::random::<u64>()
+            ),
             issue_instant: Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
             destination: resolve_placeholders(destination, registration, base_url),
             issuer: resolve_placeholders(registration.entity_id(), registration, base_url),
@@ -152,15 +156,18 @@ mod tests {
         query.split('&').find_map(|pair| {
             let (key, value) = pair.split_once('=')?;
 
-            (key == name).then(|| urlencoding::decode(value).ok().map(|value| value.into_owned()))?
+            (key == name).then(|| {
+                urlencoding::decode(value)
+                    .ok()
+                    .map(|value| value.into_owned())
+            })?
         })
     }
 
     #[test]
     fn the_request_carries_the_service_provider() {
-        let request =
-            Saml2AuthenticationRequest::create(&registration(), "https://sp.example.org")
-                .expect("the registration is complete");
+        let request = Saml2AuthenticationRequest::create(&registration(), "https://sp.example.org")
+            .expect("the registration is complete");
 
         let xml = request.to_xml();
 
@@ -187,13 +194,10 @@ mod tests {
 
     #[test]
     fn the_redirect_url_carries_the_deflated_request() {
-        let request =
-            Saml2AuthenticationRequest::create(&registration(), "https://sp.example.org")
-                .expect("the registration is complete");
+        let request = Saml2AuthenticationRequest::create(&registration(), "https://sp.example.org")
+            .expect("the registration is complete");
 
-        let url = request
-            .to_redirect_url(None)
-            .expect("the request encodes");
+        let url = request.to_redirect_url(None).expect("the request encodes");
         let encoded = query_value(&url, "SAMLRequest").expect("the request is in the query");
         let deflated = base64::engine::general_purpose::STANDARD
             .decode(encoded)
@@ -203,15 +207,17 @@ mod tests {
             .read_to_string(&mut xml)
             .expect("the request is deflated");
 
-        assert!(url.starts_with("https://idp.example.org/sso?SAMLRequest="), "url was: {url}");
+        assert!(
+            url.starts_with("https://idp.example.org/sso?SAMLRequest="),
+            "url was: {url}"
+        );
         assert_eq!(xml, request.to_xml());
     }
 
     #[test]
     fn the_redirect_url_carries_the_relay_state() {
-        let request =
-            Saml2AuthenticationRequest::create(&registration(), "https://sp.example.org")
-                .expect("the registration is complete");
+        let request = Saml2AuthenticationRequest::create(&registration(), "https://sp.example.org")
+            .expect("the registration is complete");
 
         let url = request
             .to_redirect_url(Some("/protected page"))

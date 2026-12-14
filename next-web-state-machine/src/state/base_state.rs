@@ -368,13 +368,17 @@ where
         for action in &self.state_actions {
             let started = std::time::Instant::now();
             let result = match self.resolve_state_action_timeout(context) {
-                Some(timeout) => if let Ok(result) = tokio::time::timeout(timeout, action(context)).await { result } else {
-                    warn!(
-                        timeout_ms = timeout.as_millis(),
-                        "state action timed out and was cancelled"
-                    );
-                    continue;
-                },
+                Some(timeout) => {
+                    if let Ok(result) = tokio::time::timeout(timeout, action(context)).await {
+                        result
+                    } else {
+                        warn!(
+                            timeout_ms = timeout.as_millis(),
+                            "state action timed out and was cancelled"
+                        );
+                        continue;
+                    }
+                }
                 None => action(context).await,
             };
 

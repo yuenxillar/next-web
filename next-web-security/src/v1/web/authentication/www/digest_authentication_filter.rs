@@ -3,19 +3,18 @@ use std::sync::Arc;
 use next_web_core::http::StatusCode;
 use next_web_core::util::time::current_time_millis;
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 use tracing::debug;
 
 use crate::authentication::UsernamePasswordAuthenticationToken;
 use crate::core::authority::SimpleGrantedAuthority;
-use crate::core::userdetails::cache::NullUserCache;
 use crate::core::userdetails::UserCache;
+use crate::core::userdetails::cache::NullUserCache;
 use crate::{
     core::{
         context::{SecurityContextHolder, SecurityContextHolderStrategy},
@@ -348,7 +347,7 @@ impl HttpFilter for DigestAuthenticationFilter {
                         "User not found",
                         AuthenticationErrorKind::BadCredentials,
                     ),
-                )
+                );
             }
         };
 

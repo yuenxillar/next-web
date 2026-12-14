@@ -21,4 +21,3 @@ where
 }
 
 clone_trait_object!(RocketmqConfigurer where Self: Send + Sync);
-

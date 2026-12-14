@@ -7,7 +7,7 @@ use std::{
 use next_web_core::async_trait;
 
 use crate::{
-    core::{userdetails::UserDetails, GrantedAuthority},
+    core::{GrantedAuthority, userdetails::UserDetails},
     ldap::userdetails::{
         ldap_granted_authority::LdapGrantedAuthority, ldap_user_details::LdapUserDetails,
     },

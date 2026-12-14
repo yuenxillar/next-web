@@ -199,9 +199,8 @@ async fn demo() -> String {
     concurrency(&mut report).await;
     by_name(&mut report).await;
 
-    report.push_str(
-        "\nDone: five patterns, a stack of two, two fallbacks and the registry form.\n",
-    );
+    report
+        .push_str("\nDone: five patterns, a stack of two, two fallbacks and the registry form.\n");
 
     report
 }

@@ -1,7 +1,7 @@
 use next_web_core::http::StatusCode;
 use next_web_core::{
     error::BoxError,
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
 };
 use tracing::debug;
 

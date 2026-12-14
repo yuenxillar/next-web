@@ -8,8 +8,8 @@
 
 use std::io::Read;
 
-use base64::{engine::general_purpose::STANDARD, Engine};
-use quick_xml::{events::Event, Reader};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use quick_xml::{Reader, events::Event};
 
 use crate::saml2::{
     error::{Saml2Error, Saml2ErrorKind},

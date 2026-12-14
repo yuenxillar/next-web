@@ -4,8 +4,8 @@ use crate::{
     config::{
         security_builder::SecurityBuilder,
         web::{
-            builders::HttpSecurity, configurers::AuthorizeHttpRequestsConfigurer,
-            HttpSecurityBuilder,
+            HttpSecurityBuilder, builders::HttpSecurity,
+            configurers::AuthorizeHttpRequestsConfigurer,
         },
     },
     web::{
@@ -22,7 +22,7 @@ pub struct WebSecurityAutoConfiguration;
 
 #[auto_configuration(after = ["UserDetailsServiceAutoConfiguration"])]
 impl WebSecurityAutoConfiguration {
-    #[provider( conditional = [Self::on_missing_singleton])]
+    #[provider(conditional = [Self::on_missing_singleton])]
     fn path_pattern_request_matcher_builder() -> PathPatternRequestMatcherBuilder {
         PathPatternRequestMatcherBuilder::default()
     }

@@ -5,10 +5,10 @@ use next_web_core::{async_trait, error::BoxError};
 use crate::{
     access::hierarchicalroles::{NullRoleHierarchy, RoleHierarchy},
     authorization::{
-        authority_authorization_decision::AuthorityAuthorizationDecision,
-        authorization_manager::AuthorizationManager, AuthorizationResult,
+        AuthorizationResult, authority_authorization_decision::AuthorityAuthorizationDecision,
+        authorization_manager::AuthorizationManager,
     },
-    core::{authority::AuthorityUtils, Authentication},
+    core::{Authentication, authority::AuthorityUtils},
 };
 
 /// An AuthorizationManager that determines if the current user is authorized by evaluating if the

@@ -17,7 +17,7 @@ use super::{
     attestation::AttestationObject,
     authenticator_data::AuthenticatorData,
     challenge::{ChallengeRepository, InMemoryChallengeRepository},
-    client_data::{ClientData, CREATE, GET},
+    client_data::{CREATE, ClientData, GET},
     cose::CosePublicKey,
     credential::{Credential, InMemoryUserCredentialRepository, UserCredentialRepository},
     error::{WebAuthnError, WebAuthnErrorKind},
@@ -319,11 +319,7 @@ impl WebAuthnManager {
     }
 
     /// Checks the ceremony and the origin of the client data.
-    fn check_client_data(
-        &self,
-        client_data: &ClientData,
-        kind: &str,
-    ) -> Result<(), WebAuthnError> {
+    fn check_client_data(&self, client_data: &ClientData, kind: &str) -> Result<(), WebAuthnError> {
         if self.allowed_origins.is_empty() {
             return Err(WebAuthnError::new(
                 WebAuthnErrorKind::Configuration,
@@ -344,7 +340,10 @@ impl WebAuthnManager {
     /// the ceremony that issued it.
     fn consume_challenge(&self, tag: u8, client_data: &ClientData) -> Result<(), WebAuthnError> {
         let challenge = client_data.challenge_bytes()?;
-        if !self.challenges.consume(&Self::challenge_key(tag, &challenge)) {
+        if !self
+            .challenges
+            .consume(&Self::challenge_key(tag, &challenge))
+        {
             return Err(WebAuthnError::new(
                 WebAuthnErrorKind::Challenge,
                 "the challenge of the ceremony was not issued by this relying party to this \
@@ -361,8 +360,10 @@ impl WebAuthnManager {
         for byte in &mut challenge {
             *byte = rand::random();
         }
-        self.challenges
-            .save(&Self::challenge_key(tag, &challenge), Utc::now() + self.challenge_ttl);
+        self.challenges.save(
+            &Self::challenge_key(tag, &challenge),
+            Utc::now() + self.challenge_ttl,
+        );
 
         challenge.to_vec()
     }
@@ -394,9 +395,9 @@ mod tests {
 
     use super::*;
     use crate::webauthn::test_support::{
-        attestation_object, authenticator_data, authentication_submission, client_data_json,
-        cose_key_of, registration_submission, sign, signing_key,
-        ATTESTED_CREDENTIAL_DATA, USER_PRESENT,
+        ATTESTED_CREDENTIAL_DATA, USER_PRESENT, attestation_object, authentication_submission,
+        authenticator_data, client_data_json, cose_key_of, registration_submission, sign,
+        signing_key,
     };
 
     /// The origin every ceremony of the tests runs on.
@@ -458,8 +459,7 @@ mod tests {
         let key = signing_key();
         let options = manager.create_authentication_options("Max");
         let client_data = client_data_json(GET, options.challenge(), ORIGIN, false);
-        let authenticator_data =
-            authenticator_data(RP_ID, USER_PRESENT, sign_count, None);
+        let authenticator_data = authenticator_data(RP_ID, USER_PRESENT, sign_count, None);
         let mut message = authenticator_data.clone();
         message.extend_from_slice(&sha256(&client_data));
         let signature = sign(&key, &message);
@@ -530,7 +530,12 @@ mod tests {
         );
         let submission = registration_submission(
             b"the-credential",
-            &client_data_json(CREATE, options.challenge(), "https://evil.example.org", false),
+            &client_data_json(
+                CREATE,
+                options.challenge(),
+                "https://evil.example.org",
+                false,
+            ),
             &attestation_object("none", &[], &authenticator_data),
         );
         let request = RegistrationRequest::parse(&submission).expect("the request parses");
@@ -709,7 +714,10 @@ mod tests {
             .expect_err("the user did not take part");
 
         assert_eq!(error.kind(), WebAuthnErrorKind::AuthenticatorData);
-        assert!(error.message().contains("did not take part"), "was: {error}");
+        assert!(
+            error.message().contains("did not take part"),
+            "was: {error}"
+        );
     }
 
     #[test]
@@ -755,8 +763,7 @@ mod tests {
         let key = signing_key();
         let options = manager.create_authentication_options("Max");
         let client_data = client_data_json(GET, options.challenge(), ORIGIN, false);
-        let authenticator_data =
-            authenticator_data(RP_ID, USER_PRESENT | USER_VERIFIED, 1, None);
+        let authenticator_data = authenticator_data(RP_ID, USER_PRESENT | USER_VERIFIED, 1, None);
         let mut message = authenticator_data.clone();
         message.extend_from_slice(&sha256(&client_data));
         let submission = authentication_submission(
@@ -998,9 +1005,8 @@ mod tests {
                 .expect("the signature is a string"),
         );
         signature[10] ^= 0x01;
-        document["response"]["signature"] = serde_json::json!(
-            crate::webauthn::test_support::to_base64_url(&signature)
-        );
+        document["response"]["signature"] =
+            serde_json::json!(crate::webauthn::test_support::to_base64_url(&signature));
         let request = AuthenticationRequest::parse(
             &serde_json::to_vec(&document).expect("the submission serializes"),
         )
@@ -1033,7 +1039,8 @@ mod tests {
         register(&manager, b"the-credential", "Max", 0);
         let key = signing_key();
         let options = manager.create_authentication_options("Max");
-        let client_data = client_data_json(GET, options.challenge(), "https://evil.example.org", false);
+        let client_data =
+            client_data_json(GET, options.challenge(), "https://evil.example.org", false);
         let authenticator_data = authenticator_data(RP_ID, USER_PRESENT, 1, None);
         let mut message = authenticator_data.clone();
         message.extend_from_slice(&sha256(&client_data));

@@ -3,8 +3,8 @@ use std::{
     borrow::Cow,
     fmt,
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     },
 };
 

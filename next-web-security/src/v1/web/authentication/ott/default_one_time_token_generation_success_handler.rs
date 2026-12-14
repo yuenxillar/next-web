@@ -6,8 +6,8 @@ use next_web_core::http::{HttpRequest, HttpResponse};
 use crate::{
     authentication::ott::one_time_token::OneTimeToken,
     web::{
-        authentication::ott::one_time_token_generation_success_handler::OneTimeTokenGenerationSuccessHandler,
         DefaultRedirectStrategy, RedirectStrategy,
+        authentication::ott::one_time_token_generation_success_handler::OneTimeTokenGenerationSuccessHandler,
     },
 };
 

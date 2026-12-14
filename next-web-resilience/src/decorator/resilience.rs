@@ -248,10 +248,7 @@ impl fmt::Debug for Resilience {
             .field("retry", &self.retry.as_ref().map(|retry| retry.name()))
             .field(
                 "circuit_breaker",
-                &self
-                    .circuit_breaker
-                    .as_ref()
-                    .map(|breaker| breaker.name()),
+                &self.circuit_breaker.as_ref().map(|breaker| breaker.name()),
             )
             .field(
                 "rate_limiter",
@@ -392,7 +389,9 @@ mod tests {
             .build();
 
         for _ in 0..2 {
-            let _ = resilience.execute(|| async { Err::<(), _>(failure()) }).await;
+            let _ = resilience
+                .execute(|| async { Err::<(), _>(failure()) })
+                .await;
         }
         assert_eq!(breaker.state(), CircuitBreakerState::Open);
 
@@ -475,7 +474,10 @@ mod tests {
             .build();
 
         // Hold the only permit for the duration of one call.
-        let held = bulkhead.acquire_permission().await.expect("a permit is free");
+        let held = bulkhead
+            .acquire_permission()
+            .await
+            .expect("a permit is free");
 
         let error = resilience
             .execute(|| async { Ok::<_, io::Error>(()) })
@@ -622,7 +624,9 @@ mod tests {
             .build();
 
         // Two failing attempts open the breaker.
-        let _ = resilience.execute(|| async { Err::<(), _>(failure()) }).await;
+        let _ = resilience
+            .execute(|| async { Err::<(), _>(failure()) })
+            .await;
 
         let calls = Arc::new(AtomicU32::new(0));
         let probe = calls.clone();

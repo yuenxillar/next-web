@@ -48,8 +48,8 @@ pub use delegating_authentication_entry_point::{
 };
 pub use forward_authentication_failure_handler::ForwardAuthenticationFailureHandler;
 pub use forward_authentication_success_handler::ForwardAuthenticationSuccessHandler;
-pub use http403_forbidden_entry_point::Http403ForbiddenEntryPoint;
 pub use http_status_entry_point::HttpStatusEntryPoint;
+pub use http403_forbidden_entry_point::Http403ForbiddenEntryPoint;
 pub use login_url_authentication_entry_point::LoginUrlAuthenticationEntryPoint;
 pub use remember_me_authentication_filter::RememberMeAuthenticationFilter;
 pub use remember_me_services::RememberMeServices;

@@ -227,10 +227,7 @@ impl RelyingPartyRegistrationBuilder {
 
     /// Sets the location the asserting party sends a logout response to.
     #[must_use]
-    pub fn single_logout_service_response_location(
-        mut self,
-        location: impl Into<String>,
-    ) -> Self {
+    pub fn single_logout_service_response_location(mut self, location: impl Into<String>) -> Self {
         self.registration.single_logout_service_response_location = Some(location.into());
         self
     }
@@ -299,7 +296,11 @@ impl RelyingPartyRegistrationBuilder {
     /// registration that publishes a logout endpoint publishes where the
     /// response goes as well.
     pub fn build(mut self) -> RelyingPartyRegistration {
-        if self.registration.single_logout_service_response_location.is_none() {
+        if self
+            .registration
+            .single_logout_service_response_location
+            .is_none()
+        {
             self.registration.single_logout_service_response_location =
                 self.registration.single_logout_service_location.clone();
         }

@@ -2,7 +2,7 @@ use from_attr::FromAttr;
 use syn::{parse_quote, Expr, LitStr};
 
 #[derive(FromAttr)]
-#[attribute(idents = [find])]
+#[attribute(idents = [name])]
 pub(crate) struct RequestMappingAttr {
     #[attribute(rename = "method")]
     pub(crate) method_: Option<LitStr>,

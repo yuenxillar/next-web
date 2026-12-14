@@ -7,7 +7,7 @@ use std::{
 
 use super::{
     client::AuthorizationGrantType,
-    token::{now, OAuth2AccessToken, OAuth2RefreshToken, OAuth2TokenType},
+    token::{OAuth2AccessToken, OAuth2RefreshToken, OAuth2TokenType, now},
 };
 
 /// The name of the attribute that holds the authorization code.
@@ -334,10 +334,10 @@ pub fn consume_authorization_code(
 #[cfg(test)]
 mod tests {
     use super::{
-        consume_authorization_code, InMemoryOAuth2AuthorizationService, OAuth2Authorization,
-        OAuth2AuthorizationService, AUTHORIZATION_CODE_ATTRIBUTE, SCOPES_ATTRIBUTE,
+        AUTHORIZATION_CODE_ATTRIBUTE, InMemoryOAuth2AuthorizationService, OAuth2Authorization,
+        OAuth2AuthorizationService, SCOPES_ATTRIBUTE, consume_authorization_code,
     };
-    use crate::oauth2::server::authorization::token::{now, OAuth2AccessToken, OAuth2TokenType};
+    use crate::oauth2::server::authorization::token::{OAuth2AccessToken, OAuth2TokenType, now};
 
     fn authorization() -> OAuth2Authorization {
         OAuth2Authorization::new("authorization-id", "demo-client", "user")
@@ -358,12 +358,16 @@ mod tests {
         service.save(authorization());
 
         assert!(service.find_by_id("authorization-id").is_some());
-        assert!(service
-            .find_by_token("the-access-token", Some(OAuth2TokenType::AccessToken))
-            .is_some());
-        assert!(service
-            .find_by_token("the-access-token", Some(OAuth2TokenType::RefreshToken))
-            .is_none());
+        assert!(
+            service
+                .find_by_token("the-access-token", Some(OAuth2TokenType::AccessToken))
+                .is_some()
+        );
+        assert!(
+            service
+                .find_by_token("the-access-token", Some(OAuth2TokenType::RefreshToken))
+                .is_none()
+        );
         assert!(service.find_by_token("unknown", None).is_none());
     }
 
@@ -384,9 +388,11 @@ mod tests {
             consume_authorization_code(&mut authorization, "the-code", 300),
             Ok(())
         );
-        assert!(authorization
-            .attribute(AUTHORIZATION_CODE_ATTRIBUTE)
-            .is_none());
+        assert!(
+            authorization
+                .attribute(AUTHORIZATION_CODE_ATTRIBUTE)
+                .is_none()
+        );
         assert!(consume_authorization_code(&mut authorization, "the-code", 300).is_err());
     }
 

@@ -6,8 +6,8 @@
 use std::sync::{Arc, Mutex};
 
 use next_web_core::error::BoxError;
-use next_web_core::messaging::generic_message::GenericMessage;
 use next_web_core::messaging::Message;
+use next_web_core::messaging::generic_message::GenericMessage;
 use next_web_state_machine::BoxedStateAction;
 use next_web_state_machine::listener::state_machine_listener_adapter::StateMachineListenerAdapter;
 use next_web_state_machine::region::Region;
@@ -29,7 +29,8 @@ type State = Arc<dyn StateMachineState<S, E>>;
 
 fn state(id: S, kind: Option<PseudoStateKind>) -> Arc<ObjectState<S, E>> {
     let pseudo = kind.map(|kind| {
-        Arc::new(DefaultPseudoState::<S, E>::new(kind)) as Arc<dyn next_web_state_machine::state::pseudo_state::PseudoState<S, E>>
+        Arc::new(DefaultPseudoState::<S, E>::new(kind))
+            as Arc<dyn next_web_state_machine::state::pseudo_state::PseudoState<S, E>>
     });
     Arc::new(ObjectState::new(id, pseudo))
 }
@@ -72,11 +73,14 @@ fn machine(
         .into_iter()
         .map(|state| state as Arc<dyn StateMachineState<S, E>>)
         .collect();
-    let transitions_erased: Vec<Arc<dyn next_web_state_machine::transition::StateMachineTransition<S, E>>> =
-        transitions
-            .into_iter()
-            .map(|transition| transition as Arc<dyn next_web_state_machine::transition::StateMachineTransition<S, E>>)
-            .collect();
+    let transitions_erased: Vec<
+        Arc<dyn next_web_state_machine::transition::StateMachineTransition<S, E>>,
+    > = transitions
+        .into_iter()
+        .map(|transition| {
+            transition as Arc<dyn next_web_state_machine::transition::StateMachineTransition<S, E>>
+        })
+        .collect();
 
     let mut machine = BaseStateMachine::new(
         states_erased,
@@ -89,9 +93,8 @@ fn machine(
     machine.init().expect("machine configuration is valid");
 
     let machine = Arc::new(machine);
-    let weak: std::sync::Weak<dyn next_web_state_machine::StateMachine<S, E>> = Arc::downgrade(
-        &(machine.clone() as Arc<dyn next_web_state_machine::StateMachine<S, E>>),
-    );
+    let weak: std::sync::Weak<dyn next_web_state_machine::StateMachine<S, E>> =
+        Arc::downgrade(&(machine.clone() as Arc<dyn next_web_state_machine::StateMachine<S, E>>));
     let executor = Arc::new(DefaultStateMachineExecutor::new(
         weak,
         None,
@@ -121,7 +124,14 @@ async fn start_enters_initial_state_and_event_moves_on() {
 
     let machine = machine(
         vec![s1.clone(), s2.clone()],
-        vec![transition(s1.clone(), s2.clone(), 100, TransitionKind::External, None, Vec::new())],
+        vec![transition(
+            s1.clone(),
+            s2.clone(),
+            100,
+            TransitionKind::External,
+            None,
+            Vec::new(),
+        )],
         s1.clone(),
     );
 
@@ -140,7 +150,14 @@ async fn unknown_event_is_denied() {
 
     let machine = machine(
         vec![s1.clone(), s2.clone()],
-        vec![transition(s1.clone(), s2.clone(), 100, TransitionKind::External, None, Vec::new())],
+        vec![transition(
+            s1.clone(),
+            s2.clone(),
+            100,
+            TransitionKind::External,
+            None,
+            Vec::new(),
+        )],
         s1.clone(),
     );
 
@@ -196,10 +213,16 @@ impl next_web_state_machine::listener::state_machine_listener::StateMachineListe
     ) {
     }
 
-    fn state_machine_started(&self, _state_machine: &dyn next_web_state_machine::StateMachine<S, E>) {
+    fn state_machine_started(
+        &self,
+        _state_machine: &dyn next_web_state_machine::StateMachine<S, E>,
+    ) {
     }
 
-    fn state_machine_stopped(&self, _state_machine: &dyn next_web_state_machine::StateMachine<S, E>) {
+    fn state_machine_stopped(
+        &self,
+        _state_machine: &dyn next_web_state_machine::StateMachine<S, E>,
+    ) {
     }
 
     fn state_machine_error(
@@ -227,8 +250,22 @@ async fn deferred_event_is_replayed_after_the_state_changes() {
     let machine = machine(
         vec![s1.clone(), s2.clone(), s3.clone()],
         vec![
-            transition(s1.clone(), s2.clone(), 100, TransitionKind::External, None, Vec::new()),
-            transition(s2.clone(), s3.clone(), 200, TransitionKind::External, None, Vec::new()),
+            transition(
+                s1.clone(),
+                s2.clone(),
+                100,
+                TransitionKind::External,
+                None,
+                Vec::new(),
+            ),
+            transition(
+                s2.clone(),
+                s3.clone(),
+                200,
+                TransitionKind::External,
+                None,
+                Vec::new(),
+            ),
         ],
         s1.clone(),
     );
@@ -316,7 +353,8 @@ async fn the_same_message_instance_reaches_actions() {
         let recorder = recorder.clone();
         Box::pin(async move {
             if let Some(message) = context.message() {
-                *recorder.lock().unwrap() = Some(message as *const dyn Message<E> as *const () as usize);
+                *recorder.lock().unwrap() =
+                    Some(message as *const dyn Message<E> as *const () as usize);
             }
             Ok(())
         })
@@ -352,7 +390,14 @@ async fn entry_and_exit_listener_order_is_stable() {
     let recorder = order.clone();
     let machine = machine(
         vec![s1.clone(), s2.clone()],
-        vec![transition(s1.clone(), s2.clone(), 100, TransitionKind::External, None, Vec::new())],
+        vec![transition(
+            s1.clone(),
+            s2.clone(),
+            100,
+            TransitionKind::External,
+            None,
+            Vec::new(),
+        )],
         s1.clone(),
     );
 
@@ -383,11 +428,17 @@ impl next_web_state_machine::listener::state_machine_listener::StateMachineListe
     }
 
     fn state_entered(&self, state: &dyn StateMachineState<S, E>) {
-        self.order.lock().unwrap().push(format!("enter:{}", state.id()));
+        self.order
+            .lock()
+            .unwrap()
+            .push(format!("enter:{}", state.id()));
     }
 
     fn state_exited(&self, state: &dyn StateMachineState<S, E>) {
-        self.order.lock().unwrap().push(format!("exit:{}", state.id()));
+        self.order
+            .lock()
+            .unwrap()
+            .push(format!("exit:{}", state.id()));
     }
 
     fn event_not_accepted(&self, _event: &dyn Message<E>) {}
@@ -410,10 +461,16 @@ impl next_web_state_machine::listener::state_machine_listener::StateMachineListe
     ) {
     }
 
-    fn state_machine_started(&self, _state_machine: &dyn next_web_state_machine::StateMachine<S, E>) {
+    fn state_machine_started(
+        &self,
+        _state_machine: &dyn next_web_state_machine::StateMachine<S, E>,
+    ) {
     }
 
-    fn state_machine_stopped(&self, _state_machine: &dyn next_web_state_machine::StateMachine<S, E>) {
+    fn state_machine_stopped(
+        &self,
+        _state_machine: &dyn next_web_state_machine::StateMachine<S, E>,
+    ) {
     }
 
     fn state_machine_error(
@@ -438,9 +495,7 @@ async fn a_failing_action_keeps_the_machine_usable() -> Result<(), BoxError> {
     let s2 = state(2, None);
 
     let failing: BoxedStateAction<S, E> = Arc::new(|_context| {
-        Box::pin(async move {
-            Err(Box::new(std::io::Error::other("boom")) as BoxError)
-        })
+        Box::pin(async move { Err(Box::new(std::io::Error::other("boom")) as BoxError) })
     });
 
     let machine = machine(
@@ -493,15 +548,28 @@ async fn a_composite_state_forwards_events_to_its_region() {
     // The parent machine: p1 -> p2, where p2 owns the region.
     let p1 = state(1, Some(PseudoStateKind::Initial));
     let p2 = Arc::new(
-        ObjectState::new(2, None)
-            .with_regions(vec![region.clone() as Arc<dyn Region<S, E>>]),
+        ObjectState::new(2, None).with_regions(vec![region.clone() as Arc<dyn Region<S, E>>]),
     );
 
     let parent = machine(
         vec![p1.clone(), p2.clone()],
         vec![
-            transition(p1.clone(), p2.clone(), 100, TransitionKind::External, None, Vec::new()),
-            transition(p2.clone(), p1.clone(), 300, TransitionKind::External, None, Vec::new()),
+            transition(
+                p1.clone(),
+                p2.clone(),
+                100,
+                TransitionKind::External,
+                None,
+                Vec::new(),
+            ),
+            transition(
+                p2.clone(),
+                p1.clone(),
+                300,
+                TransitionKind::External,
+                None,
+                Vec::new(),
+            ),
         ],
         p1.clone(),
     );
@@ -511,7 +579,11 @@ async fn a_composite_state_forwards_events_to_its_region() {
 
     assert_eq!(send(&parent, 100).await, ResultType::Accepted);
     assert_eq!(current(&parent), Some(2));
-    assert_eq!(current(&region), Some(11), "entering the composite state starts its region");
+    assert_eq!(
+        current(&region),
+        Some(11),
+        "entering the composite state starts its region"
+    );
 
     // The event is not handled by the parent itself, but by the region.
     assert_eq!(send(&parent, 200).await, ResultType::Accepted);
@@ -552,7 +624,14 @@ async fn a_submachine_state_forwards_events_to_its_submachine() {
 
     let parent = machine(
         vec![p1.clone(), p2.clone()],
-        vec![transition(p1.clone(), p2.clone(), 100, TransitionKind::External, None, Vec::new())],
+        vec![transition(
+            p1.clone(),
+            p2.clone(),
+            100,
+            TransitionKind::External,
+            None,
+            Vec::new(),
+        )],
         p1.clone(),
     );
 
@@ -563,7 +642,11 @@ async fn a_submachine_state_forwards_events_to_its_submachine() {
 
     assert_eq!(send(&parent, 200).await, ResultType::Accepted);
     assert_eq!(current(&submachine), Some(22));
-    assert_eq!(current(&parent), Some(2), "the submachine state stays current");
+    assert_eq!(
+        current(&parent),
+        Some(2),
+        "the submachine state stays current"
+    );
     assert!(p2.contains_id(&22));
 }
 
@@ -573,11 +656,7 @@ async fn a_submachine_state_forwards_events_to_its_submachine() {
 async fn a_parent_transition_can_target_a_state_inside_a_region() {
     let r1 = state(11, Some(PseudoStateKind::Initial));
     let r2 = state(12, None);
-    let region = machine(
-        vec![r1.clone(), r2.clone()],
-        Vec::new(),
-        r1.clone(),
-    );
+    let region = machine(vec![r1.clone(), r2.clone()], Vec::new(), r1.clone());
 
     let p1 = state(1, Some(PseudoStateKind::Initial));
     let p2 = Arc::new(
@@ -590,9 +669,30 @@ async fn a_parent_transition_can_target_a_state_inside_a_region() {
     let parent = machine(
         vec![p1.clone(), p2.clone(), p3.clone()],
         vec![
-            transition(p1.clone(), p2.clone(), 100, TransitionKind::External, None, Vec::new()),
-            transition(p2.clone(), r2.clone(), 200, TransitionKind::External, None, Vec::new()),
-            transition(p2.clone(), p3.clone(), 300, TransitionKind::External, None, Vec::new()),
+            transition(
+                p1.clone(),
+                p2.clone(),
+                100,
+                TransitionKind::External,
+                None,
+                Vec::new(),
+            ),
+            transition(
+                p2.clone(),
+                r2.clone(),
+                200,
+                TransitionKind::External,
+                None,
+                Vec::new(),
+            ),
+            transition(
+                p2.clone(),
+                p3.clone(),
+                300,
+                TransitionKind::External,
+                None,
+                Vec::new(),
+            ),
         ],
         p1.clone(),
     );
@@ -603,7 +703,11 @@ async fn a_parent_transition_can_target_a_state_inside_a_region() {
 
     assert_eq!(send(&parent, 200).await, ResultType::Accepted);
     assert_eq!(current(&region), Some(12), "the region took the new state");
-    assert_eq!(current(&parent), Some(2), "the composite state stayed active");
+    assert_eq!(
+        current(&parent),
+        Some(2),
+        "the composite state stayed active"
+    );
 
     assert_eq!(send(&parent, 300).await, ResultType::Accepted);
     assert_eq!(current(&parent), Some(3));
@@ -707,7 +811,11 @@ async fn fork_pseudo_state_enters_every_target() {
     let recorded = entered.lock().unwrap().clone();
     assert!(recorded.contains(&"enter:3".to_owned()));
     assert!(recorded.contains(&"enter:4".to_owned()));
-    assert_eq!(current(&machine), Some(4), "the last fork target stays current");
+    assert_eq!(
+        current(&machine),
+        Some(4),
+        "the last fork target stays current"
+    );
 }
 
 /// A history pseudo state returns to the last recorded state.
@@ -736,8 +844,22 @@ async fn history_pseudo_state_returns_to_the_recorded_state() {
     let machine = machine(
         vec![s1.clone(), s2.clone(), s3.clone(), s4.clone()],
         vec![
-            transition(s1.clone(), s2.clone(), 100, TransitionKind::External, None, Vec::new()),
-            transition(s2.clone(), s3.clone(), 200, TransitionKind::External, None, Vec::new()),
+            transition(
+                s1.clone(),
+                s2.clone(),
+                100,
+                TransitionKind::External,
+                None,
+                Vec::new(),
+            ),
+            transition(
+                s2.clone(),
+                s3.clone(),
+                200,
+                TransitionKind::External,
+                None,
+                Vec::new(),
+            ),
         ],
         s1.clone(),
     );
@@ -776,8 +898,22 @@ async fn join_pseudo_state_continues_with_its_target() {
     let machine = machine(
         vec![s1.clone(), s2.clone(), s3.clone(), sj.clone()],
         vec![
-            transition(s1.clone(), s2.clone(), 100, TransitionKind::External, None, Vec::new()),
-            transition(s2.clone(), sj.clone(), 200, TransitionKind::External, None, Vec::new()),
+            transition(
+                s1.clone(),
+                s2.clone(),
+                100,
+                TransitionKind::External,
+                None,
+                Vec::new(),
+            ),
+            transition(
+                s2.clone(),
+                sj.clone(),
+                200,
+                TransitionKind::External,
+                None,
+                Vec::new(),
+            ),
         ],
         s1.clone(),
     );

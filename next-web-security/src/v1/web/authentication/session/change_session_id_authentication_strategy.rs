@@ -3,8 +3,8 @@ use std::{
     ops::{Deref, DerefMut},
 };
 
-use next_web_core::http::session::HttpSession;
 use next_web_core::http::HttpRequest;
+use next_web_core::http::session::HttpSession;
 
 use crate::web::authentication::session::{
     BaseSessionFixationProtectionStrategy, BaseSessionFixationProtectionStrategyExt,

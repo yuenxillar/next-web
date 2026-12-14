@@ -112,7 +112,10 @@ impl XhrStreamingTransportHandler {
                         return Some((Ok(data), (session, config, Instant::now(), generation)));
                     }
 
-                    Some((Ok(String::new()), (session, config, last_heartbeat, generation)))
+                    Some((
+                        Ok(String::new()),
+                        (session, config, last_heartbeat, generation),
+                    ))
                 },
             ))
             .filter(|result| {

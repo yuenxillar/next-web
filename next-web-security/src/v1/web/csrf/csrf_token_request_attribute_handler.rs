@@ -56,8 +56,7 @@ impl CsrfTokenRequestHandler for CsrfTokenRequestAttributeHandler {
 
         trace!(
             "Wrote a CSRF token to the following request attributes: [{}, {}]",
-            csrf_attr_name,
-            type_name
+            csrf_attr_name, type_name
         );
     }
 }

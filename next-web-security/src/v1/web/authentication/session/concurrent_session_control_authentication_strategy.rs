@@ -1,6 +1,6 @@
 use std::{fmt::Debug, sync::Arc};
 
-use next_web_context::{support::MessageSourceAccessor, MessageSource};
+use next_web_context::{MessageSource, support::MessageSourceAccessor};
 use next_web_core::{
     async_trait,
     http::{HttpRequest, HttpResponse},
@@ -8,10 +8,11 @@ use next_web_core::{
 
 use crate::{
     core::{
+        Authentication, NextSecurityMessageSource,
         session::{SessionInformation, SessionRegistry},
-        Authentication, NextSecurityMessageSource, {AuthenticationError, AuthenticationErrorKind},
+        {AuthenticationError, AuthenticationErrorKind},
     },
-    web::authentication::session::{session_limit_of, SessionAuthenticationStrategy, SessionLimit},
+    web::authentication::session::{SessionAuthenticationStrategy, SessionLimit, session_limit_of},
 };
 
 /// Strategy which handles concurrent session-control.
@@ -174,7 +175,7 @@ impl SessionAuthenticationStrategy for ConcurrentSessionControlAuthenticationStr
             None => {
                 return Err(AuthenticationError::new(
                     "Authentication.principal() cannot be none".to_string(),
-                ))
+                ));
             }
         };
 

@@ -206,13 +206,15 @@ mod tests {
 
     #[test]
     fn the_default_fixed_interval_is_500_milliseconds() {
-        assert_eq!(FixedIntervalFunction::default().interval(), DEFAULT_WAIT_DURATION);
+        assert_eq!(
+            FixedIntervalFunction::default().interval(),
+            DEFAULT_WAIT_DURATION
+        );
     }
 
     #[test]
     fn an_exponential_interval_grows_by_the_multiplier() {
-        let function =
-            ExponentialIntervalFunction::new(Duration::from_millis(100), 2.0);
+        let function = ExponentialIntervalFunction::new(Duration::from_millis(100), 2.0);
 
         assert_eq!(function.apply(1), Duration::from_millis(100));
         assert_eq!(function.apply(2), Duration::from_millis(200));

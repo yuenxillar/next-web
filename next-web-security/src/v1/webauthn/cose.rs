@@ -13,8 +13,7 @@
 use std::{error::Error, fmt};
 
 use coset::{
-    cbor::value::Value, iana, AsCborValue, CoseKey, KeyType, Label,
-    RegisteredLabelWithPrivate,
+    AsCborValue, CoseKey, KeyType, Label, RegisteredLabelWithPrivate, cbor::value::Value, iana,
 };
 
 /// The COSE identifier of ECDSA with SHA-256 over P-256.
@@ -30,16 +29,9 @@ const P_256: i64 = 1;
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum KeyMaterial {
     /// An elliptic curve point of the given curve.
-    Ec2 {
-        curve: i64,
-        x: Vec<u8>,
-        y: Vec<u8>,
-    },
+    Ec2 { curve: i64, x: Vec<u8>, y: Vec<u8> },
     /// An RSA modulus and public exponent.
-    Rsa {
-        modulus: Vec<u8>,
-        exponent: Vec<u8>,
-    },
+    Rsa { modulus: Vec<u8>, exponent: Vec<u8> },
 }
 
 /// The public key of a credential, decoded from its COSE form.
@@ -109,7 +101,7 @@ impl CosePublicKey {
                         "the COSE key names algorithm {algorithm}, which this port does not \
                          implement; ES256 ({ES256}) and RS256 ({RS256}) are the two it does"
                     ),
-                ))
+                ));
             }
         };
 
@@ -167,8 +159,8 @@ impl CosePublicKey {
             ));
         }
 
-        let curve = Self::integer_parameter(key, iana::Ec2KeyParameter::Crv as i64)
-            .ok_or_else(|| {
+        let curve =
+            Self::integer_parameter(key, iana::Ec2KeyParameter::Crv as i64).ok_or_else(|| {
                 CoseError::new(
                     CoseErrorKind::UnsupportedKey,
                     "the COSE key of ES256 names no curve",
@@ -284,13 +276,8 @@ impl CosePublicKey {
     }
 
     /// Verifies an ES256 signature over the SHA-256 of the message.
-    fn verify_es256(
-        x: &[u8],
-        y: &[u8],
-        message: &[u8],
-        signature: &[u8],
-    ) -> Result<(), CoseError> {
-        use p256::ecdsa::{signature::Verifier, Signature, VerifyingKey};
+    fn verify_es256(x: &[u8], y: &[u8], message: &[u8], signature: &[u8]) -> Result<(), CoseError> {
+        use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
 
         let mut point = Vec::with_capacity(1 + x.len() + y.len());
         point.push(0x04);
@@ -331,9 +318,9 @@ impl CosePublicKey {
         signature: &[u8],
     ) -> Result<(), CoseError> {
         use rsa::{
+            BigUint, RsaPublicKey,
             pkcs1v15::{Signature, VerifyingKey},
             signature::Verifier,
-            BigUint, RsaPublicKey,
         };
         use sha2::Sha256;
 
@@ -421,9 +408,9 @@ impl Error for CoseError {}
 mod tests {
     use super::*;
     use crate::webauthn::test_support::{
-        base64_url, cbor_bytes, cbor_integer, cbor_map, es256_cose_key, rs256_cose_key,
         RFC_7515_A2_SIGNATURE, RFC_7515_A2_SIGNING_INPUT, RFC_7515_A3_SIGNATURE,
-        RFC_7515_A3_SIGNING_INPUT, RFC_7515_A3_X, RFC_7515_A3_Y,
+        RFC_7515_A3_SIGNING_INPUT, RFC_7515_A3_X, RFC_7515_A3_Y, base64_url, cbor_bytes,
+        cbor_integer, cbor_map, es256_cose_key, rs256_cose_key,
     };
 
     #[test]
@@ -482,10 +469,7 @@ mod tests {
         let key = CosePublicKey::parse(&rs256_cose_key()).expect("the COSE key parses");
 
         let error = key
-            .verify(
-                b"another message",
-                &base64_url(RFC_7515_A2_SIGNATURE),
-            )
+            .verify(b"another message", &base64_url(RFC_7515_A2_SIGNATURE))
             .expect_err("the signature covers the signing input of the RFC");
 
         assert_eq!(error.kind(), CoseErrorKind::Signature);

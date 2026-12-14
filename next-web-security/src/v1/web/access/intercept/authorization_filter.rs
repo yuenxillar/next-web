@@ -1,20 +1,19 @@
 use std::sync::Arc;
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
-        filter::{FilterChainError, FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterChainError, FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 
 use crate::{
-    access::{intercept::RequestAuthorizationContext, AccessDeniedError},
+    access::{AccessDeniedError, intercept::RequestAuthorizationContext},
     authorization::{AuthorizationDeniedError, AuthorizationEventPublisher, AuthorizationManager},
     core::{
-        context::{SecurityContextHolder, SecurityContextHolderStrategy},
         Authentication,
+        context::{SecurityContextHolder, SecurityContextHolderStrategy},
     },
 };
 

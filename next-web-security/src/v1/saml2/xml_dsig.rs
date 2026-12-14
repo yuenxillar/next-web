@@ -133,9 +133,11 @@ fn verify_reference(reference: &Element, root: &Element) -> Result<(), Saml2Erro
     let uri = reference
         .attribute("URI")
         .ok_or_else(|| failed("a reference of the signature covers no element"))?;
-    let id = uri
-        .strip_prefix('#')
-        .ok_or_else(|| failed(format!("the reference {uri} is not an element of this document")))?;
+    let id = uri.strip_prefix('#').ok_or_else(|| {
+        failed(format!(
+            "the reference {uri} is not an element of this document"
+        ))
+    })?;
 
     let digest_method = reference
         .child("DigestMethod")
@@ -191,9 +193,7 @@ fn verify_reference(reference: &Element, root: &Element) -> Result<(), Saml2Erro
 /// Returns the signature of an element, which the enveloped-signature transform
 /// leaves out of the canonical form.
 fn enclosing_signature(element: &Element) -> Option<&Element> {
-    element
-        .elements()
-        .find(|child| child.is("Signature"))
+    element.elements().find(|child| child.is("Signature"))
 }
 
 /// Parses a public key in PEM form.
@@ -201,7 +201,11 @@ fn parse_public_key(pem: &str) -> Result<RsaPublicKey, Saml2Error> {
     let pem = pem.trim();
     RsaPublicKey::from_public_key_pem(pem)
         .or_else(|_| RsaPublicKey::from_pkcs1_pem(pem))
-        .map_err(|error| failed(format!("the key of the asserting party is not RSA PEM: {error}")))
+        .map_err(|error| {
+            failed(format!(
+                "the key of the asserting party is not RSA PEM: {error}"
+            ))
+        })
 }
 
 /// What an element holds, in document order.
@@ -259,7 +263,9 @@ impl Element {
 
     /// Returns the elements with the given local name.
     fn children_named(&self, local: &str) -> Vec<&Element> {
-        self.elements().filter(|child| child.local == local).collect()
+        self.elements()
+            .filter(|child| child.local == local)
+            .collect()
     }
 
     /// Returns the text the element holds, with the text of its children joined.
@@ -358,9 +364,9 @@ fn parse_document(document: &str) -> Result<Element, Saml2Error> {
             }
             Ok(Event::CData(data)) => {
                 if let Some(current) = stack.last_mut() {
-                    current
-                        .content
-                        .push(Content::Text(String::from_utf8_lossy(data.as_ref()).to_string()));
+                    current.content.push(Content::Text(
+                        String::from_utf8_lossy(data.as_ref()).to_string(),
+                    ));
                 }
             }
             Ok(Event::End(_)) => {

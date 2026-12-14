@@ -138,9 +138,10 @@ where
             if old_value.is_none() {
                 listener.added(key, value);
             } else if let Some(old) = old_value.as_ref()
-                && &value != old {
-                    listener.changed(&key, &value);
-                }
+                && &value != old
+            {
+                listener.changed(&key, &value);
+            }
         }
 
         old_value

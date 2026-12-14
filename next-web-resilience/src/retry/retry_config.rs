@@ -172,7 +172,10 @@ impl RetryConfigBuilder {
 
     /// Sets the predicate deciding whether the failure of an attempt is
     /// retried.
-    pub fn retry_on_exception(mut self, retry_exception_predicate: RetryExceptionPredicate) -> Self {
+    pub fn retry_on_exception(
+        mut self,
+        retry_exception_predicate: RetryExceptionPredicate,
+    ) -> Self {
         self.config.retry_exception_predicate = retry_exception_predicate;
         self
     }
@@ -181,10 +184,7 @@ impl RetryConfigBuilder {
     ///
     /// It is consulted before the retry predicate, so a business rejection can
     /// be excluded from an otherwise permissive policy.
-    pub fn ignore_exception(
-        mut self,
-        ignore_exception_predicate: RetryExceptionPredicate,
-    ) -> Self {
+    pub fn ignore_exception(mut self, ignore_exception_predicate: RetryExceptionPredicate) -> Self {
         self.config.ignore_exception_predicate = Some(ignore_exception_predicate);
         self
     }
@@ -273,8 +273,14 @@ mod tests {
             .build();
 
         assert_eq!(config.wait_duration(), Duration::from_millis(20));
-        assert_eq!(config.interval_function().apply(1), Duration::from_millis(20));
-        assert_eq!(config.interval_function().apply(4), Duration::from_millis(20));
+        assert_eq!(
+            config.interval_function().apply(1),
+            Duration::from_millis(20)
+        );
+        assert_eq!(
+            config.interval_function().apply(4),
+            Duration::from_millis(20)
+        );
     }
 
     #[test]
@@ -287,8 +293,14 @@ mod tests {
             ))
             .build();
 
-        assert_eq!(config.interval_function().apply(1), Duration::from_millis(10));
-        assert_eq!(config.interval_function().apply(3), Duration::from_millis(40));
+        assert_eq!(
+            config.interval_function().apply(1),
+            Duration::from_millis(10)
+        );
+        assert_eq!(
+            config.interval_function().apply(3),
+            Duration::from_millis(40)
+        );
     }
 
     #[test]
@@ -297,7 +309,10 @@ mod tests {
             .interval_function(FixedIntervalFunction::new(Duration::from_millis(7)))
             .build();
 
-        assert_eq!(config.interval_function().apply(9), Duration::from_millis(7));
+        assert_eq!(
+            config.interval_function().apply(9),
+            Duration::from_millis(7)
+        );
     }
 
     #[test]
@@ -311,9 +326,7 @@ mod tests {
 
     #[test]
     fn fail_after_max_attempts_is_recorded() {
-        let config = RetryConfig::builder()
-            .fail_after_max_attempts(true)
-            .build();
+        let config = RetryConfig::builder().fail_after_max_attempts(true).build();
 
         assert!(config.fail_after_max_attempts());
     }

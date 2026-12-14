@@ -17,11 +17,9 @@ use next_web::{
 use next_web_context::SECURITY_FILTERS_SINGLETON_NAME;
 use next_web_core::util::indexmap::IndexMap;
 use next_web_security::{
-    core::{
-        realm::{
-            Realm,
-            simple_account_realm::{SimpleAccount, SimpleAccountRealm},
-        },
+    core::realm::{
+        Realm,
+        simple_account_realm::{SimpleAccount, SimpleAccountRealm},
     },
     web::{
         autoconfigure::{
@@ -78,10 +76,7 @@ async fn a_declared_realm_installs_the_security_filters() {
 
     let mut realm = SimpleAccountRealm::with_name("startupRealm");
     realm.add_account(SimpleAccount::new("root").with_password("secret"));
-    context.insert_singleton_with_name(
-        Arc::new(realm) as Arc<dyn Realm>,
-        "startupRealm",
-    );
+    context.insert_singleton_with_name(Arc::new(realm) as Arc<dyn Realm>, "startupRealm");
 
     WebAutoConfiguration
         .configure(&mut context)

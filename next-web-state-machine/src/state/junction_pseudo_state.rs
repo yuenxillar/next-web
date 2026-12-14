@@ -103,9 +103,10 @@ where
             for junction in &self.junctions {
                 selected = Some(junction);
                 if let Some(guard) = junction.guard.as_ref()
-                    && guard(context).await {
-                        break;
-                    }
+                    && guard(context).await
+                {
+                    break;
+                }
             }
 
             let junction = selected?;

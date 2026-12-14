@@ -1,11 +1,11 @@
 use next_web_core::{
     error::BoxError,
-    http::{header::LOCATION, StatusCode},
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
+    http::{StatusCode, header::LOCATION},
 };
-use tracing::{debug, enabled, Level};
+use tracing::{Level, debug, enabled};
 
-use crate::web::{util::UrlUtils, RedirectStrategy};
+use crate::web::{RedirectStrategy, util::UrlUtils};
 
 /// Simple implementation of RedirectStrategy which is the default used throughout the framework.
 #[derive(Clone)]

@@ -283,8 +283,8 @@ mod tests {
 
     #[test]
     fn a_registration_request_that_is_not_json_is_refused() {
-        let error =
-            RegistrationRequest::parse(b"not the JSON of a ceremony").expect_err("this is not JSON");
+        let error = RegistrationRequest::parse(b"not the JSON of a ceremony")
+            .expect_err("this is not JSON");
 
         assert_eq!(error.kind(), WebAuthnErrorKind::Request);
     }
@@ -318,10 +318,9 @@ mod tests {
 
     #[test]
     fn the_user_handle_of_a_discoverable_credential_is_read() {
-        let request = AuthenticationRequest::parse(&authentication_json(json!(to_base64_url(
-            b"max"
-        ))))
-        .expect("the authentication request parses");
+        let request =
+            AuthenticationRequest::parse(&authentication_json(json!(to_base64_url(b"max"))))
+                .expect("the authentication request parses");
 
         assert_eq!(request.user_handle(), Some(b"max".as_slice()));
     }
@@ -329,7 +328,8 @@ mod tests {
     #[test]
     fn an_authentication_request_of_another_type_is_refused() {
         let mut document: serde_json::Value =
-            serde_json::from_slice(&authentication_json(json!(null))).expect("the document is JSON");
+            serde_json::from_slice(&authentication_json(json!(null)))
+                .expect("the document is JSON");
         document["type"] = json!("password");
 
         let error = AuthenticationRequest::parse(
@@ -343,7 +343,8 @@ mod tests {
     #[test]
     fn an_authentication_request_without_a_signature_is_refused() {
         let mut document: serde_json::Value =
-            serde_json::from_slice(&authentication_json(json!(null))).expect("the document is JSON");
+            serde_json::from_slice(&authentication_json(json!(null)))
+                .expect("the document is JSON");
         document["response"]
             .as_object_mut()
             .expect("the response is an object")

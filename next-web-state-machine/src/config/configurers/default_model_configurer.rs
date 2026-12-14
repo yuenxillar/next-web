@@ -5,7 +5,8 @@ use crate::config::{
         state_machine_model_builder::StateMachineModelBuilder,
         state_machine_model_configurer::StateMachineModelConfigurer,
     },
-    configurer_builder::ConfigurerBuilder, configurers::model_configurer::ModelConfigurer,
+    configurer_builder::ConfigurerBuilder,
+    configurers::model_configurer::ModelConfigurer,
     model::state_machine_model_factory::StateMachineModelFactory,
 };
 

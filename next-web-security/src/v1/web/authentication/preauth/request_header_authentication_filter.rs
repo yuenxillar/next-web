@@ -4,22 +4,21 @@ use std::{
 };
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 
 use crate::{
     core::{AuthenticationError, AuthenticationErrorKind},
     web::authentication::{
-        preauth::{
-            base_pre_authenticated_processing_filter::BasePreAuthenticatedProcessingFilter,
-            BasePreAuthenticatedProcessingFilterExt,
-        },
         AuthPrincipal,
+        preauth::{
+            BasePreAuthenticatedProcessingFilterExt,
+            base_pre_authenticated_processing_filter::BasePreAuthenticatedProcessingFilter,
+        },
     },
 };
 

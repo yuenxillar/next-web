@@ -1,9 +1,9 @@
 use std::{cell::RefCell, sync::Arc};
 
 use crate::core::context::{
+    SecurityContextImpl,
     security_context::SecurityContext,
     security_context_holder_strategy::{SecurityContextHolderStrategy, SecurityContextSupplier},
-    SecurityContextImpl,
 };
 
 thread_local! {
@@ -67,8 +67,8 @@ impl SecurityContextHolderStrategy for ThreadLocalSecurityContextHolderStrategy 
 mod tests {
     use super::*;
     use std::sync::{
-        atomic::{AtomicUsize, Ordering},
         Arc,
+        atomic::{AtomicUsize, Ordering},
     };
 
     #[test]

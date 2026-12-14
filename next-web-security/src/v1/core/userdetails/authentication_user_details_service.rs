@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use next_web_core::async_trait;
 
-use crate::core::{userdetails::UserDetails, Authentication, AuthenticationError};
+use crate::core::{Authentication, AuthenticationError, userdetails::UserDetails};
 
 /// Interface that allows for retrieving a UserDetails object based on an Authentication object.
 #[async_trait]

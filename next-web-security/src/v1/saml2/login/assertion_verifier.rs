@@ -52,8 +52,8 @@ impl AssertionVerifier for RejectingAssertionVerifier {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::saml2::registration::RelyingPartyRegistration;
     use crate::saml2::Saml2ErrorKind;
+    use crate::saml2::registration::RelyingPartyRegistration;
 
     /// Returns a registration configured for an identity provider.
     fn registration() -> RelyingPartyRegistration {

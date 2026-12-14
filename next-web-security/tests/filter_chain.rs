@@ -18,14 +18,14 @@ use std::{collections::HashMap, sync::Arc};
 
 use axum::{body::Body, extract::Request, response::Response};
 use next_web_core::{
+    Named,
     any::AnyClone,
     async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
     web::cors::{CorsConfiguration, CorsConfigurationSource},
-    Named,
 };
 use next_web_security::{
     config::{

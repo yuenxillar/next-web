@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
+use next_web_core::Named;
 use next_web_core::async_trait;
-use next_web_core::http::filter::{FilterError, HttpFilter, HttpFilterChain};
 use next_web_core::http::HttpRequest;
 use next_web_core::http::HttpResponse;
-use next_web_core::Named;
+use next_web_core::http::filter::{FilterError, HttpFilter, HttpFilterChain};
 
 use crate::web::util::matcher::RequestMatcher;
 use crate::web::{DefaultRedirectStrategy, RedirectStrategy};

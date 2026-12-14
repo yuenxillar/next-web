@@ -99,8 +99,7 @@ mod tests {
 
     #[test]
     fn an_exhausted_budget_reports_its_attempts_and_last_failure() {
-        let error: RetryError<&str> =
-            MaxRetriesExceededError::new(3, Some("boom")).into();
+        let error: RetryError<&str> = MaxRetriesExceededError::new(3, Some("boom")).into();
 
         assert!(error.is_max_retries_exceeded());
         assert_eq!(error.attempts(), Some(3));

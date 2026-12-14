@@ -134,9 +134,7 @@ where
     }
 
     fn message_headers(&self) -> Option<&MessageHeaders> {
-        self.message
-            .as_ref()
-            .map(|message| message.get_headers())
+        self.message.as_ref().map(|message| message.get_headers())
     }
 
     fn message_header(&self, header: &str) -> Option<&AnyValue> {

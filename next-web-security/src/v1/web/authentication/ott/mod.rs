@@ -6,7 +6,7 @@ mod one_time_token_authentication_filter;
 mod one_time_token_generation_success_handler;
 
 pub use default_one_time_token_generation_success_handler::{
-    DefaultOneTimeTokenGenerationSuccessHandler, DEFAULT_SUBMIT_PAGE_URL,
+    DEFAULT_SUBMIT_PAGE_URL, DefaultOneTimeTokenGenerationSuccessHandler,
 };
 pub use generate_one_time_token_filter::GenerateOneTimeTokenFilter;
 pub use generate_one_time_token_request_resolver::{

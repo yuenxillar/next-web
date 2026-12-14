@@ -9,8 +9,8 @@ use tracing::debug;
 use crate::{
     core::AuthenticationError,
     web::{
-        util::matcher::{RequestMatcher, RequestMatcherEntry},
         AuthenticationEntryPoint,
+        util::matcher::{RequestMatcher, RequestMatcherEntry},
     },
 };
 

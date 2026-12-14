@@ -12,8 +12,7 @@ use std::{
 
 use axum::{Router, routing::get};
 use next_web::{
-    Application, ConfigurableApplicationContext, NextWebApplication,
-    core::{any::AnyValue},
+    Application, ConfigurableApplicationContext, NextWebApplication, core::any::AnyValue,
     macros::bind::singleton,
 };
 use next_web_security::{

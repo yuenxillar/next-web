@@ -2,13 +2,12 @@ use std::{any::TypeId, sync::Arc};
 
 use next_web_context::ApplicationEventPublisher;
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     error::BoxError,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 use tracing::debug;
 
@@ -18,8 +17,8 @@ use crate::{
     core::context::{SecurityContextHolder, SecurityContextHolderStrategy},
     web::{
         authentication::{
-            remember_me_services::RememberMeServices, session::SessionAuthenticationStrategy,
-            AuthenticationSuccessHandler,
+            AuthenticationSuccessHandler, remember_me_services::RememberMeServices,
+            session::SessionAuthenticationStrategy,
         },
         context::{HttpSessionSecurityContextRepository, SecurityContextRepository},
     },
@@ -141,7 +140,9 @@ impl HttpFilter for RememberMeAuthenticationFilter {
             .get_authentication()
             .is_some()
         {
-            debug!("SecurityContextHolder not populated with remember-me token, as it already contained an authentication");
+            debug!(
+                "SecurityContextHolder not populated with remember-me token, as it already contained an authentication"
+            );
             return filter_chain.do_filter(request, response).await;
         }
 
@@ -195,8 +196,8 @@ impl HttpFilter for RememberMeAuthenticationFilter {
 
             if let Err(_err) = result {
                 debug!(
-                        "SecurityContextHolder not populated with remember-me token, as AuthenticationManager rejected Authentication returned by RememberMeServices: [remembermeToken]; invalidating remember-me token "
-                    );
+                    "SecurityContextHolder not populated with remember-me token, as AuthenticationManager rejected Authentication returned by RememberMeServices: [remembermeToken]; invalidating remember-me token "
+                );
                 self.remember_me_services.login_fail(request, response);
                 // self.on_unsuccessful_authentication(request, response, err);
             }

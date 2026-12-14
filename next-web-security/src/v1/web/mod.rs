@@ -5,9 +5,9 @@ pub mod csrf;
 pub mod default_security_filter_chain;
 pub mod firewall;
 pub mod header;
-pub mod savedrequest;
 #[cfg(feature = "saml2")]
 pub mod saml2;
+pub mod savedrequest;
 pub mod security_filter_chain;
 pub mod session;
 pub mod transport;
@@ -30,7 +30,7 @@ mod request_matcher_redirect_filter;
 mod web_attributes;
 
 pub use authentication_entry_point::{
-    authentication_entry_point_fn_wrapper, AuthenticationEntryPoint,
+    AuthenticationEntryPoint, authentication_entry_point_fn_wrapper,
 };
 pub use default_redirect_strategy::DefaultRedirectStrategy;
 pub use filter_chain_proxy::{

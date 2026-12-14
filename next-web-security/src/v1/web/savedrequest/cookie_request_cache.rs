@@ -1,7 +1,7 @@
-use base64::{engine::general_purpose::STANDARD, Engine as _};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use next_web_core::{
     http::Cookie,
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
     util::WebUtils,
 };
 use std::sync::Arc;
@@ -10,8 +10,8 @@ use tracing::debug;
 use crate::web::{
     savedrequest::{DefaultSavedRequest, RequestCache, SavedRequest, SavedRequestAwareWrapper},
     util::{
-        matcher::{AnyRequestMatcher, RequestMatcher},
         UrlUtils,
+        matcher::{AnyRequestMatcher, RequestMatcher},
     },
 };
 

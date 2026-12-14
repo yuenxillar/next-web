@@ -1,12 +1,11 @@
 use std::sync::Arc;
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse, StatusCode,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 
 use crate::{
@@ -79,9 +78,9 @@ impl HttpFilter for Saml2AuthenticationRequestFilter {
         let registration_id = matcher
             .get_variables()
             .and_then(|variables| variables.get("registrationId"));
-        let Some(registration) = registration_id
-            .and_then(|registration_id| self.registrations.find_by_registration_id(registration_id))
-        else {
+        let Some(registration) = registration_id.and_then(|registration_id| {
+            self.registrations.find_by_registration_id(registration_id)
+        }) else {
             response.set_status_code(StatusCode::UNAUTHORIZED);
             return Ok(());
         };
@@ -95,8 +94,7 @@ impl HttpFilter for Saml2AuthenticationRequestFilter {
                 self.requests.save(
                     registration.registration_id(),
                     authentication_request.id(),
-                    chrono::Utc::now()
-                        + chrono::Duration::minutes(REQUEST_LIFETIME_MINUTES),
+                    chrono::Utc::now() + chrono::Duration::minutes(REQUEST_LIFETIME_MINUTES),
                 );
 
                 authentication_request.to_redirect_url(None)
@@ -125,16 +123,16 @@ impl HttpFilter for Saml2AuthenticationRequestFilter {
 #[cfg(test)]
 mod tests {
     use std::sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     };
 
     use axum::{body::Body, extract::Request, response::Response};
     use next_web_core::{
         async_trait,
         http::{
-            filter::{FilterError, HttpFilterChain},
             HttpRequest, HttpResponse,
+            filter::{FilterError, HttpFilterChain},
         },
     };
 
@@ -160,7 +158,12 @@ mod tests {
     }
 
     impl crate::saml2::login::Saml2AuthenticationRequestRepository for RecordingRepository {
-        fn save(&self, registration_id: &str, request_id: &str, _expires_at: chrono::DateTime<chrono::Utc>) {
+        fn save(
+            &self,
+            registration_id: &str,
+            request_id: &str,
+            _expires_at: chrono::DateTime<chrono::Utc>,
+        ) {
             self.saved
                 .write()
                 .expect("the recording repository is not poisoned")
@@ -232,11 +235,14 @@ mod tests {
 
     #[tokio::test]
     async fn the_login_redirects_to_the_asserting_party() {
-        let (response, chain_ran) =
-            run("https://sp.example.org/saml2/authenticate/okta").await;
+        let (response, chain_ran) = run("https://sp.example.org/saml2/authenticate/okta").await;
 
         assert!(!chain_ran, "the request is answered by the filter");
-        assert!(response.status().is_redirection(), "status was {}", response.status());
+        assert!(
+            response.status().is_redirection(),
+            "status was {}",
+            response.status()
+        );
         let location = response
             .headers()
             .get("location")
@@ -250,8 +256,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_unknown_registration_is_unauthorized() {
-        let (response, chain_ran) =
-            run("https://sp.example.org/saml2/authenticate/azure").await;
+        let (response, chain_ran) = run("https://sp.example.org/saml2/authenticate/azure").await;
 
         assert!(!chain_ran);
         assert_eq!(response.status(), 401);
@@ -282,6 +287,10 @@ mod tests {
             .expect("the recording repository is not poisoned");
         assert_eq!(saved.len(), 1, "one request was saved");
         assert_eq!(saved[0].0, "okta");
-        assert!(saved[0].1.starts_with('_'), "the saved id was: {}", saved[0].1);
+        assert!(
+            saved[0].1.starts_with('_'),
+            "the saved id was: {}",
+            saved[0].1
+        );
     }
 }

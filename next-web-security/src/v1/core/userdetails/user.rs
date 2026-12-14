@@ -2,16 +2,16 @@ use std::{
     any::Any,
     fmt,
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     },
 };
 
 use crate::{
     core::{
+        CredentialsContainer, GrantedAuthority,
         authority::{AuthorityUtils, SimpleGrantedAuthority},
         userdetails::UserDetails,
-        CredentialsContainer, GrantedAuthority,
     },
     web::authentication::Identity,
 };

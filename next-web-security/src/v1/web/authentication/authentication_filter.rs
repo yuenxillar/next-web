@@ -1,30 +1,30 @@
 use std::sync::{
-    atomic::{AtomicUsize, Ordering},
     Arc,
+    atomic::{AtomicUsize, Ordering},
 };
 
 use next_web_core::{
+    Named,
     any::AnyValue,
     async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 use tracing::{debug, trace};
 
 use crate::{
     authorization::AuthenticationManager,
     core::{
-        context::{SecurityContextHolder, SecurityContextHolderStrategy},
         Authentication, AuthenticationError,
+        context::{SecurityContextHolder, SecurityContextHolderStrategy},
     },
     web::{
         authentication::{
-            authentication_converter::AuthenticationConverter, AuthenticationFailureHandler,
-            AuthenticationSuccessHandler, SavedRequestAwareAuthenticationSuccessHandler,
-            SimpleUrlAuthenticationFailureHandler,
+            AuthenticationFailureHandler, AuthenticationSuccessHandler,
+            SavedRequestAwareAuthenticationSuccessHandler, SimpleUrlAuthenticationFailureHandler,
+            authentication_converter::AuthenticationConverter,
         },
         context::SecurityContextRepository,
         util::matcher::{AnyRequestMatcher, RequestMatcher},

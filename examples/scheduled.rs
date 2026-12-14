@@ -44,10 +44,7 @@ async fn cron_task() {
 /// Runs on a fixed rate.
 #[scheduled(fixed_rate = 2, time_unit = "s")]
 async fn fixed_rate_task() {
-    println!(
-        "Fixed Rate Scheduled Task! time: {}",
-        LocalDateTime::now()
-    );
+    println!("Fixed Rate Scheduled Task! time: {}", LocalDateTime::now());
 }
 
 /// Counts the runs of the tasks of the example, and is resolved by the one shot

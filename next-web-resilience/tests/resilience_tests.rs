@@ -38,7 +38,10 @@ fn the_registry_hands_out_one_instance_per_name() {
     let second = registry.circuit_breaker_or_default("payments");
 
     assert!(Arc::ptr_eq(&first, &second));
-    assert_eq!(registry.circuit_breaker_names(), vec!["payments".to_owned()]);
+    assert_eq!(
+        registry.circuit_breaker_names(),
+        vec!["payments".to_owned()]
+    );
 }
 
 #[test]

@@ -3,11 +3,11 @@ use std::{marker::PhantomData, sync::Arc};
 use next_web_core::async_trait;
 
 use crate::core::{
+    Authentication, AuthenticationError,
     userdetails::{
         authentication_user_details_service::AuthenticationUserDetailsService,
         user_details::UserDetails, user_details_service::UserDetailsService,
     },
-    Authentication, AuthenticationError,
 };
 
 /// This implementation for AuthenticationUserDetailsService wraps a regular Spring Security

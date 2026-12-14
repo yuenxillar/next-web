@@ -6,8 +6,8 @@ use crate::{
     core::{
         Authentication, AuthenticationBuilder, GrantedAuthority, Principal, SimpleAuthentication,
     },
-    webauthn::AuthenticationRequest,
     web::authentication::AuthPrincipal,
+    webauthn::AuthenticationRequest,
 };
 
 /// An authentication request that carries the assertion of a browser.
@@ -116,17 +116,18 @@ mod tests {
         crate::webauthn::WebAuthnManager,
         crate::webauthn::AuthenticationRequest,
     ) {
-        let mut manager = crate::webauthn::WebAuthnManager::new(crate::webauthn::RelyingParty::new(
-            crate::webauthn::test_support::RP_ID,
-            "The application",
-        ));
+        let mut manager =
+            crate::webauthn::WebAuthnManager::new(crate::webauthn::RelyingParty::new(
+                crate::webauthn::test_support::RP_ID,
+                "The application",
+            ));
         manager.allowed_origins([crate::webauthn::test_support::ORIGIN]);
         let credentials = Arc::new(crate::webauthn::InMemoryUserCredentialRepository::default());
         manager.credential_repository(credentials);
         crate::webauthn::test_support::register_credential(&manager, b"the-credential", "Max");
         let raw = authenticate_submission(&manager, b"the-credential", "Max", 1);
-        let request = crate::webauthn::AuthenticationRequest::parse(&raw)
-            .expect("the request parses");
+        let request =
+            crate::webauthn::AuthenticationRequest::parse(&raw).expect("the request parses");
 
         (manager, request)
     }

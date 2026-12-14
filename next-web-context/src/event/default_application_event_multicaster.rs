@@ -370,7 +370,8 @@ impl DefaultApplicationEventMulticaster {
         event: Arc<dyn ApplicationEvent>,
     ) -> Result<(), MulticastError> {
         let registrations = self.matching_listeners(&*event);
-        let (queued_failures, inline_listeners) = self.queue_channel_listeners(event.clone(), registrations);
+        let (queued_failures, inline_listeners) =
+            self.queue_channel_listeners(event.clone(), registrations);
         let inline = dispatch_listeners(
             inline_listeners,
             event,
@@ -510,10 +511,7 @@ impl DefaultApplicationEventMulticaster {
     /// # Arguments
     ///
     /// * `failures` - The listeners that refused the event.
-    fn finish_channel_dispatch(
-        &self,
-        failures: &[ListenerFailure],
-    ) -> Result<(), MulticastError> {
+    fn finish_channel_dispatch(&self, failures: &[ListenerFailure]) -> Result<(), MulticastError> {
         if failures.is_empty() {
             return Ok(());
         }
@@ -714,7 +712,8 @@ impl ApplicationEventMulticaster for DefaultApplicationEventMulticaster {
         // than waiting for room, so this cannot make the publishing call wait,
         // and a queue that is full is reported together with the failures of the
         // inline listeners below.
-        let (channel_listeners, inline_listeners) = self.queue_channel_listeners(event.clone(), registrations);
+        let (channel_listeners, inline_listeners) =
+            self.queue_channel_listeners(event.clone(), registrations);
         let queued_failures = channel_listeners;
 
         match self.dispatch_mode {
@@ -739,7 +738,9 @@ impl ApplicationEventMulticaster for DefaultApplicationEventMulticaster {
                         // A `LocalSet` does not allow blocking either. The event is
                         // dispatched on the calling thread in that case, which is
                         // what a listener that does not await expects as well.
-                        blocked.unwrap_or_else(|_| self.run_listeners(&inline_listeners, event.clone()))
+                        blocked.unwrap_or_else(|_| {
+                            self.run_listeners(&inline_listeners, event.clone())
+                        })
                     }
                     // The single thread of a current thread runtime drives the
                     // reactor of the runtime, so waiting for a listener on it

@@ -44,9 +44,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, broadcast};
 use tracing::debug;
 
 use super::{
-    bulkhead_config::BulkheadConfig,
-    bulkhead_error::BulkheadError,
-    bulkhead_event::BulkheadEvent,
+    bulkhead_config::BulkheadConfig, bulkhead_error::BulkheadError, bulkhead_event::BulkheadEvent,
     bulkhead_snapshot::BulkheadSnapshot,
 };
 use crate::{error::BulkheadFullError, event::EventPublisher};
@@ -147,11 +145,8 @@ impl Bulkhead {
                 Err(_) => return Err(self.reject()),
             }
         } else {
-            match tokio::time::timeout(
-                max_wait_duration,
-                self.semaphore.clone().acquire_owned(),
-            )
-            .await
+            match tokio::time::timeout(max_wait_duration, self.semaphore.clone().acquire_owned())
+                .await
             {
                 Ok(Ok(permit)) => permit,
                 // Either the wait elapsed, or the semaphore was closed while
@@ -168,11 +163,9 @@ impl Bulkhead {
             available_concurrent_calls,
             "call permitted by bulkhead"
         );
-        self.inner
-            .events
-            .publish(BulkheadEvent::CallPermitted {
-                available_concurrent_calls,
-            });
+        self.inner.events.publish(BulkheadEvent::CallPermitted {
+            available_concurrent_calls,
+        });
 
         Ok(permit)
     }
@@ -214,10 +207,7 @@ impl Bulkhead {
         BulkheadSnapshot {
             available_concurrent_calls: self.available_concurrent_calls(),
             max_allowed_concurrent_calls: self.config.max_concurrent_calls(),
-            number_of_rejected_calls: self
-                .inner
-                .number_of_rejected_calls
-                .load(Ordering::Relaxed),
+            number_of_rejected_calls: self.inner.number_of_rejected_calls.load(Ordering::Relaxed),
         }
     }
 
@@ -233,11 +223,9 @@ impl Bulkhead {
             available_concurrent_calls,
             "call rejected by bulkhead"
         );
-        self.inner
-            .events
-            .publish(BulkheadEvent::CallRejected {
-                available_concurrent_calls,
-            });
+        self.inner.events.publish(BulkheadEvent::CallRejected {
+            available_concurrent_calls,
+        });
 
         BulkheadFullError
     }
@@ -395,13 +383,10 @@ mod tests {
 
         // The outer timeout is a guard against a hang rather than part of the
         // scenario: the waiter gives up after one second on its own.
-        let acquired = tokio::time::timeout(
-            Duration::from_secs(10),
-            bulkhead.acquire_permission(),
-        )
-        .await
-        .expect("the waiter must not hang")
-        .expect("the released slot must go to the waiter");
+        let acquired = tokio::time::timeout(Duration::from_secs(10), bulkhead.acquire_permission())
+            .await
+            .expect("the waiter must not hang")
+            .expect("the released slot must go to the waiter");
         holder.await.expect("the holder task must finish");
 
         assert_eq!(bulkhead.available_concurrent_calls(), 0);

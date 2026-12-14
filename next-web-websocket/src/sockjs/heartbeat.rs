@@ -39,9 +39,7 @@ impl HeartbeatHandle {
         // A floor, so that a configuration typo cannot turn this into a tick per
         // millisecond that pushes an `h` frame just as often. The previous floor
         // of one millisecond allowed exactly that.
-        let mut interval = time::interval(Duration::from_millis(
-            interval_ms.max(MIN_INTERVAL_MS),
-        ));
+        let mut interval = time::interval(Duration::from_millis(interval_ms.max(MIN_INTERVAL_MS)));
         interval.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
 
         let task = tokio::spawn(async move {

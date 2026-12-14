@@ -1,17 +1,16 @@
 use std::{fmt, ops::Deref, ops::DerefMut, sync::Arc};
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 
 use crate::{
     authorization::AuthenticationManager,
-    core::{context::SecurityContextHolderStrategy, Authentication},
+    core::{Authentication, context::SecurityContextHolderStrategy},
     oauth2::server::resource::{
         bearer::{BearerTokenAuthenticationConverter, BearerTokenResolver},
         entry::{AuthenticationEntryPointFailureHandler, BearerTokenAuthenticationEntryPoint},

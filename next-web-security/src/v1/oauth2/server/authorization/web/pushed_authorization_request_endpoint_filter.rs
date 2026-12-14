@@ -1,12 +1,11 @@
 //! The endpoint that accepts an authorization request a client pushed.
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::filter::FilterError,
-    http::{HttpMethod, StatusCode},
     http::filter::{HttpFilter, HttpFilterChain},
+    http::{HttpMethod, StatusCode},
     http::{HttpRequest, HttpResponse},
-    Named,
 };
 use serde_json::json;
 

@@ -167,7 +167,10 @@ mod tests {
     fn a_response_whose_assertion_changed_is_refused() {
         let key = key();
         let signed = signed_response(&key);
-        let tampered = signed.replace("<saml2:NameID>Max</saml2:NameID>", "<saml2:NameID>Eve</saml2:NameID>");
+        let tampered = signed.replace(
+            "<saml2:NameID>Max</saml2:NameID>",
+            "<saml2:NameID>Eve</saml2:NameID>",
+        );
         let response = Saml2Response::parse(&tampered).expect("the response parses");
 
         let error = XmlSignatureVerifier
@@ -181,7 +184,8 @@ mod tests {
     fn a_response_signed_with_another_key_is_refused() {
         let signer = key();
         let other = key();
-        let response = Saml2Response::parse(&signed_response(&signer)).expect("the response parses");
+        let response =
+            Saml2Response::parse(&signed_response(&signer)).expect("the response parses");
 
         let error = XmlSignatureVerifier
             .verify(&registration(&other), &response)

@@ -4,7 +4,7 @@ use serde::de::{self, DeserializeSeed, MapAccess, Visitor};
 
 use crate::env::{ConfigurableEnvironment, EnvironmentVariableResolver};
 
-use super::property_index::{candidate_names, PropertyIndex};
+use super::property_index::{PropertyIndex, candidate_names};
 use super::property_tree::{PropertyNode, PropertyTreeDeserializer};
 use super::{BindError, PropertyValueDeserializer};
 

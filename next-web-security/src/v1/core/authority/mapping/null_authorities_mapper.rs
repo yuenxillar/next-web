@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::core::{authority::mapping::GrantedAuthoritiesMapper, GrantedAuthority};
+use crate::core::{GrantedAuthority, authority::mapping::GrantedAuthoritiesMapper};
 
 #[derive(Clone, Default)]
 pub struct NullAuthoritiesMapper;

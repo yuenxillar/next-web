@@ -6,11 +6,9 @@
 //! that info grants — behind a cache, so a check of the second request of a
 //! session costs no lookup in the store behind the realm.
 
-use std::{
-    sync::{
-        Arc, OnceLock,
-        atomic::{AtomicUsize, Ordering},
-    },
+use std::sync::{
+    Arc, OnceLock,
+    atomic::{AtomicUsize, Ordering},
 };
 
 use next_web_core::util::dashmap::DashMap;
@@ -163,10 +161,7 @@ impl AuthorizingRealm {
     /// # Arguments
     ///
     /// * `support` - The source of the roles and the permissions of a principal.
-    pub fn set_authorizing_realm_support(
-        &mut self,
-        support: Arc<dyn AuthorizingRealmSupport>,
-    ) {
+    pub fn set_authorizing_realm_support(&mut self, support: Arc<dyn AuthorizingRealmSupport>) {
         self.authorizing_realm_support = Some(support);
     }
 

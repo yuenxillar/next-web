@@ -115,9 +115,7 @@ where
 /// * `answered` - The response the routes produced, which is extended in place.
 fn carry_filtered_headers(filtered: &Response, answered: &mut Response) {
     for (name, value) in filtered.headers() {
-        if name == axum::http::header::CONTENT_LENGTH
-            || name == axum::http::header::CONTENT_TYPE
-        {
+        if name == axum::http::header::CONTENT_LENGTH || name == axum::http::header::CONTENT_TYPE {
             continue;
         }
 

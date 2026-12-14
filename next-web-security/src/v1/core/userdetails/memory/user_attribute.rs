@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::core::{authority::SimpleGrantedAuthority, GrantedAuthority};
+use crate::core::{GrantedAuthority, authority::SimpleGrantedAuthority};
 
 /// Used by security.provisioning.InMemoryUserDetailsManager to temporarily store the
 /// attributes associated with a user.

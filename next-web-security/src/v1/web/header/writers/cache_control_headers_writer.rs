@@ -1,7 +1,7 @@
 use next_web_core::http::StatusCode;
 use next_web_core::http::{HttpRequest, HttpResponse};
 
-use crate::web::header::{writers::StaticHeadersWriter, Header, HeaderWriter};
+use crate::web::header::{Header, HeaderWriter, writers::StaticHeadersWriter};
 
 #[derive(Clone)]
 pub struct CacheControlHeadersWriter {

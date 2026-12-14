@@ -16,4 +16,3 @@ where
 }
 
 clone_trait_object!(RabbitmqConfigurer where Self: Send + Sync);
-

@@ -24,7 +24,7 @@ pub struct WechatPayConfig {
 
     /// V3 API: merchant certificate serial number for Authorization header.
     pub merchant_serial_no: Option<String>,
-    
+
     /// V3 API: merchant private key (PEM format) for signing.
     pub merchant_private_key: Option<String>,
 }
@@ -51,7 +51,6 @@ impl WechatPayConfig {
             merchant_private_key: None,
         }
     }
-
 
     /// Sets the default notify URL.
     pub fn with_notify_url(mut self, notify_url: impl Into<String>) -> Self {

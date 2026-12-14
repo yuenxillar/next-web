@@ -8,22 +8,21 @@ use crate::{
             SimpleUrlLogoutSuccessHandler,
         },
         util::{
-            matcher::{PathPatternRequestMatcher, RequestMatcher},
             UrlUtils,
+            matcher::{PathPatternRequestMatcher, RequestMatcher},
         },
     },
 };
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
     util::StringUtils,
-    Named,
 };
-use tracing::debug;
 use tracing::Level;
+use tracing::debug;
 
 #[derive(Clone)]
 pub struct LogoutFilter {

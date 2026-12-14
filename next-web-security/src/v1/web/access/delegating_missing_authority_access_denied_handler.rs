@@ -3,7 +3,7 @@ use std::{any::Any, collections::BTreeMap, sync::Arc};
 use next_web_core::{
     any::AnyValue,
     error::BoxError,
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
 };
 
 use crate::{
@@ -14,11 +14,11 @@ use crate::{
     },
     core::{AuthenticationError, AuthenticationErrorKind},
     web::{
+        AuthenticationEntryPoint, WebAttributes,
         access::{AccessDeniedHandler, AccessDeniedHandlerImpl},
         authentication::DelegatingAuthenticationEntryPointBuilder,
         savedrequest::RequestCache,
         util::matcher::AnyRequestMatcher,
-        AuthenticationEntryPoint, WebAttributes,
     },
 };
 

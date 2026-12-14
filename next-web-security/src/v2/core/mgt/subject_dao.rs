@@ -1,8 +1,8 @@
 //! Shiro's `SubjectDAO`: the store that keeps the state of a subject where it
 //! outlives the call that created it.
 
-use next_web_core::async_trait;
 use crate::core::session::SessionError;
+use next_web_core::async_trait;
 
 #[cfg(not(feature = "web"))]
 use crate::core::subject::Subject;

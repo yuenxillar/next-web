@@ -71,9 +71,7 @@ impl SessionContext for DefaultSessionContext {
     }
 
     fn get_host(&self) -> Option<&str> {
-        self.map_context
-            .get(Self::HOST)
-            .and_then(AnyValue::as_str)
+        self.map_context.get(Self::HOST).and_then(AnyValue::as_str)
     }
 
     fn set_session_id(&mut self, session_id: SessionId) {

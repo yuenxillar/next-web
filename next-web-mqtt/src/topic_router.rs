@@ -199,7 +199,7 @@ mod tests {
 
     use crate::{topic_listener::TopicListener, topic_router::TopicRouteMatch};
 
-    use super::{mqtt_filter_matches, MatchType, TopicRouter};
+    use super::{MatchType, TopicRouter, mqtt_filter_matches};
     use next_web_core::async_trait;
 
     #[derive(Clone)]

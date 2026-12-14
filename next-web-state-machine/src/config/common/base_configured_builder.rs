@@ -560,9 +560,9 @@ where
         I: 'static,
     {
         self.add(configurer)?;
-        if let Some(processor) = self.get_mut_object()
-            .object_post_processor
-            .as_ref() { configurer.add_object_post_processor(processor.clone()) }
+        if let Some(processor) = self.get_mut_object().object_post_processor.as_ref() {
+            configurer.add_object_post_processor(processor.clone())
+        }
         configurer.set_builder(self.as_ref().clone());
 
         Ok(())
@@ -860,7 +860,9 @@ mod tests {
             .expect("the object is built without an error");
 
         assert!(
-            builder.get_configurers::<PlainStatesConfigurer>().is_empty(),
+            builder
+                .get_configurers::<PlainStatesConfigurer>()
+                .is_empty(),
             "the configurers are released after the build, which breaks the cycle a configurer creates when it holds its builder"
         );
     }

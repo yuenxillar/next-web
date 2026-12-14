@@ -1,17 +1,17 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use next_web_core::Named;
 use next_web_core::async_trait;
-use next_web_core::http::filter::{FilterError, HttpFilter, HttpFilterChain};
 use next_web_core::http::HttpMethod;
 use next_web_core::http::HttpRequest;
 use next_web_core::http::HttpResponse;
-use next_web_core::Named;
+use next_web_core::http::filter::{FilterError, HttpFilter, HttpFilterChain};
 
 use crate::core::context::SecurityContextHolder;
 use crate::core::context::SecurityContextHolderStrategy;
-use crate::web::authentication::ui::HtmlTemplates;
 use crate::web::authentication::UsernamePasswordAuthenticationFilter;
+use crate::web::authentication::ui::HtmlTemplates;
 
 /// For internal use with namespace configuration in the case where a user doesn't
 /// configure a login page. The configuration code will insert this filter in the chain

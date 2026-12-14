@@ -2,10 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::{
-    ApplicationEvent, ApplicationEventPublisher,
-    application_event_publisher::BoxError,
-};
+use crate::{ApplicationEvent, ApplicationEventPublisher, application_event_publisher::BoxError};
 
 /// Publishes an event without naming the shared value it is published as.
 ///
@@ -123,10 +120,16 @@ mod tests {
     fn the_event_of_the_application_is_published_as_one_shared_value() {
         let publisher = RecordingPublisher::default();
 
-        publisher.publish(Ping { id: 7 }).expect("the event is published");
+        publisher
+            .publish(Ping { id: 7 })
+            .expect("the event is published");
 
         assert_eq!(publisher.published().len(), 1);
-        assert_eq!(publisher.published()[0].1, 7, "the event is the one published");
+        assert_eq!(
+            publisher.published()[0].1,
+            7,
+            "the event is the one published"
+        );
     }
 
     #[test]
@@ -140,7 +143,8 @@ mod tests {
             .expect("the event is published");
 
         assert_eq!(
-            publisher.published()[0].0, address,
+            publisher.published()[0].0,
+            address,
             "the shared event is published without a copy of it"
         );
     }

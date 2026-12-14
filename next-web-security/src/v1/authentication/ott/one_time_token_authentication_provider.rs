@@ -14,8 +14,8 @@ use crate::{
         },
     },
     core::{
-        authority::FactorGrantedAuthority, userdetails::UserDetailsService, Authentication,
-        AuthenticationError, AuthenticationErrorKind,
+        Authentication, AuthenticationError, AuthenticationErrorKind,
+        authority::FactorGrantedAuthority, userdetails::UserDetailsService,
     },
 };
 

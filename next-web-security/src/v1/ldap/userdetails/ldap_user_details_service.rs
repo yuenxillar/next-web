@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use crate::{
     core::{
-        userdetails::{UserDetails, UserDetailsService},
         AuthenticationError,
+        userdetails::{UserDetails, UserDetailsService},
     },
     ldap::{
         search::ldap_user_search::LdapUserSearch,

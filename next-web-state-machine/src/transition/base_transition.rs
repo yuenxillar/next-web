@@ -111,7 +111,10 @@ where
 
         if let Ok(value) = std::panic::AssertUnwindSafe(guard(context))
             .catch_unwind()
-            .await { value } else {
+            .await
+        {
+            value
+        } else {
             warn!("denying the transition because the guard panicked");
             false
         }

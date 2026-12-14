@@ -67,19 +67,21 @@ where
         let file_path = self.0.as_ref();
 
         if !file_path.exists() {
-            return Err((StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error").into_response());
+            return Err(
+                (StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error").into_response()
+            );
         }
 
         if std::fs::metadata(file_path).is_err() {
-            return Err((StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error").into_response());
+            return Err(
+                (StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error").into_response()
+            );
         }
 
         let std_file = match std::fs::File::open(file_path) {
             Ok(file) => file,
             Err(error) => {
-                return Err(
-                    (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response()
-                );
+                return Err((StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response());
             }
         };
 

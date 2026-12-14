@@ -33,16 +33,14 @@ use crate::state::StateMachineState;
 use crate::state::pseudo_state::PseudoState;
 use crate::state::pseudo_state_kind::PseudoStateKind;
 use crate::state_context::{Stage, StateContext};
+use crate::state_machine_context::StateMachineContext;
 use crate::state_machine_event_result::{
     DefaultStateMachineEventResult, ResultType, StateMachineEventResult,
 };
-use crate::state_machine_context::StateMachineContext;
 use crate::state_machine_exception::{StateMachineErrorKind, state_machine_error};
 use crate::support::default_state_context::DefaultStateContext;
 use crate::support::lock_util::{read, write};
-use crate::support::state_machine_executor::{
-    StateMachineExecutor, StateMachineExecutorTransit,
-};
+use crate::support::state_machine_executor::{StateMachineExecutor, StateMachineExecutorTransit};
 use crate::support::state_machine_interceptor::StateMachineInterceptor;
 use crate::support::state_machine_object_support::StateMachineObjectSupport;
 use crate::support::transition_comparator::TransitionComparator;
@@ -266,10 +264,11 @@ where
 
         if self.is_own_state(&state) {
             if let Some(pseudo_state) = state.pseudo_state()
-                && pseudo_state.get_kind() == PseudoStateKind::Join {
-                    self.enter_state(state, message, transition).await?;
-                    return Ok(());
-                }
+                && pseudo_state.get_kind() == PseudoStateKind::Join
+            {
+                self.enter_state(state, message, transition).await?;
+                return Ok(());
+            }
             self.enter_state(state, message, transition).await
         } else {
             self.switch_to_state(state, message, transition).await
@@ -443,9 +442,10 @@ where
         let context = DefaultTriggerContext::<S, E>::new(event);
         for transition in self.candidate_transitions(&current) {
             if let Some(trigger) = transition.trigger()
-                && trigger.evaluate(&context).await {
-                    return true;
-                }
+                && trigger.evaluate(&context).await
+            {
+                return true;
+            }
         }
 
         false
@@ -533,48 +533,50 @@ where
             && !crate::support::state_machine_utils::StateMachineUtils::is_transient_pseudo_state(
                 target.as_ref(),
             )
-            && let Some(root) = self.relay_or_self() {
-                let allowed = self
-                    .object_support
-                    .get_state_machine_interceptors()
-                    .pre_state_change(
-                        target.as_ref(),
-                        message.as_deref(),
-                        transition.as_deref(),
-                        self,
-                        root.as_ref(),
-                    );
+            && let Some(root) = self.relay_or_self()
+        {
+            let allowed = self
+                .object_support
+                .get_state_machine_interceptors()
+                .pre_state_change(
+                    target.as_ref(),
+                    message.as_deref(),
+                    transition.as_deref(),
+                    self,
+                    root.as_ref(),
+                );
 
-                if !allowed {
-                    return Ok(());
-                }
-            }
-
-        if let Some(pseudo_state) = target.pseudo_state()
-            && pseudo_state.get_kind() == PseudoStateKind::Fork {
-                if exit_current {
-                    self.exit_current_state(message.clone(), transition.clone())
-                        .await?;
-                }
-
-                let forks = (pseudo_state.as_ref() as &dyn std::any::Any)
-                    .downcast_ref::<crate::state::fork_pseudo_state::ForkPseudoState<S, E>>()
-                    .map(|fork| fork.get_forks().to_vec())
-                    .unwrap_or_default();
-
-                let mut last = None;
-                for fork in forks {
-                    self.enter_state(fork.clone(), message.clone(), transition.clone())
-                        .await?;
-                    last = Some(fork);
-                }
-
-                if let Some(last) = last {
-                    *write(&self.current) = Some(last);
-                }
-
+            if !allowed {
                 return Ok(());
             }
+        }
+
+        if let Some(pseudo_state) = target.pseudo_state()
+            && pseudo_state.get_kind() == PseudoStateKind::Fork
+        {
+            if exit_current {
+                self.exit_current_state(message.clone(), transition.clone())
+                    .await?;
+            }
+
+            let forks = (pseudo_state.as_ref() as &dyn std::any::Any)
+                .downcast_ref::<crate::state::fork_pseudo_state::ForkPseudoState<S, E>>()
+                .map(|fork| fork.get_forks().to_vec())
+                .unwrap_or_default();
+
+            let mut last = None;
+            for fork in forks {
+                self.enter_state(fork.clone(), message.clone(), transition.clone())
+                    .await?;
+                last = Some(fork);
+            }
+
+            if let Some(last) = last {
+                *write(&self.current) = Some(last);
+            }
+
+            return Ok(());
+        }
 
         // A state which belongs to a nested region or to the submachine of the
         // current state is entered by that region, not by this machine.
@@ -597,11 +599,11 @@ where
                         .states()
                         .iter()
                         .any(|state| state.contains_id(target.id()))
-                    {
-                        return submachine
-                            .set_current_state(target, message, transition, true)
-                            .await;
-                    }
+                {
+                    return submachine
+                        .set_current_state(target, message, transition, true)
+                        .await;
+                }
 
                 // The target belongs to the machine which owns this region, so
                 // leave the region and let it enter the target.
@@ -679,7 +681,10 @@ where
             return Ok(());
         };
 
-        if let Some(source) = transition.as_ref().and_then(|transition| transition.source()) {
+        if let Some(source) = transition
+            .as_ref()
+            .and_then(|transition| transition.source())
+        {
             join.mark_state_completed(source.id());
         }
 
@@ -751,9 +756,10 @@ where
                 return false;
             }
             if let Some(source) = transition.source()
-                && self.is_descendant(&source, current) {
-                    return false;
-                }
+                && self.is_descendant(&source, current)
+            {
+                return false;
+            }
         }
 
         // Entering a descendant of the current state keeps the current state
@@ -845,8 +851,8 @@ where
         };
 
         if let Some(history_state) = (history.as_ref() as &dyn std::any::Any)
-            .downcast_ref::<crate::state::history_pseudo_state::HistoryPseudoState<S, E>>()
-        {
+            .downcast_ref::<crate::state::history_pseudo_state::HistoryPseudoState<S, E>>(
+        ) {
             match history.get_kind() {
                 PseudoStateKind::HistoryShallow | PseudoStateKind::HistoryDeep => {
                     history_state.set_state(current);
@@ -1247,9 +1253,7 @@ where
         read(&self.history).clone()
     }
 
-    fn snapshot_context(
-        &self,
-    ) -> Result<Arc<dyn StateMachineContext<S, E>>, BoxError> {
+    fn snapshot_context(&self) -> Result<Arc<dyn StateMachineContext<S, E>>, BoxError> {
         let Some(current) = self.current_state_arc() else {
             return Err(state_machine_error(
                 StateMachineErrorKind::NotStarted,
@@ -1429,7 +1433,9 @@ where
     /// # Arguments
     /// * `context` - the context carrying the error
     pub async fn notify_error(&self, context: &dyn StateContext<S, E>) {
-        self.object_support.notify_state_machine_error(context).await;
+        self.object_support
+            .notify_state_machine_error(context)
+            .await;
     }
 
     /// Gets the transition conflict policy.

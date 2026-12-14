@@ -256,9 +256,11 @@ mod tests {
         service.save(authorization());
 
         assert!(service.find_by_device_code("the-device-code").is_some());
-        assert!(service
-            .find_by_user_code("abcd-efgh")
-            .is_some_and(|authorization| authorization.registered_client_id() == "demo-client"));
+        assert!(
+            service
+                .find_by_user_code("abcd-efgh")
+                .is_some_and(|authorization| authorization.registered_client_id() == "demo-client")
+        );
     }
 
     #[test]

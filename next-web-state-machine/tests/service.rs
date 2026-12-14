@@ -50,7 +50,10 @@ fn build_factory() -> Arc<BaseStateMachineFactory<i32, i32>> {
         Some(TransitionsData::new(vec![TransitionData::new(1, 2, 100)])),
     );
 
-    Arc::new(BaseStateMachineFactory::<i32, i32>::new(Arc::new(model), None))
+    Arc::new(BaseStateMachineFactory::<i32, i32>::new(
+        Arc::new(model),
+        None,
+    ))
 }
 
 /// A store which keeps the current state of every machine by identifier.
@@ -90,10 +93,7 @@ impl StateMachinePersister<i32, i32, String> for MemoryPersister {
         Ok(())
     }
 
-    async fn restore(
-        &self,
-        context: String,
-    ) -> Result<Arc<dyn StateMachine<i32, i32>>, BoxError> {
+    async fn restore(&self, context: String) -> Result<Arc<dyn StateMachine<i32, i32>>, BoxError> {
         let state = self.states.lock().expect("lock").get(&context).copied();
 
         let Some(state) = state else {
@@ -250,7 +250,8 @@ async fn releasing_twice_is_idempotent() {
 }
 
 #[tokio::test]
-async fn acquire_builds_a_fresh_machine_when_nothing_was_persisted() {    let service = service_with_persister();
+async fn acquire_builds_a_fresh_machine_when_nothing_was_persisted() {
+    let service = service_with_persister();
 
     let machine = service
         .acquire_state_machine("flow")
@@ -274,10 +275,7 @@ impl StateMachinePersister<i32, i32, String> for FailingPersister {
         Err(Box::new(std::io::Error::other("the store is down")))
     }
 
-    async fn restore(
-        &self,
-        _context: String,
-    ) -> Result<Arc<dyn StateMachine<i32, i32>>, BoxError> {
+    async fn restore(&self, _context: String) -> Result<Arc<dyn StateMachine<i32, i32>>, BoxError> {
         Err(state_machine_error(
             StateMachineErrorKind::MachineNotFound,
             "no persisted state exists",
@@ -287,8 +285,8 @@ impl StateMachinePersister<i32, i32, String> for FailingPersister {
 
 #[tokio::test]
 async fn a_failed_release_still_stops_the_machine() {
-    let service = DefaultStateMachineService::new(build_factory())
-        .with_persister(Arc::new(FailingPersister));
+    let service =
+        DefaultStateMachineService::new(build_factory()).with_persister(Arc::new(FailingPersister));
 
     let machine = service
         .acquire_state_machine("flow")

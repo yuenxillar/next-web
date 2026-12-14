@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::core::{context::security_context::SecurityContext, Authentication};
+use crate::core::{Authentication, context::security_context::SecurityContext};
 
 use super::SecurityContextImpl;
 

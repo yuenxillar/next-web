@@ -68,12 +68,13 @@ async fn a_handler_runs_only_for_the_matching_transition() {
     let calls = Arc::new(AtomicUsize::new(0));
     let counter = calls.clone();
 
-    let handler = OnTransition::<i32, i32>::new(Arc::new(move |_context: &dyn StateContext<i32, i32>| {
-        counter.fetch_add(1, Ordering::SeqCst);
+    let handler =
+        OnTransition::<i32, i32>::new(Arc::new(move |_context: &dyn StateContext<i32, i32>| {
+            counter.fetch_add(1, Ordering::SeqCst);
 
-        Ok(())
-    }))
-    .target(2);
+            Ok(())
+        }))
+        .target(2);
 
     let machine = build_machine(handler);
     machine.start().await.expect("the machine starts");
@@ -101,13 +102,14 @@ async fn a_handler_can_filter_by_event_and_source() {
     let calls = Arc::new(AtomicUsize::new(0));
     let counter = calls.clone();
 
-    let handler = OnTransition::<i32, i32>::new(Arc::new(move |_context: &dyn StateContext<i32, i32>| {
-        counter.fetch_add(1, Ordering::SeqCst);
+    let handler =
+        OnTransition::<i32, i32>::new(Arc::new(move |_context: &dyn StateContext<i32, i32>| {
+            counter.fetch_add(1, Ordering::SeqCst);
 
-        Ok(())
-    }))
-    .source(2)
-    .event(200);
+            Ok(())
+        }))
+        .source(2)
+        .event(200);
 
     let machine = build_machine(handler);
     machine.start().await.expect("the machine starts");
@@ -134,11 +136,11 @@ async fn a_handler_can_filter_by_event_and_source() {
 }
 
 #[tokio::test]
-async fn a_handler_failure_reaches_the_caller() {    let handler = OnTransition::<i32, i32>::new(Arc::new(
-        |_context: &dyn StateContext<i32, i32>| {
+async fn a_handler_failure_reaches_the_caller() {
+    let handler =
+        OnTransition::<i32, i32>::new(Arc::new(|_context: &dyn StateContext<i32, i32>| {
             Err(Box::new(std::io::Error::other("the handler failed")) as BoxError)
-        },
-    ));
+        }));
 
     let machine = build_machine(handler);
     machine.start().await.expect("the machine starts");

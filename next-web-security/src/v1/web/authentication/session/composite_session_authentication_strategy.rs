@@ -2,9 +2,9 @@ use std::{fmt::Debug, sync::Arc};
 
 use next_web_core::{
     async_trait,
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
 };
-use tracing::{enabled, Level};
+use tracing::{Level, enabled};
 
 use crate::{
     core::{Authentication, AuthenticationError},

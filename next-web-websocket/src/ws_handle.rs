@@ -364,8 +364,10 @@ mod tests {
     };
     use futures::{SinkExt, StreamExt};
     use next_web_core::{
-        any::AnyValue, async_trait, error::BoxError,
-       http::{HttpRequest, HttpResponse},
+        any::AnyValue,
+        async_trait,
+        error::BoxError,
+        http::{HttpRequest, HttpResponse},
     };
     use tokio::net::TcpListener;
     use tokio_tungstenite::tungstenite;

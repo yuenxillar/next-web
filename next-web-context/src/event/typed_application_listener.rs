@@ -114,7 +114,9 @@ where
 /// # Arguments
 ///
 /// * `event` - The shared event to downcast.
-pub fn downcast_event<E>(event: Arc<dyn ApplicationEvent>) -> Result<Arc<E>, Arc<dyn ApplicationEvent>>
+pub fn downcast_event<E>(
+    event: Arc<dyn ApplicationEvent>,
+) -> Result<Arc<E>, Arc<dyn ApplicationEvent>>
 where
     E: ApplicationEvent + 'static,
 {
@@ -128,9 +130,9 @@ where
     // cannot be downcast to a type that is only known at runtime otherwise.
     let event: Arc<dyn Any + Send + Sync> = event;
 
-    Ok(event
-        .downcast::<E>()
-        .unwrap_or_else(|_| unreachable!("the event is an instance of the type it was checked against")))
+    Ok(event.downcast::<E>().unwrap_or_else(|_| {
+        unreachable!("the event is an instance of the type it was checked against")
+    }))
 }
 
 #[cfg(test)]
@@ -224,7 +226,9 @@ mod tests {
             .expect("the pong is published");
 
         assert_eq!(
-            *received.lock().unwrap_or_else(|poisoned| poisoned.into_inner()),
+            *received
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
             vec![4],
             "the listener was called for its event only, and the event was not copied for it"
         );

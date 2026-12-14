@@ -3,7 +3,7 @@ use std::sync::Arc;
 use next_web_core::{
     async_trait,
     http::Cookie,
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
     util::StringUtils,
 };
 

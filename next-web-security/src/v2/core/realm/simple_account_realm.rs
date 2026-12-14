@@ -529,9 +529,7 @@ impl Realm for SimpleAccountRealm {
             return false;
         };
 
-        !account.is_disabled()
-            && !account.is_locked()
-            && !account.are_credentials_expired()
+        !account.is_disabled() && !account.is_locked() && !account.are_credentials_expired()
     }
 }
 
@@ -852,9 +850,25 @@ mod tests {
         realm.add_account(SimpleAccount::new("expired").with_credentials_expired());
 
         assert!(realm.is_principal_active(principals("root").as_ref()).await);
-        assert!(!realm.is_principal_active(principals("nobody").as_ref()).await);
-        assert!(!realm.is_principal_active(principals("disabled").as_ref()).await);
-        assert!(!realm.is_principal_active(principals("locked").as_ref()).await);
-        assert!(!realm.is_principal_active(principals("expired").as_ref()).await);
+        assert!(
+            !realm
+                .is_principal_active(principals("nobody").as_ref())
+                .await
+        );
+        assert!(
+            !realm
+                .is_principal_active(principals("disabled").as_ref())
+                .await
+        );
+        assert!(
+            !realm
+                .is_principal_active(principals("locked").as_ref())
+                .await
+        );
+        assert!(
+            !realm
+                .is_principal_active(principals("expired").as_ref())
+                .await
+        );
     }
 }

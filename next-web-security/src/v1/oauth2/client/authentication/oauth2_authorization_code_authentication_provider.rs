@@ -5,8 +5,9 @@ use next_web_core::async_trait;
 use crate::{
     authentication::AuthenticationProvider,
     core::{
+        Authentication, GrantedAuthority,
         authority::mapping::GrantedAuthoritiesMapper,
-        Authentication, GrantedAuthority, {AuthenticationError, AuthenticationErrorKind},
+        {AuthenticationError, AuthenticationErrorKind},
     },
     oauth2::{
         OAuth2AccessToken, OAuth2AccessTokenResponseClient,

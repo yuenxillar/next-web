@@ -27,7 +27,7 @@ pub use attestation::{
 };
 pub use authenticator_data::{AttestedCredentialData, AuthenticatorData, AuthenticatorDataError};
 pub use challenge::{ChallengeRepository, InMemoryChallengeRepository};
-pub use client_data::{ClientData, ClientDataError, CREATE, GET};
+pub use client_data::{CREATE, ClientData, ClientDataError, GET};
 pub use cose::{CoseError, CoseErrorKind, CosePublicKey, ES256, RS256};
 pub use credential::{Credential, InMemoryUserCredentialRepository, UserCredentialRepository};
 pub use error::{WebAuthnError, WebAuthnErrorKind};

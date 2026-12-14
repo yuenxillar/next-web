@@ -1,12 +1,13 @@
 use std::{
     error::Error,
     sync::{
-        atomic::{AtomicUsize, Ordering},
         Arc,
+        atomic::{AtomicUsize, Ordering},
     },
 };
 
 use next_web_core::{
+    Named,
     any::AnyValue,
     async_trait,
     error::BoxError,
@@ -14,7 +15,6 @@ use next_web_core::{
         HttpMethod, HttpRequest, HttpResponse, StatusCode,
         filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 use tracing::{error, warn};
 
@@ -27,9 +27,9 @@ use crate::{
         OAuth2AuthorizationRequestResolver,
     },
     web::{
+        DefaultRedirectStrategy, RedirectStrategy,
         authentication::AuthenticationFailureHandler,
         savedrequest::{HttpSessionRequestCache, RequestCache},
-        DefaultRedirectStrategy, RedirectStrategy,
     },
 };
 
@@ -308,8 +308,8 @@ impl Named for OAuth2AuthorizationRequestRedirectFilter {
 #[cfg(test)]
 mod tests {
     use std::sync::{
-        atomic::{AtomicUsize, Ordering},
         Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
     };
 
     use axum::{body::Body, extract::Request, response::Response};

@@ -141,11 +141,7 @@ impl ResilienceRegistry {
     pub fn circuit_breaker_or_default(&self, name: &str) -> Arc<CircuitBreaker> {
         if self.is_strict_names() {
             return self.find_circuit_breaker(name).unwrap_or_else(|| {
-                self.report_undeclared(
-                    "circuit breaker",
-                    name,
-                    &self.circuit_breaker_names(),
-                );
+                self.report_undeclared("circuit breaker", name, &self.circuit_breaker_names());
                 self.circuit_breaker(name, CircuitBreakerConfig::default)
             });
         }
@@ -193,7 +189,9 @@ impl ResilienceRegistry {
     where
         F: FnOnce() -> RateLimiterConfig,
     {
-        get_or_create(&self.rate_limiters, name, || RateLimiter::new(name, config()))
+        get_or_create(&self.rate_limiters, name, || {
+            RateLimiter::new(name, config())
+        })
     }
 
     /// Returns the rate limiter called `name`, creating it with the default
@@ -236,11 +234,7 @@ impl ResilienceRegistry {
     ///     &limiter,
     /// ));
     /// ```
-    pub fn register_rate_limiter(
-        &self,
-        name: &str,
-        limiter: Arc<RateLimiter>,
-    ) -> Arc<RateLimiter> {
+    pub fn register_rate_limiter(&self, name: &str, limiter: Arc<RateLimiter>) -> Arc<RateLimiter> {
         self.rate_limiters
             .entry(name.to_owned())
             .or_insert(limiter)
@@ -338,11 +332,7 @@ impl ResilienceRegistry {
 
     /// Registers a time limiter that was built elsewhere, or returns the instance
     /// already registered under `name`.
-    pub fn register_time_limiter(
-        &self,
-        name: &str,
-        limiter: Arc<TimeLimiter>,
-    ) -> Arc<TimeLimiter> {
+    pub fn register_time_limiter(&self, name: &str, limiter: Arc<TimeLimiter>) -> Arc<TimeLimiter> {
         self.time_limiters
             .entry(name.to_owned())
             .or_insert(limiter)
@@ -391,10 +381,7 @@ impl ResilienceRegistry {
     /// Registers a retry that was built elsewhere, or returns the instance
     /// already registered under `name`.
     pub fn register_retry(&self, name: &str, retry: Arc<Retry>) -> Arc<Retry> {
-        self.retries
-            .entry(name.to_owned())
-            .or_insert(retry)
-            .clone()
+        self.retries.entry(name.to_owned()).or_insert(retry).clone()
     }
 
     /// Returns the retry called `name` if it is registered.
@@ -526,11 +513,8 @@ mod tests {
 
     use super::ResilienceRegistry;
     use crate::{
-        bulkhead::BulkheadConfig,
-        circuitbreaker::CircuitBreakerConfig,
-        ratelimiter::RateLimiterConfig,
-        retry::RetryConfig,
-        timelimiter::TimeLimiterConfig,
+        bulkhead::BulkheadConfig, circuitbreaker::CircuitBreakerConfig,
+        ratelimiter::RateLimiterConfig, retry::RetryConfig, timelimiter::TimeLimiterConfig,
     };
 
     #[test]
@@ -538,10 +522,14 @@ mod tests {
         let registry = ResilienceRegistry::new();
 
         let first = registry.circuit_breaker("payments", || {
-            CircuitBreakerConfig::builder().sliding_window_size(7).build()
+            CircuitBreakerConfig::builder()
+                .sliding_window_size(7)
+                .build()
         });
         let second = registry.circuit_breaker("payments", || {
-            CircuitBreakerConfig::builder().sliding_window_size(99).build()
+            CircuitBreakerConfig::builder()
+                .sliding_window_size(99)
+                .build()
         });
 
         assert!(Arc::ptr_eq(&first, &second));

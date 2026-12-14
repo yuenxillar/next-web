@@ -1,6 +1,6 @@
 //! The settings of the authorization server.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// The paths and the values the endpoints of the authorization server are
 /// served with.
@@ -472,8 +472,7 @@ impl AuthorizationServerSettingsBuilder {
         mut self,
         require_pushed_authorization_requests: bool,
     ) -> Self {
-        self.settings.require_pushed_authorization_requests =
-            require_pushed_authorization_requests;
+        self.settings.require_pushed_authorization_requests = require_pushed_authorization_requests;
         self
     }
 

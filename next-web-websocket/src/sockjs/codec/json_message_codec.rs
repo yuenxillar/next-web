@@ -60,9 +60,7 @@ impl SockJsMessageCodec for JsonSockJsMessageCodec {
                 if let Some(array) = parts.as_array()
                     && array.len() >= 2
                 {
-                    let code = array[0]
-                        .as_u64()
-                        .ok_or("Close code must be a number")?;
+                    let code = array[0].as_u64().ok_or("Close code must be a number")?;
                     // Rejected rather than truncated: `as u16` turned 70000 into
                     // 4464 and silently reported a different close code.
                     let code = u16::try_from(code)

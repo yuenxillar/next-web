@@ -1,5 +1,5 @@
 use next_web_core::{
-    constants::application_constants::APPLICATION_DEFAULT_PORT, http::HttpRequest, Regex,
+    Regex, constants::application_constants::APPLICATION_DEFAULT_PORT, http::HttpRequest,
 };
 use std::sync::LazyLock;
 

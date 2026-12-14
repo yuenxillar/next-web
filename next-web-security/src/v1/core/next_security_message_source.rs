@@ -5,8 +5,8 @@ use std::{
 };
 
 use next_web_context::{
-    support::{BundleLoader, MessageSourceAccessor, ResourceBundleMessageSource},
     Locale, MessageSource, MessageSourceResolvable, NoSuchMessageError,
+    support::{BundleLoader, MessageSourceAccessor, ResourceBundleMessageSource},
 };
 use next_web_core::io::web_resource_loader;
 

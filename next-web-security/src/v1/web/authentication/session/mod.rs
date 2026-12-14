@@ -18,4 +18,4 @@ pub use self::register_session_authentication_strategy::RegisterSessionAuthentic
 pub use self::session_authentication_strategy::SessionAuthenticationStrategy;
 pub use self::session_fixation_protection_event::SessionFixationProtectionEvent;
 pub use self::session_fixation_protection_strategy::SessionFixationProtectionStrategy;
-pub use self::session_limit::{session_limit_of, SessionLimit};
+pub use self::session_limit::{SessionLimit, session_limit_of};

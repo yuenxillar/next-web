@@ -1,12 +1,11 @@
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
-use tracing::{debug, enabled, Level};
+use tracing::{Level, debug, enabled};
 
 /// Eagerly creates HttpSession if it does not already exist.
 #[derive(Clone, Default)]

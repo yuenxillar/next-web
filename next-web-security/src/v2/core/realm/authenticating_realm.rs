@@ -602,9 +602,11 @@ mod tests {
             &self,
             _token: &dyn AuthenticationToken,
         ) -> Option<Box<dyn AuthenticationInfo>> {
-            let principals: Arc<dyn PrincipalCollection> = Arc::new(
-                SimplePrincipalCollection::from_primary(AnyValue::String("root".to_string()), "test"),
-            );
+            let principals: Arc<dyn PrincipalCollection> =
+                Arc::new(SimplePrincipalCollection::from_primary(
+                    AnyValue::String("root".to_string()),
+                    "test",
+                ));
 
             Some(Box::new(SimpleAuthenticationInfo::new(
                 principals,

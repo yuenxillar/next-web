@@ -18,16 +18,12 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use axum::{
-    body::Body,
-    http::Request,
-    response::Response,
-};
+use axum::{body::Body, http::Request, response::Response};
 use next_web_core::{
     async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse, RequestBody,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
 };
 use next_web_security::{
@@ -45,7 +41,7 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
 };
-use tokio_rustls::{rustls, TlsAcceptor, TlsConnector};
+use tokio_rustls::{TlsAcceptor, TlsConnector, rustls};
 
 /// The certificate of the test certificate authority.
 const CA_CERT: &str = include_str!("fixtures/tls/ca-cert.pem");
@@ -143,7 +139,8 @@ impl HttpFilterChain for Application {
             .map(|authentication| authentication.name().into_owned())
             .unwrap_or_else(|| "anonymous".to_string());
         response.insert_header("content-type", "text/html;charset=UTF-8");
-        response.set_body(format!("<html><body><p id=\"user\">{name}</p></body></html>").into_bytes());
+        response
+            .set_body(format!("<html><body><p id=\"user\">{name}</p></body></html>").into_bytes());
 
         Ok(())
     }
@@ -163,8 +160,9 @@ fn http_security() -> HttpSecurity {
     let mut shared_objects: HashMap<std::any::TypeId, Box<dyn next_web_core::any::AnyClone>> =
         HashMap::new();
     shared_objects.insert(
-        std::any::TypeId::of::<next_web_security::web::util::matcher::PathPatternRequestMatcherBuilder>(
-        ),
+        std::any::TypeId::of::<
+            next_web_security::web::util::matcher::PathPatternRequestMatcherBuilder,
+        >(),
         Box::new(
             next_web_security::web::util::matcher::PathPatternRequestMatcherBuilder::default(),
         ),
@@ -296,7 +294,9 @@ async fn a_client_certificate_authenticates_over_tls() {
 
     // The client: a TCP connection, a TLS handshake with a certificate, and one
     // request.
-    let tcp = TcpStream::connect(address).await.expect("the listener answers");
+    let tcp = TcpStream::connect(address)
+        .await
+        .expect("the listener answers");
     let server_name = ServerName::try_from("127.0.0.1").expect("an address is a server name");
     let mut stream = connector
         .connect(server_name, tcp)
@@ -313,7 +313,10 @@ async fn a_client_certificate_authenticates_over_tls() {
         .expect("the answer is read");
     let answer = String::from_utf8_lossy(&answer).to_string();
 
-    let exchange = server.await.expect("the listener task runs").expect("the exchange holds");
+    let exchange = server
+        .await
+        .expect("the listener task runs")
+        .expect("the exchange holds");
 
     assert_eq!(
         exchange.peer_certificate.as_ref(),
@@ -325,7 +328,9 @@ async fn a_client_certificate_authenticates_over_tls() {
         "the request is answered, the answer was: {answer}"
     );
     assert!(
-        exchange.response.contains(&format!("<p id=\"user\">{USER}</p>")),
+        exchange
+            .response
+            .contains(&format!("<p id=\"user\">{USER}</p>")),
         "the application sees the user of the certificate, the page was: {}",
         exchange.response
     );
@@ -345,7 +350,9 @@ async fn a_client_without_a_certificate_is_refused_by_the_handshake() {
 
     let server = tokio::spawn(async move { serve_one(&listener, acceptor, proxy, false).await });
 
-    let tcp = TcpStream::connect(address).await.expect("the listener answers");
+    let tcp = TcpStream::connect(address)
+        .await
+        .expect("the listener answers");
     let server_name = ServerName::try_from("127.0.0.1").expect("an address is a server name");
     let outcome = connector.connect(server_name, tcp).await;
 

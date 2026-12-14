@@ -46,16 +46,16 @@ pub use client::{
     OAuth2LoginAuthenticationToken, OAuth2LoginAuthenticationTokenBuilder, OAuth2UserRequest,
     OAuth2UserService, OidcAuthenticationRequestChecker, OidcIdToken, OidcIdTokenValidator,
     OidcLoginAuthenticationProvider, OidcUser, OidcUserAuthority, OidcUserRequest, OidcUserService,
-    RestClientAuthorizationCodeTokenResponseClient, REQUEST_SCOPE_ATTRIBUTE_NAME,
+    REQUEST_SCOPE_ATTRIBUTE_NAME, RestClientAuthorizationCodeTokenResponseClient,
 };
 pub use core::{
+    AuthorizationGrantType,
     endpoint::{
         OAuth2AccessTokenResponse, OAuth2AuthorizationExchange, OAuth2AuthorizationRequest,
         OAuth2AuthorizationResponse,
     },
     token::{OAuth2AccessToken, OAuth2RefreshToken},
     user::OAuth2User,
-    AuthorizationGrantType,
 };
 
 /// Reads a parameter of the submitted request, from its query or its
@@ -199,8 +199,10 @@ mod tests {
         let authorization_request = resolver.resolve(&request).unwrap().unwrap();
 
         assert_eq!(authorization_request.nonce(), None);
-        assert!(!authorization_request
-            .authorization_request_uri()
-            .contains("nonce="));
+        assert!(
+            !authorization_request
+                .authorization_request_uri()
+                .contains("nonce=")
+        );
     }
 }

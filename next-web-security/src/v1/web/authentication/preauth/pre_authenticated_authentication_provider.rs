@@ -6,8 +6,8 @@ use tracing::debug;
 use crate::{
     authentication::{AccountStatusUserDetailsChecker, AuthenticationProvider},
     core::{
-        userdetails::{AuthenticationUserDetailsService, UserDetailsChecker},
         Authentication, AuthenticationError, AuthenticationErrorKind, GrantedAuthority,
+        userdetails::{AuthenticationUserDetailsService, UserDetailsChecker},
     },
     web::authentication::preauth::PreAuthenticatedAuthenticationToken,
 };

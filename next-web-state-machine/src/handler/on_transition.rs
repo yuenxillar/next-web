@@ -115,7 +115,10 @@ where
         }
 
         if let Some(event) = self.event.as_ref() {
-            let matches_event = context.event().map(|current| current == event).unwrap_or(false);
+            let matches_event = context
+                .event()
+                .map(|current| current == event)
+                .unwrap_or(false);
 
             if !matches_event {
                 return false;

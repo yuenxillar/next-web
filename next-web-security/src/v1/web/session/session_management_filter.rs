@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
 use next_web_core::{
+    Named,
     any::AnyValue,
     async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 use tracing::debug;
 
@@ -17,8 +17,8 @@ use crate::{
     core::context::{SecurityContextHolder, SecurityContextHolderStrategy},
     web::{
         authentication::{
-            session::{SessionAuthenticationStrategy, SessionFixationProtectionStrategy},
             AuthenticationFailureHandler, SimpleUrlAuthenticationFailureHandler,
+            session::{SessionAuthenticationStrategy, SessionFixationProtectionStrategy},
         },
         context::SecurityContextRepository,
         session::InvalidSessionStrategy,

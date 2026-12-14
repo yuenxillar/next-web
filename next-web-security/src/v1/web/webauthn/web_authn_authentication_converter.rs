@@ -4,10 +4,8 @@ use next_web_core::http::HttpRequest;
 
 use crate::{
     core::{Authentication, AuthenticationError, AuthenticationErrorKind},
+    web::{authentication::AuthenticationConverter, webauthn::WebAuthnAuthenticationToken},
     webauthn::AuthenticationRequest,
-    web::{
-        authentication::AuthenticationConverter, webauthn::WebAuthnAuthenticationToken,
-    },
 };
 
 /// Converts the assertion a browser submitted into the token the provider
@@ -49,11 +47,11 @@ mod tests {
 
     use super::*;
     use crate::{
-        webauthn::{
-            test_support::{authenticate_submission, register_credential, ORIGIN, RP_ID},
-            InMemoryUserCredentialRepository, RelyingParty, WebAuthnManager,
-        },
         web::authentication::AuthenticationConverter,
+        webauthn::{
+            InMemoryUserCredentialRepository, RelyingParty, WebAuthnManager,
+            test_support::{ORIGIN, RP_ID, authenticate_submission, register_credential},
+        },
     };
 
     /// Returns a `POST` to the authentication endpoint with the given body.
@@ -101,10 +99,12 @@ mod tests {
     fn a_post_without_a_body_is_not_an_authentication() {
         let mut request = post(b"");
 
-        assert!(WebAuthnAuthenticationConverter
-            .convert(&mut request)
-            .expect("the body is read")
-            .is_none());
+        assert!(
+            WebAuthnAuthenticationConverter
+                .convert(&mut request)
+                .expect("the body is read")
+                .is_none()
+        );
     }
 
     #[test]

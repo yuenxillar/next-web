@@ -145,7 +145,8 @@ mod tests {
 
     #[test]
     fn the_authentication_names_the_user_of_the_credential() {
-        let authentication = WebAuthnAuthentication::new("Max", Vec::new(), b"the-credential".to_vec());
+        let authentication =
+            WebAuthnAuthentication::new("Max", Vec::new(), b"the-credential".to_vec());
 
         assert!(authentication.is_authenticated());
         assert_eq!(authentication.name(), "Max");

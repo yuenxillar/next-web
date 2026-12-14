@@ -111,8 +111,7 @@ impl ObservationImpl {
             convention,
             handlers: VecDeque::new(),
             filters: Vec::new(),
-        }
-        )
+        })
     }
 
     pub fn start(name: impl Into<String>, registry: Box<dyn ObservationRegistry>) {

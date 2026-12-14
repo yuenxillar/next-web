@@ -16,4 +16,3 @@ where
 }
 
 clone_trait_object!(KafkaConfigurer where Self: Send + Sync);
-

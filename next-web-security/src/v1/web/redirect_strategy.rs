@@ -1,6 +1,6 @@
 use next_web_core::{
     error::BoxError,
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
 };
 
 /// Encapsulates the redirection logic for all classes in the framework which perform redirects.

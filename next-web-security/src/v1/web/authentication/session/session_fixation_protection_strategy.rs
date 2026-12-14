@@ -4,7 +4,7 @@ use std::{
     ops::{Deref, DerefMut},
 };
 
-use next_web_core::{any::AnyValue, http::session::HttpSession, http::HttpRequest};
+use next_web_core::{any::AnyValue, http::HttpRequest, http::session::HttpSession};
 use tracing::debug;
 
 use crate::web::authentication::session::{

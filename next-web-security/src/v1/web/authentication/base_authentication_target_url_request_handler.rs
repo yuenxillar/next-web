@@ -2,14 +2,14 @@ use std::sync::Arc;
 
 use next_web_core::{
     error::BoxError,
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
     util::StringUtils,
 };
 use tracing::trace;
 
 use crate::{
     core::Authentication,
-    web::{util::UrlUtils, DefaultRedirectStrategy, RedirectStrategy},
+    web::{DefaultRedirectStrategy, RedirectStrategy, util::UrlUtils},
 };
 
 /// `AuthenticationSuccessHandler` and `LogoutSuccessHandler`, for example.

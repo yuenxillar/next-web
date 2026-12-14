@@ -3,9 +3,9 @@ use std::sync::Arc;
 use next_web_core::async_trait;
 
 use crate::core::{
+    Authentication, AuthenticationError, AuthenticationErrorKind, GrantedAuthority,
     authority::GrantedAuthoritiesContainer,
     userdetails::{AuthenticationUserDetailsService, User, UserDetails},
-    Authentication, AuthenticationError, AuthenticationErrorKind, GrantedAuthority,
 };
 
 use super::{

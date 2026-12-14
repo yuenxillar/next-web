@@ -2,8 +2,8 @@
 
 use next_web_core::{
     error::BoxError,
-    http::filter::FilterError,
     http::StatusCode,
+    http::filter::FilterError,
     http::{HttpRequest, HttpResponse},
 };
 use serde_json::Value;
@@ -56,12 +56,12 @@ pub(crate) fn error_response(response: &mut dyn HttpResponse, error: &OAuth2Erro
 /// the resource owner to the login page and lets the request continue after the
 /// login.
 pub(crate) fn resource_owner_required() -> FilterError {
-    FilterError::Chain(next_web_core::http::filter::FilterChainError::AnyError(Box::new(
-        AuthenticationError::with_kind(
+    FilterError::Chain(next_web_core::http::filter::FilterChainError::AnyError(
+        Box::new(AuthenticationError::with_kind(
             "Full authentication is required to access the authorization endpoint",
             AuthenticationErrorKind::InsufficientAuthentication,
-        ),
-    )))
+        )),
+    ))
 }
 
 /// Builds a redirect URI with the given parameters.

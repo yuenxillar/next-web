@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::{
     access::hierarchicalroles::role_hierarchy::RoleHierarchy,
-    core::{authority::mapping::GrantedAuthoritiesMapper, GrantedAuthority},
+    core::{GrantedAuthority, authority::mapping::GrantedAuthoritiesMapper},
 };
 
 pub struct RoleHierarchyAuthoritiesMapper {

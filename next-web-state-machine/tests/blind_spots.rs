@@ -17,8 +17,8 @@ use next_web_state_machine::config::model::state_data::StateData;
 use next_web_state_machine::config::model::transition_data::TransitionData;
 use next_web_state_machine::config::model::transitions_data::TransitionsData;
 use next_web_state_machine::config::state_machine_factory::StateMachineFactory;
-use next_web_state_machine::state_machine_event_result::ResultType;
 use next_web_state_machine::state_context::StateContext;
+use next_web_state_machine::state_machine_event_result::ResultType;
 
 /// Builds a configuration with the defaults.
 fn configuration(machine_id: &str) -> ConfigurationData<i32, i32> {

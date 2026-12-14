@@ -4,8 +4,8 @@ use std::{
 };
 
 use crate::core::{
-    authority::mapping::{Attributes2GrantedAuthoritiesMapper, MappableAttributesRetriever},
     GrantedAuthority,
+    authority::mapping::{Attributes2GrantedAuthoritiesMapper, MappableAttributesRetriever},
 };
 
 /// This implements the Attributes2GrantedAuthoritiesMapper and MappableAttributesRetriever interfaces based on the supplied Map.

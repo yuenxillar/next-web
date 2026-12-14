@@ -216,11 +216,13 @@ mod tests {
         ]);
 
         assert!(!expression.is_satisfied_by(&authorities));
-        assert!(PreAuthorizeExpression::AnyOf(&[
-            PreAuthorizeExpression::HasRole("USER"),
-            PreAuthorizeExpression::HasAuthority("order:read"),
-        ])
-        .is_satisfied_by(&authorities));
+        assert!(
+            PreAuthorizeExpression::AnyOf(&[
+                PreAuthorizeExpression::HasRole("USER"),
+                PreAuthorizeExpression::HasAuthority("order:read"),
+            ])
+            .is_satisfied_by(&authorities)
+        );
     }
 
     #[test]

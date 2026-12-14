@@ -1,6 +1,6 @@
 //! The error of an authorization server endpoint.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// The error an endpoint of the authorization server reports.
 ///

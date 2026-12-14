@@ -99,7 +99,9 @@ impl<E> fmt::Display for MaxRetriesExceededError<E> {
 
 impl<E: Error + 'static> Error for MaxRetriesExceededError<E> {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        self.last_error.as_ref().map(|error| error as &(dyn Error + 'static))
+        self.last_error
+            .as_ref()
+            .map(|error| error as &(dyn Error + 'static))
     }
 }
 

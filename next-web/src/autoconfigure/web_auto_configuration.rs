@@ -381,4 +381,3 @@ mod tests {
         assert_eq!(Ordered::order(&WebAutoConfiguration), i32::MIN + 10);
     }
 }
-

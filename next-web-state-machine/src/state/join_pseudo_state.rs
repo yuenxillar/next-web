@@ -33,7 +33,10 @@ impl<S, E> JoinStateData<S, E> {
     /// # Arguments
     /// * `state` - the target state
     /// * `guard` - the guard which selects this target
-    pub fn new(state: Arc<dyn StateMachineState<S, E>>, guard: Option<BoxedStateGuard<S, E>>) -> Self {
+    pub fn new(
+        state: Arc<dyn StateMachineState<S, E>>,
+        guard: Option<BoxedStateGuard<S, E>>,
+    ) -> Self {
         Self { state, guard }
     }
 
@@ -75,7 +78,8 @@ impl<S: Clone> JoinTracker<S> {
             return true;
         }
 
-        self.track.retain(|group| !group.iter().any(|item| item == state));
+        self.track
+            .retain(|group| !group.iter().any(|item| item == state));
 
         if self.track.is_empty() {
             self.notified = true;
@@ -162,9 +166,11 @@ where
 
     /// Resets the join tracking to all groups.
     pub fn reset(&self) {
-        let groups: Vec<Vec<S>> = self.joins.iter().map(|group| {
-            group.iter().map(|state| state.id().clone()).collect()
-        }).collect();
+        let groups: Vec<Vec<S>> = self
+            .joins
+            .iter()
+            .map(|group| group.iter().map(|state| state.id().clone()).collect())
+            .collect();
         lock(&self.tracker).reset(&groups);
     }
 

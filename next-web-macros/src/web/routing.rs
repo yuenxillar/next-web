@@ -70,14 +70,27 @@ fn impl_item_fn(
                 return None;
             };
             let inner = find_singleton_inner_type(pat_type.ty.as_ref())?;
-            let name = if pat_type
+            let name_attr = pat_type
                 .attrs
                 .iter()
-                .any(|attr| attr.path().is_ident("find"))
-            {
-                let binding = find_singleton_binding(pat_type.pat.as_ref())?;
-                let name = crate::util::name::field_name_to_singleton_name(&binding.to_string());
-                quote!(#name.to_owned().into())
+                .find(|attr| attr.path().is_ident("name"));
+            let name = if let Some(attr) = name_attr {
+                if let syn::Meta::NameValue(meta) = &attr.meta {
+                    if let Expr::Lit(expr) = &meta.value {
+                        if let Lit::Str(name) = &expr.lit {
+                            quote!(#name.to_owned().into())
+                        } else {
+                            return None;
+                        }
+                    } else {
+                        return None;
+                    }
+                } else {
+                    let binding = find_singleton_binding(pat_type.pat.as_ref())?;
+                    let name =
+                        crate::util::name::field_name_to_singleton_name(&binding.to_string());
+                    quote!(#name.to_owned().into())
+                }
             } else {
                 let default_name = default_singleton_name(inner);
                 quote!(#default_name.into())
@@ -368,23 +381,54 @@ fn generate_block(
         let FnArg::Typed(pat_type) = fn_arg else {
             continue;
         };
-        let has_find_attr = pat_type
+        let name_attr = pat_type
             .attrs
             .iter()
-            .any(|attr| attr.path().is_ident("find"));
+            .find(|attr| attr.path().is_ident("name"));
         let Some(inner) = find_singleton_inner_type(pat_type.ty.as_ref()).cloned() else {
             continue;
         };
 
         let state_binding = Ident::new(&format!("__my_service{index}"), Span::call_site());
-        let (singleton_name, result_binding) = if has_find_attr {
+        let (singleton_name, result_binding) = if let Some(attr) = name_attr {
             let binding = find_singleton_binding(pat_type.pat.as_ref()).ok_or_else(|| {
                 syn::Error::new(
                     pat_type.pat.span(),
                     "The pattern must be an identifier or a tuple struct with one identifier",
                 )
             })?;
-            let name = crate::util::name::field_name_to_singleton_name(&binding.to_string());
+            let explicit_name = match &attr.meta {
+                syn::Meta::NameValue(meta) => match &meta.value {
+                    Expr::Lit(expr) => match &expr.lit {
+                        Lit::Str(name) => Some(name.clone()),
+                        _ => {
+                            return Err(syn::Error::new_spanned(
+                                attr,
+                                "name must be a string literal",
+                            ))
+                        }
+                    },
+                    _ => {
+                        return Err(syn::Error::new_spanned(
+                            attr,
+                            "name must be a string literal",
+                        ))
+                    }
+                },
+                syn::Meta::Path(_) => None,
+                _ => {
+                    return Err(syn::Error::new_spanned(
+                        attr,
+                        "expected #[name] or #[name = \"...\"]",
+                    ))
+                }
+            };
+            let name = explicit_name.unwrap_or_else(|| {
+                LitStr::new(
+                    &crate::util::name::field_name_to_singleton_name(&binding.to_string()),
+                    binding.span(),
+                )
+            });
             (quote!(#name.to_owned()), Some(binding))
         } else {
             let name = default_singleton_name(&inner);
@@ -430,7 +474,7 @@ fn generate_block(
         pat_type.pat = Box::new(parse_quote!(
             ::next_web::extract::Extension(#state_binding)
         ));
-        pat_type.attrs.retain(|attr| !attr.path().is_ident("find"));
+        pat_type.attrs.retain(|attr| !attr.path().is_ident("name"));
     }
 
     let _return = item.block.stmts.iter().any(|stmt| match stmt {

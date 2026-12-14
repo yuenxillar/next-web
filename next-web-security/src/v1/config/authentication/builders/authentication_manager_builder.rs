@@ -1,20 +1,22 @@
-use next_web_core::async_trait;
 use next_web_core::Required;
+use next_web_core::async_trait;
 use std::any::Any;
 use std::sync::Arc;
 use tracing::debug;
 
 use crate::authentication::provider_manager::ProviderManager;
 use crate::authentication::{
+    AuthenticationProvider,
     account_status_user_details_exceptions::provider_not_found,
-    AuthenticationProvider, {AuthenticationEventPublisher, NullAuthenticationEventPublisher},
+    {AuthenticationEventPublisher, NullAuthenticationEventPublisher},
 };
 use crate::config::base_configured_security_builder::{
     BaseConfiguredSecurityBuilder, BaseConfiguredSecurityBuilderExt,
 };
 use crate::core::{
+    Authentication,
     userdetails::UserDetailsService,
-    Authentication, {AuthenticationError, AuthenticationErrorKind},
+    {AuthenticationError, AuthenticationErrorKind},
 };
 use crate::{
     authorization::AuthenticationManager,

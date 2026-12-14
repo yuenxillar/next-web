@@ -10,8 +10,8 @@ use crate::{
     web::{
         authentication::session::SessionAuthenticationStrategy,
         csrf::{
-            csrf_token_repository::load_deferred_token, CsrfTokenRepository,
-            CsrfTokenRequestHandler, XorCsrfTokenRequestAttributeHandler,
+            CsrfTokenRepository, CsrfTokenRequestHandler, XorCsrfTokenRequestAttributeHandler,
+            csrf_token_repository::load_deferred_token,
         },
     },
 };

@@ -14,8 +14,9 @@ use crate::state_context::StateContext;
 use crate::support::state_machine_interceptor::StateMachineInterceptor;
 
 /// A boxed state action, shared between states and transitions.
-pub type BoxedStateAction<S, E> =
-    Arc<dyn for<'a> Fn(&'a dyn StateContext<S, E>) -> BoxFuture<'a, Result<(), BoxError>> + Send + Sync>;
+pub type BoxedStateAction<S, E> = Arc<
+    dyn for<'a> Fn(&'a dyn StateContext<S, E>) -> BoxFuture<'a, Result<(), BoxError>> + Send + Sync,
+>;
 
 /// A boxed state guard, shared between states and transitions.
 pub type BoxedStateGuard<S, E> =
@@ -96,7 +97,11 @@ where
     /// # Arguments
     /// * `action` - the action which ran
     /// * `duration` - how long the action took
-    fn notify_action_executed(&self, action: &BoxedStateAction<S, E>, duration: std::time::Duration) {
+    fn notify_action_executed(
+        &self,
+        action: &BoxedStateAction<S, E>,
+        duration: std::time::Duration,
+    ) {
         let _ = (action, duration);
     }
 

@@ -1,6 +1,6 @@
 use futures_core::stream::BoxStream;
 use futures_util::StreamExt;
-use next_web_core::{async_trait,error::BoxError};
+use next_web_core::{async_trait, error::BoxError};
 use next_web_retry::{
     retry_callback::RetryCallback, retry_context::RetryContext, retry_operations::RetryOperations,
     support::retry_template::RetryTemplate,
@@ -174,7 +174,7 @@ impl Model<Prompt, ChatResponse> for DeepSeekChatModel {
         let mut observation_context = ChatModelObservationContext::new(
             prompt,
             AiProvider::DeepSeek,
-            Box::new(Self::build_request_options(&req))
+            Box::new(Self::build_request_options(&req)),
         );
 
         let observation_convention = Box::new(self.observation_convention.clone());
@@ -182,7 +182,7 @@ impl Model<Prompt, ChatResponse> for DeepSeekChatModel {
             Some(observation_convention.clone()),
             Some(observation_convention),
             observation_context.clone(),
-            Box::new(self.observation_registry.clone())
+            Box::new(self.observation_registry.clone()),
         ) {
             Ok(observation) => observation,
             Err(e) => return Err(e.into()),

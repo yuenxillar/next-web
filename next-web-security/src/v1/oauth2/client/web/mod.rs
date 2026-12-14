@@ -15,12 +15,12 @@ pub use authorization_request_repository::{
     AuthorizationRequestRepository, HttpSessionOAuth2AuthorizationRequestRepository,
 };
 pub use oauth2_authorization_code_grant_filter::{
-    OAuth2AuthorizationCodeGrantFilter, DEFAULT_AUTHORIZATION_RESPONSE_BASE_URI,
+    DEFAULT_AUTHORIZATION_RESPONSE_BASE_URI, OAuth2AuthorizationCodeGrantFilter,
 };
 pub use oauth2_authorization_request_redirect_filter::OAuth2AuthorizationRequestRedirectFilter;
 pub use oauth2_authorization_request_resolver::{
-    extract_registration_id, DefaultOAuth2AuthorizationRequestResolver,
-    OAuth2AuthorizationRequestResolver,
+    DefaultOAuth2AuthorizationRequestResolver, OAuth2AuthorizationRequestResolver,
+    extract_registration_id,
 };
 pub use oauth2_authorized_client_repository::{
     AuthenticatedPrincipalOAuth2AuthorizedClientRepository, OAuth2AuthorizedClientRepository,

@@ -145,7 +145,12 @@ mod tests {
 
     /// Returns a credential of the user `Max`.
     fn credential() -> Credential {
-        Credential::new(b"the-credential".to_vec(), "Max", b"the-public-key".to_vec(), -7)
+        Credential::new(
+            b"the-credential".to_vec(),
+            "Max",
+            b"the-public-key".to_vec(),
+            -7,
+        )
     }
 
     #[test]
@@ -166,7 +171,10 @@ mod tests {
     fn an_unknown_credential_is_not_found() {
         let repository = InMemoryUserCredentialRepository::default();
 
-        assert_eq!(repository.find_by_credential_id(b"another-credential"), None);
+        assert_eq!(
+            repository.find_by_credential_id(b"another-credential"),
+            None
+        );
     }
 
     #[test]
@@ -204,7 +212,11 @@ mod tests {
         let found = repository
             .find_by_credential_id(b"the-credential")
             .expect("the credential is stored");
-        assert_eq!(found.sign_count(), 7, "the counter of the authenticator is kept");
+        assert_eq!(
+            found.sign_count(),
+            7,
+            "the counter of the authenticator is kept"
+        );
     }
 
     #[test]

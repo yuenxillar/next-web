@@ -223,9 +223,11 @@ impl CircuitBreaker {
         inner.window.record(CallOutcome::new(false, slow));
         inner.counters.successful_calls += 1;
 
-        self.events.publish(CircuitBreakerEvent::Success { duration });
+        self.events
+            .publish(CircuitBreakerEvent::Success { duration });
         if slow {
-            self.events.publish(CircuitBreakerEvent::SlowCall { duration });
+            self.events
+                .publish(CircuitBreakerEvent::SlowCall { duration });
         }
 
         self.evaluate_after_call(&mut inner);
@@ -256,15 +258,14 @@ impl CircuitBreaker {
             self.events
                 .publish(CircuitBreakerEvent::Error { duration, message });
             if slow {
-                self.events.publish(CircuitBreakerEvent::SlowCall { duration });
+                self.events
+                    .publish(CircuitBreakerEvent::SlowCall { duration });
             }
         } else {
             inner.window.record(CallOutcome::new(false, slow));
             inner.counters.ignored_errors += 1;
-            self.events.publish(CircuitBreakerEvent::IgnoredError {
-                duration,
-                message,
-            });
+            self.events
+                .publish(CircuitBreakerEvent::IgnoredError { duration, message });
         }
 
         self.evaluate_after_call(&mut inner);
@@ -310,11 +311,7 @@ impl CircuitBreaker {
 
         let started = self.config.clock().monotonic_time();
         let result = guarded().await;
-        let duration = self
-            .config
-            .clock()
-            .monotonic_time()
-            .saturating_sub(started);
+        let duration = self.config.clock().monotonic_time().saturating_sub(started);
 
         match result {
             Ok(value) => {
@@ -455,9 +452,10 @@ impl CircuitBreaker {
                 }
 
                 if snapshot.failure_rate() >= self.config.failure_rate_threshold() {
-                    self.events.publish(CircuitBreakerEvent::FailureRateExceeded {
-                        failure_rate: snapshot.failure_rate(),
-                    });
+                    self.events
+                        .publish(CircuitBreakerEvent::FailureRateExceeded {
+                            failure_rate: snapshot.failure_rate(),
+                        });
                     self.apply_transition(inner, CircuitBreakerState::Open);
                     return;
                 }
@@ -510,7 +508,10 @@ impl CircuitBreakerBuilder {
 
     /// Delegates to [`CircuitBreakerConfigBuilder`], so every configuration
     /// setter is available directly on the breaker builder.
-    pub fn config(mut self, configure: impl FnOnce(CircuitBreakerConfigBuilder) -> CircuitBreakerConfigBuilder) -> Self {
+    pub fn config(
+        mut self,
+        configure: impl FnOnce(CircuitBreakerConfigBuilder) -> CircuitBreakerConfigBuilder,
+    ) -> Self {
         self.config = configure(self.config);
         self
     }
@@ -543,7 +544,12 @@ mod tests {
 
     /// Builds a breaker whose windows hold `size` calls and which opens as soon
     /// as `minimum` calls have been recorded.
-    fn breaker_with(clock: &ManualClock, size: u32, minimum: u32, threshold: f32) -> CircuitBreaker {
+    fn breaker_with(
+        clock: &ManualClock,
+        size: u32,
+        minimum: u32,
+        threshold: f32,
+    ) -> CircuitBreaker {
         CircuitBreaker::new(
             "test",
             CircuitBreakerConfig::builder()

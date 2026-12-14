@@ -166,7 +166,10 @@ impl RateLimiterStore for InMemoryRateLimiterStore {
             // taking one of them. The configuration guarantees a limit of at
             // least one, so a fresh budget always grants.
             let (next, permitted) = if unpack_cycle(observed) != cycle {
-                (pack(cycle, request.limit_for_period.saturating_sub(1)), true)
+                (
+                    pack(cycle, request.limit_for_period.saturating_sub(1)),
+                    true,
+                )
             } else {
                 match unpack_permissions(observed) {
                     // The state already describes a spent period: writing the
@@ -271,7 +274,12 @@ mod tests {
         Arc::new(InMemoryRateLimiterStore::new())
     }
 
-    fn request<'a>(name: &'a str, limit: u32, period: Duration, now: Duration) -> PermissionRequest<'a> {
+    fn request<'a>(
+        name: &'a str,
+        limit: u32,
+        period: Duration,
+        now: Duration,
+    ) -> PermissionRequest<'a> {
         PermissionRequest {
             name,
             limit_for_period: limit,
@@ -404,7 +412,10 @@ mod tests {
         let request = request("api", 1, period, Duration::from_millis(1));
 
         // The caller must not be made to wait a whole extra period.
-        assert_eq!(wait_until_next_cycle(&request, 0), Duration::from_millis(99));
+        assert_eq!(
+            wait_until_next_cycle(&request, 0),
+            Duration::from_millis(99)
+        );
     }
 
     #[test]

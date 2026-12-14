@@ -5,8 +5,8 @@ use crate::{
         account_expired, credentials_expired, disabled, locked,
     },
     core::{
-        userdetails::{UserDetails, UserDetailsChecker},
         AuthenticationError,
+        userdetails::{UserDetails, UserDetailsChecker},
     },
 };
 

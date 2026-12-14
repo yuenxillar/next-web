@@ -378,10 +378,7 @@ fn extend_where_clause(sig: &mut Signature, bounds: Vec<WherePredicate>) {
         return;
     }
 
-    sig.generics
-        .make_where_clause()
-        .predicates
-        .extend(bounds);
+    sig.generics.make_where_clause().predicates.extend(bounds);
 }
 
 /// Rejects the attributes that cannot work, with a message that says why.
@@ -488,7 +485,7 @@ mod tests {
     use quote::quote;
     use syn::{ItemFn, ReturnType, Type, Visibility};
 
-    use super::{Pattern, apply};
+    use super::{apply, Pattern};
 
     /// Renders an expansion as source text with every space removed.
     ///
@@ -501,7 +498,10 @@ mod tests {
         attr: proc_macro2::TokenStream,
         item: proc_macro2::TokenStream,
     ) -> String {
-        apply(pattern, attr, item).to_string().split_whitespace().collect()
+        apply(pattern, attr, item)
+            .to_string()
+            .split_whitespace()
+            .collect()
     }
 
     /// Renders an expansion as source text, spaces intact.
@@ -539,7 +539,10 @@ mod tests {
         render(
             pattern,
             attr,
-            function(quote!(async fn charge(&self) -> Result<u64, Error>), quote!(Ok(1))),
+            function(
+                quote!(async fn charge(&self) -> Result<u64, Error>),
+                quote!(Ok(1)),
+            ),
         )
         .contains("compile_error")
     }
@@ -569,7 +572,10 @@ mod tests {
                 let Type::Path(path) = &**ty else {
                     panic!("expected a path return type");
                 };
-                assert_eq!(path.path.segments.last().expect("a segment").ident, "Result");
+                assert_eq!(
+                    path.path.segments.last().expect("a segment").ident,
+                    "Result"
+                );
             }
             ReturnType::Default => panic!("the return type was dropped"),
         }
@@ -783,7 +789,11 @@ mod tests {
 
     #[test]
     fn a_synchronous_function_is_refused_for_an_async_only_pattern() {
-        for pattern in [Pattern::RateLimiter, Pattern::Bulkhead, Pattern::TimeLimiter] {
+        for pattern in [
+            Pattern::RateLimiter,
+            Pattern::Bulkhead,
+            Pattern::TimeLimiter,
+        ] {
             // Rebuilt for each rendering, because an expansion consumes its
             // input.
             let item = || {

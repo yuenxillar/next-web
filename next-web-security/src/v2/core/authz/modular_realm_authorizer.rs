@@ -167,10 +167,7 @@ impl ModularRealmAuthorizer {
     }
 
     /// Sets the permission resolver, returning the authorizer.
-    pub fn with_permission_resolver(
-        mut self,
-        resolver: Arc<dyn PermissionResolver>,
-    ) -> Self {
+    pub fn with_permission_resolver(mut self, resolver: Arc<dyn PermissionResolver>) -> Self {
         self.set_permission_resolver(resolver);
         self
     }

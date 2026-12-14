@@ -4,24 +4,23 @@ use std::{
 };
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpMethod, HttpRequest, HttpResponse, StatusCode,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 use serde::Deserialize;
 
 use crate::{
-    webauthn::WebAuthnManager,
     web::{
         authentication::{
             BaseAuthenticationProcessingFilter, BaseAuthenticationProcessingFilterExt,
         },
         util::matcher::{PathPatternRequestMatcher, RequestMatcher},
-        webauthn::{write_error, write_json, WebAuthnAuthenticationConverter},
+        webauthn::{WebAuthnAuthenticationConverter, write_error, write_json},
     },
+    webauthn::WebAuthnManager,
 };
 
 /// The body that starts an authentication.
@@ -135,8 +134,7 @@ impl HttpFilter for WebAuthnAuthenticationFilter {
         response: &mut dyn HttpResponse,
         filter_chain: &dyn HttpFilterChain,
     ) -> Result<(), FilterError> {
-        if request.method() == HttpMethod::POST
-            && self.options_matcher.matcher(request).is_match()
+        if request.method() == HttpMethod::POST && self.options_matcher.matcher(request).is_match()
         {
             return self.options(request, response);
         }
@@ -153,15 +151,15 @@ mod tests {
     use next_web_core::{
         async_trait,
         http::{
-            filter::{FilterError, HttpFilterChain},
             HttpRequest, HttpResponse, RequestBody,
+            filter::{FilterError, HttpFilterChain},
         },
     };
 
     use super::*;
     use crate::webauthn::{
-        test_support::{register_credential, ORIGIN, RP_ID},
         InMemoryUserCredentialRepository, RelyingParty,
+        test_support::{ORIGIN, RP_ID, register_credential},
     };
 
     /// Returns a manager that registered `the-credential` for `Max`.
@@ -215,10 +213,7 @@ mod tests {
 
     /// Runs the filter against the request, and returns the response and whether
     /// the chain was continued.
-    async fn run(
-        filter: &WebAuthnAuthenticationFilter,
-        request: &mut Request,
-    ) -> (Response, bool) {
+    async fn run(filter: &WebAuthnAuthenticationFilter, request: &mut Request) -> (Response, bool) {
         let mut response = Response::default();
         let chain = RecordingChain::default();
         filter

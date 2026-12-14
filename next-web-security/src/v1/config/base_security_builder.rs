@@ -2,8 +2,8 @@ use std::{
     marker::PhantomData,
     ops::DerefMut,
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     },
 };
 

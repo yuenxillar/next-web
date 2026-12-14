@@ -106,9 +106,10 @@ where
             for choice in &self.choices {
                 selected = Some(choice);
                 if let Some(guard) = choice.guard.as_ref()
-                    && guard(context).await {
-                        break;
-                    }
+                    && guard(context).await
+                {
+                    break;
+                }
             }
 
             let choice = selected?;

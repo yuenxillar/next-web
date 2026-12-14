@@ -26,17 +26,17 @@ use std::collections::HashSet;
 use from_attr::FromAttr;
 use proc_macro::TokenStream;
 use proc_macro2::{Span, TokenStream as TokenStream2};
-use quote::{ToTokens, quote};
+use quote::{quote, ToTokens};
 use syn::spanned::Spanned;
+use syn::{parse2, parse_quote, Stmt};
 use syn::{
     Error, Expr, ExprPath, FnArg, GenericArgument, Ident, ImplItem, ImplItemFn, ItemImpl, LitStr,
     Pat, PatType, PathArguments, ReturnType, Signature, Type,
 };
-use syn::{Stmt, parse_quote, parse2};
 
 use crate::{
     di::commons::{
-        BorrowedReference, ResolveOneValue, check_reference_borrows, push_resolve_stmts,
+        check_reference_borrows, push_resolve_stmts, BorrowedReference, ResolveOneValue,
     },
     util::logic::Logic,
     web::attrs::auto_configuration_attr::*,
@@ -520,7 +520,10 @@ fn is_missing_self_condition(condition: &ExprPath) -> bool {
 
 /// Rejects the removed spelling `self` with a message that names its
 /// replacement.
-fn reject_removed_self_condition(conditions: &[ExprPath], item_fn: &ImplItemFn) -> Result<(), Error> {
+fn reject_removed_self_condition(
+    conditions: &[ExprPath],
+    item_fn: &ImplItemFn,
+) -> Result<(), Error> {
     if conditions.iter().any(|condition| {
         condition.qself.is_none()
             && condition.path.segments.len() == 1

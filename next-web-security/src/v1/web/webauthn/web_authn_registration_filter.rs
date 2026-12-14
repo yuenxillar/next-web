@@ -1,22 +1,21 @@
 use std::sync::Arc;
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse, StatusCode,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
     core::context::SecurityContextHolder,
-    webauthn::{RegistrationRequest, WebAuthnManager},
     web::{
         util::matcher::{PathPatternRequestMatcher, RequestMatcher},
         webauthn::{write_error, write_json},
     },
+    webauthn::{RegistrationRequest, WebAuthnManager},
 };
 
 /// The answer of a registration: which user the credential was registered for,
@@ -191,30 +190,30 @@ fn authenticated_user_name() -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     use axum::{body::Body, extract::Request, response::Response};
     use next_web_core::{
         async_trait,
         http::{
-            filter::{FilterError, HttpFilterChain},
             HttpRequest, HttpResponse, RequestBody,
+            filter::{FilterError, HttpFilterChain},
         },
     };
 
     use super::*;
     use crate::{
         core::context::SecurityContextImpl,
-        webauthn::{
-            test_support::{
-                attestation_object, authenticator_data, client_data_json, cose_key_of,
-                registration_submission, signing_key, ATTESTED_CREDENTIAL_DATA, ORIGIN, RP_ID,
-                USER_PRESENT,
-            },
-            InMemoryUserCredentialRepository, RelyingParty, UserCredentialRepository,
-        },
         web::webauthn::WebAuthnAuthentication,
+        webauthn::{
+            InMemoryUserCredentialRepository, RelyingParty, UserCredentialRepository,
+            test_support::{
+                ATTESTED_CREDENTIAL_DATA, ORIGIN, RP_ID, USER_PRESENT, attestation_object,
+                authenticator_data, client_data_json, cose_key_of, registration_submission,
+                signing_key,
+            },
+        },
     };
 
     /// Returns a manager over a store the test can look into.
@@ -229,8 +228,9 @@ mod tests {
 
     /// Signs the security context in as the given user, until the next test.
     fn signed_in_as(user_name: &str) {
-        let authentication: Arc<dyn crate::core::Authentication> =
-            Arc::new(WebAuthnAuthentication::new(user_name, Vec::new(), Vec::new()));
+        let authentication: Arc<dyn crate::core::Authentication> = Arc::new(
+            WebAuthnAuthentication::new(user_name, Vec::new(), Vec::new()),
+        );
         SecurityContextHolder::set_context(Arc::new(SecurityContextImpl::new(authentication)));
     }
 
@@ -274,10 +274,7 @@ mod tests {
     }
 
     /// Runs the filter against the request, and returns the response.
-    async fn run(
-        filter: &WebAuthnRegistrationFilter,
-        request: &mut Request,
-    ) -> (Response, bool) {
+    async fn run(filter: &WebAuthnRegistrationFilter, request: &mut Request) -> (Response, bool) {
         let mut response = Response::default();
         let chain = RecordingChain::default();
         filter
@@ -322,10 +319,7 @@ mod tests {
         let (manager, _) = manager();
         let filter = WebAuthnRegistrationFilter::new(manager);
         SecurityContextHolder::clear_context();
-        let mut request = post(
-            WebAuthnRegistrationFilter::DEFAULT_OPTIONS_PATTERN,
-            b"",
-        );
+        let mut request = post(WebAuthnRegistrationFilter::DEFAULT_OPTIONS_PATTERN, b"");
 
         let (response, _) = run(&filter, &mut request).await;
 
@@ -375,7 +369,10 @@ mod tests {
         let (manager, credentials) = manager();
         let filter = WebAuthnRegistrationFilter::new(manager);
         signed_in_as("Max");
-        let mut request = post(WebAuthnRegistrationFilter::DEFAULT_PATTERN, b"not a ceremony");
+        let mut request = post(
+            WebAuthnRegistrationFilter::DEFAULT_PATTERN,
+            b"not a ceremony",
+        );
 
         let (response, _) = run(&filter, &mut request).await;
         SecurityContextHolder::clear_context();
@@ -385,7 +382,9 @@ mod tests {
         assert_eq!(status, 400);
         assert!(body["error"].is_string());
         assert!(
-            credentials.find_by_credential_id(b"the-credential").is_none(),
+            credentials
+                .find_by_credential_id(b"the-credential")
+                .is_none(),
             "nothing is stored"
         );
     }

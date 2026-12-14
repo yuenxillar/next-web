@@ -6,7 +6,7 @@ use next_web_core::{
     http::{HttpRequest, HttpResponse},
 };
 
-use crate::web::csrf::{repository_deferred_csrf_token::RepositoryDeferredCsrfToken, CsrfToken};
+use crate::web::csrf::{CsrfToken, repository_deferred_csrf_token::RepositoryDeferredCsrfToken};
 
 #[async_trait]
 pub trait CsrfTokenRepository

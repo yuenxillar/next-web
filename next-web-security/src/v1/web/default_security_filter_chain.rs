@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use next_web_core::http::{filter::HttpFilter, HttpRequest};
+use next_web_core::http::{HttpRequest, filter::HttpFilter};
 use tracing::debug;
 
 use crate::{web::security_filter_chain::SecurityFilterChain, web::util::matcher::RequestMatcher};

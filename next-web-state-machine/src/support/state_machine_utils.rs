@@ -49,9 +49,10 @@ impl StateMachineUtils {
     {
         for region in state.regions() {
             if let Some(current) = region.state()
-                && current.id() == id {
-                    return true;
-                }
+                && current.id() == id
+            {
+                return true;
+            }
         }
 
         if let Some(submachine) = state.submachine() {

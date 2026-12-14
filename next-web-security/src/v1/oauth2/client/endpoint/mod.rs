@@ -316,8 +316,8 @@ fn error_of(document: &serde_json::Value, status: reqwest::StatusCode) -> Authen
 mod tests {
     use super::{OAuth2AuthorizationCodeGrantRequest, TokenRequest};
     use crate::oauth2::{
-        client::registration::ClientAuthenticationMethod, ClientRegistration,
-        OAuth2AuthorizationExchange, OAuth2AuthorizationRequest, OAuth2AuthorizationResponse,
+        ClientRegistration, OAuth2AuthorizationExchange, OAuth2AuthorizationRequest,
+        OAuth2AuthorizationResponse, client::registration::ClientAuthenticationMethod,
     };
 
     fn grant_request(
@@ -370,12 +370,16 @@ mod tests {
             token_request.client_secret_basic(),
             Some(("demo-client", "secret"))
         );
-        assert!(token_request
-            .parameters()
-            .contains(&("grant_type".to_string(), "authorization_code".to_string())));
-        assert!(token_request
-            .parameters()
-            .contains(&("code".to_string(), "the-code".to_string())));
+        assert!(
+            token_request
+                .parameters()
+                .contains(&("grant_type".to_string(), "authorization_code".to_string()))
+        );
+        assert!(
+            token_request
+                .parameters()
+                .contains(&("code".to_string(), "the-code".to_string()))
+        );
         assert!(token_request.parameters().contains(&(
             "redirect_uri".to_string(),
             "https://client.example/callback".to_string()
@@ -393,12 +397,16 @@ mod tests {
         let token_request = TokenRequest::of(&request).expect("the request is built");
 
         assert_eq!(token_request.client_secret_basic(), None);
-        assert!(token_request
-            .parameters()
-            .contains(&("client_id".to_string(), "demo-client".to_string())));
-        assert!(token_request
-            .parameters()
-            .contains(&("client_secret".to_string(), "secret".to_string())));
+        assert!(
+            token_request
+                .parameters()
+                .contains(&("client_id".to_string(), "demo-client".to_string()))
+        );
+        assert!(
+            token_request
+                .parameters()
+                .contains(&("client_secret".to_string(), "secret".to_string()))
+        );
     }
 
     #[test]
@@ -408,12 +416,16 @@ mod tests {
         let token_request = TokenRequest::of(&request).expect("the request is built");
 
         assert_eq!(token_request.client_secret_basic(), None);
-        assert!(token_request
-            .parameters()
-            .contains(&("client_id".to_string(), "demo-client".to_string())));
-        assert!(token_request
-            .parameters()
-            .contains(&("code_verifier".to_string(), "the-verifier".to_string())));
+        assert!(
+            token_request
+                .parameters()
+                .contains(&("client_id".to_string(), "demo-client".to_string()))
+        );
+        assert!(
+            token_request
+                .parameters()
+                .contains(&("code_verifier".to_string(), "the-verifier".to_string()))
+        );
     }
 
     #[test]

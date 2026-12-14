@@ -163,10 +163,7 @@ mod tests {
         assert_eq!(config.limit_for_period(), 50);
         assert_eq!(config.limit_for_period(), DEFAULT_LIMIT_FOR_PERIOD);
         assert_eq!(config.limit_refresh_period(), Duration::from_millis(500));
-        assert_eq!(
-            config.limit_refresh_period(),
-            DEFAULT_LIMIT_REFRESH_PERIOD
-        );
+        assert_eq!(config.limit_refresh_period(), DEFAULT_LIMIT_REFRESH_PERIOD);
         assert_eq!(config.timeout_duration(), Duration::from_secs(5));
     }
 

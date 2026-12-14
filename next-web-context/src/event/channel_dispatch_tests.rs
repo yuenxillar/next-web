@@ -73,7 +73,10 @@ impl NumberedListener {
 }
 
 impl ApplicationListener<Arc<dyn ApplicationEvent>> for NumberedListener {
-    fn on_application_event<'a>(&'a self, event: &'a Arc<dyn ApplicationEvent>) -> BoxFuture<'a, ()> {
+    fn on_application_event<'a>(
+        &'a self,
+        event: &'a Arc<dyn ApplicationEvent>,
+    ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             if let Some(event) = (event.as_ref() as &dyn Any).downcast_ref::<NumberedEvent>() {
                 self.received
@@ -98,7 +101,10 @@ struct GatedListener {
 }
 
 impl ApplicationListener<Arc<dyn ApplicationEvent>> for GatedListener {
-    fn on_application_event<'a>(&'a self, event: &'a Arc<dyn ApplicationEvent>) -> BoxFuture<'a, ()> {
+    fn on_application_event<'a>(
+        &'a self,
+        event: &'a Arc<dyn ApplicationEvent>,
+    ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             self.started.notify_one();
             let _permit = self.gate.acquire().await;
@@ -116,7 +122,10 @@ impl ApplicationListener<Arc<dyn ApplicationEvent>> for GatedListener {
 struct PanickingListener;
 
 impl ApplicationListener<Arc<dyn ApplicationEvent>> for PanickingListener {
-    fn on_application_event<'a>(&'a self, _event: &'a Arc<dyn ApplicationEvent>) -> BoxFuture<'a, ()> {
+    fn on_application_event<'a>(
+        &'a self,
+        _event: &'a Arc<dyn ApplicationEvent>,
+    ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             panic!("the listener of the tests failed on purpose");
         })
@@ -136,7 +145,10 @@ impl MulticastErrorHandler for CountingErrorHandler {
 }
 
 /// Returns the multicaster of the tests.
-fn multicaster() -> (DefaultApplicationEventMulticaster, Arc<CountingErrorHandler>) {
+fn multicaster() -> (
+    DefaultApplicationEventMulticaster,
+    Arc<CountingErrorHandler>,
+) {
     let handler = Arc::new(CountingErrorHandler::default());
     let multicaster = DefaultApplicationEventMulticaster::new_boxed()
         .with_error_handler(Arc::clone(&handler) as Arc<dyn MulticastErrorHandler>);
@@ -152,15 +164,17 @@ fn register_channel(
     capacity: usize,
 ) {
     multicaster.register(
-        ApplicationListenerRegistration::new(id, listener)
-            .with_dispatch(ListenerDispatch::Channel(ChannelDispatch::with_capacity(
-                capacity,
-            ))),
+        ApplicationListenerRegistration::new(id, listener).with_dispatch(
+            ListenerDispatch::Channel(ChannelDispatch::with_capacity(capacity)),
+        ),
     );
 }
 
 /// Publishes an event with the given number.
-fn publish(multicaster: &DefaultApplicationEventMulticaster, number: u8) -> Result<(), MulticastError> {
+fn publish(
+    multicaster: &DefaultApplicationEventMulticaster,
+    number: u8,
+) -> Result<(), MulticastError> {
     multicaster.multicast_event(Arc::new(NumberedEvent(number)))
 }
 

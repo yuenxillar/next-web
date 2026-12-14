@@ -274,11 +274,7 @@ impl WebSecurityAutoConfiguration {
             .and_then(|value| value.parse::<bool>().ok())
             .unwrap_or(true);
 
-        let chain = if csrf_enabled {
-            "csrf, authc"
-        } else {
-            "authc"
-        };
+        let chain = if csrf_enabled { "csrf, authc" } else { "authc" };
 
         DefaultFilterChainDefinition::default().add_path_definition("/**", chain)
     }
@@ -328,9 +324,7 @@ fn build_cookie(
 mod tests {
     use std::sync::Arc;
 
-    use next_web_core::env::{
-        ConfigurableEnvironment, MapPropertySource, StandardEnvironment,
-    };
+    use next_web_core::env::{ConfigurableEnvironment, MapPropertySource, StandardEnvironment};
     use next_web_core::util::indexmap::IndexMap;
 
     use super::WebSecurityAutoConfiguration;
@@ -345,8 +339,7 @@ mod tests {
 
     #[test]
     fn the_default_chain_requires_csrf() {
-        let environment: Arc<dyn ConfigurableEnvironment> =
-            Arc::new(StandardEnvironment::new());
+        let environment: Arc<dyn ConfigurableEnvironment> = Arc::new(StandardEnvironment::new());
 
         assert_eq!(chain_for(environment), "csrf, authc");
     }
@@ -354,12 +347,15 @@ mod tests {
     #[test]
     fn csrf_can_be_disabled_for_api_only_deployments() {
         let mut environment = StandardEnvironment::new();
-        environment.property_sources().add_first(Box::new(
-            MapPropertySource::new(
+        environment
+            .property_sources()
+            .add_first(Box::new(MapPropertySource::new(
                 "csrf-test".to_string(),
-                IndexMap::from([("next.security.csrf.enabled".to_string(), "false".to_string())]),
-            ),
-        ));
+                IndexMap::from([(
+                    "next.security.csrf.enabled".to_string(),
+                    "false".to_string(),
+                )]),
+            )));
 
         assert_eq!(chain_for(Arc::new(environment)), "authc");
     }

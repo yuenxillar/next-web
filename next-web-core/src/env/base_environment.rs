@@ -744,9 +744,11 @@ mod tests {
                 .ok(),
             Some("demo".to_owned())
         );
-        assert!(environment
-            .get_required_property("next.application.version")
-            .is_err());
+        assert!(
+            environment
+                .get_required_property("next.application.version")
+                .is_err()
+        );
     }
 
     #[test]
@@ -781,9 +783,11 @@ mod tests {
                 .ok(),
             Some("demo".to_owned())
         );
-        assert!(environment
-            .resolve_required_placeholders("${next.application.missing}")
-            .is_err());
+        assert!(
+            environment
+                .resolve_required_placeholders("${next.application.missing}")
+                .is_err()
+        );
     }
 
     #[test]

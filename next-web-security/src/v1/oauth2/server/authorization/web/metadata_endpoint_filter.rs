@@ -1,11 +1,10 @@
 //! The endpoint that publishes the metadata of the authorization server.
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::StatusCode,
     http::filter::{HttpFilter, HttpFilterChain},
     http::{HttpRequest, HttpResponse},
-    Named,
 };
 
 use super::{super::context::AuthorizationServerContext, support::json_response};

@@ -56,7 +56,9 @@ where
     S: Send + Sync + 'static,
     E: Clone + PartialEq + Send + Sync + 'static,
 {
-    Arc::new(crate::trigger::event_trigger::EventTrigger::<S, E>::new(event))
+    Arc::new(crate::trigger::event_trigger::EventTrigger::<S, E>::new(
+        event,
+    ))
 }
 
 /// Base factory translating Next machine-building flow into the current Rust API.
@@ -859,7 +861,9 @@ where
                 PseudoStateKind::HistoryShallow | PseudoStateKind::HistoryDeep => {
                     let default_state = transitions_data
                         .and_then(|data| data.historys())
-                        .and_then(|historys| historys.iter().find(|history| history.source() == &id))
+                        .and_then(|historys| {
+                            historys.iter().find(|history| history.source() == &id)
+                        })
                         .and_then(|history| state_map.get(history.target()).cloned());
 
                     let default_holder = StateHolder::new();
@@ -952,14 +956,15 @@ where
         let configuration = state_machine_model.get_configuration_data();
 
         if (self.handle_autostartup || configuration.is_auto_start())
-            && let Ok(handle) = tokio::runtime::Handle::try_current() {
-                let machine = machine.clone();
-                handle.spawn(async move {
-                    if let Err(error) = machine.start().await {
-                        tracing::warn!(%error, "auto startup of the state machine failed");
-                    }
-                });
-            }
+            && let Ok(handle) = tokio::runtime::Handle::try_current()
+        {
+            let machine = machine.clone();
+            handle.spawn(async move {
+                if let Err(error) = machine.start().await {
+                    tracing::warn!(%error, "auto startup of the state machine failed");
+                }
+            });
+        }
 
         Ok(())
     }
@@ -1135,12 +1140,14 @@ where
         let mut summary = Vec::with_capacity(states.len());
 
         for state_data in states {
-            if let Some(parent) = self.parent_state_id(state_data)? { summary.push(format!(
-                "state={:?}, parent={:?}, initial={}",
-                state_data.state(),
-                parent,
-                state_data.is_initial()
-            )) } else {
+            if let Some(parent) = self.parent_state_id(state_data)? {
+                summary.push(format!(
+                    "state={:?}, parent={:?}, initial={}",
+                    state_data.state(),
+                    parent,
+                    state_data.is_initial()
+                ))
+            } else {
                 root_states.push(format!("{:?}", state_data.state()));
                 summary.push(format!(
                     "state={:?}, parent=<root>, initial={}",
@@ -1323,7 +1330,12 @@ mod tests {
         let factory = factory();
 
         let top = StateData::new(1);
-        let child = StateData::with_hierarchy(Some(Arc::new(1) as Arc<dyn Any + Send + Sync>), None, 2, false);
+        let child = StateData::with_hierarchy(
+            Some(Arc::new(1) as Arc<dyn Any + Send + Sync>),
+            None,
+            2,
+            false,
+        );
         let sibling = StateData::new(3);
 
         let model = DefaultStateMachineModel::new(
@@ -1345,8 +1357,18 @@ mod tests {
     fn nested_group_uses_parent_scoped_transitions() {
         let factory = factory();
 
-        let child_a = StateData::with_hierarchy(Some(Arc::new(1) as Arc<dyn Any + Send + Sync>), None, 10, true);
-        let child_b = StateData::with_hierarchy(Some(Arc::new(1) as Arc<dyn Any + Send + Sync>), None, 11, false);
+        let child_a = StateData::with_hierarchy(
+            Some(Arc::new(1) as Arc<dyn Any + Send + Sync>),
+            None,
+            10,
+            true,
+        );
+        let child_b = StateData::with_hierarchy(
+            Some(Arc::new(1) as Arc<dyn Any + Send + Sync>),
+            None,
+            11,
+            false,
+        );
         let group = vec![child_a, child_b];
 
         let by_parent = TransitionData::with_all(
@@ -1485,9 +1507,7 @@ mod tests {
                 Some(100),
                 None,
                 None,
-                vec![Arc::new(|_context| {
-                    Box::pin(async move { Ok(()) })
-                })],
+                vec![Arc::new(|_context| Box::pin(async move { Ok(()) }))],
                 None,
                 crate::transition::transition_kind::TransitionKind::External,
                 None,
@@ -1516,10 +1536,7 @@ mod tests {
         block_on(machine.start()).unwrap();
         block_on(machine.send_event(Arc::new(GenericMessage::with_payload(100)))).unwrap();
 
-        assert_eq!(
-            machine.state().map(|state| *state.id()),
-            Some(2)
-        );
+        assert_eq!(machine.state().map(|state| *state.id()), Some(2));
     }
 
     /// A guard which always allows the branch it selects.
@@ -1527,10 +1544,7 @@ mod tests {
 
     #[next_web_core::async_trait]
     impl crate::config::guard::StateMachineGuard<i32, i32> for AlwaysAllow {
-        async fn evaluate(
-            &self,
-            _ctx: &dyn crate::state_context::StateContext<i32, i32>,
-        ) -> bool {
+        async fn evaluate(&self, _ctx: &dyn crate::state_context::StateContext<i32, i32>) -> bool {
             true
         }
     }
@@ -1547,13 +1561,9 @@ mod tests {
         let mut choice_state = StateData::<i32, i32>::new(2);
         choice_state.set_pseudo_state_kind(PseudoStateKind::Choice);
 
-        let mut transitions_data =
-            TransitionsData::new(vec![TransitionData::new(1, 2, 100)]);
+        let mut transitions_data = TransitionsData::new(vec![TransitionData::new(1, 2, 100)]);
         let mut choices: HashMap<i32, Vec<ChoiceData<i32, i32>>> = HashMap::new();
-        choices.insert(
-            2,
-            vec![ChoiceData::new(2, 4, Arc::new(AlwaysAllow))],
-        );
+        choices.insert(2, vec![ChoiceData::new(2, 4, Arc::new(AlwaysAllow))]);
         transitions_data.set_choices(choices);
 
         let model = DefaultStateMachineModel::new(
@@ -1612,12 +1622,7 @@ mod tests {
                 21,
                 true,
             ),
-            StateData::<i32, i32>::with_hierarchy(
-                Some(parent),
-                Some("r2".to_owned()),
-                22,
-                false,
-            ),
+            StateData::<i32, i32>::with_hierarchy(Some(parent), Some("r2".to_owned()), 22, false),
         ];
 
         let to_parent = TransitionData::new(1, 2, 100);
@@ -1723,12 +1728,7 @@ mod tests {
                 21,
                 true,
             ),
-            StateData::<i32, i32>::with_hierarchy(
-                Some(parent),
-                Some("r2".to_owned()),
-                22,
-                false,
-            ),
+            StateData::<i32, i32>::with_hierarchy(Some(parent), Some("r2".to_owned()), 22, false),
         ];
 
         let to_parent = TransitionData::new(1, 2, 100);
@@ -1992,8 +1992,7 @@ mod tests {
         let mut fork_state = StateData::<i32, i32>::new(2);
         fork_state.set_pseudo_state_kind(PseudoStateKind::Fork);
 
-        let mut transitions_data =
-            TransitionsData::new(vec![TransitionData::new(1, 2, 100)]);
+        let mut transitions_data = TransitionsData::new(vec![TransitionData::new(1, 2, 100)]);
         let mut forks: HashMap<i32, Vec<i32>> = HashMap::new();
         forks.insert(2, vec![3, 4]);
         transitions_data.set_forks(forks);

@@ -6,15 +6,15 @@ use std::{
 
 use next_web_core::{
     async_trait,
-   http::{HttpRequest, HttpResponse},
-    util::{time::current_time_millis, StringUtils},
+    http::{HttpRequest, HttpResponse},
+    util::{StringUtils, time::current_time_millis},
 };
 use tracing::debug;
 
 use crate::{
     core::{
-        userdetails::{UserDetails, UserDetailsService},
         Authentication,
+        userdetails::{UserDetails, UserDetailsService},
     },
     web::authentication::{
         logout::LogoutHandler,

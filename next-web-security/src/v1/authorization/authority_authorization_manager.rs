@@ -48,7 +48,9 @@ impl<T> AuthorityAuthorizationManager<T> {
         assert!(
             !role.starts_with(ROLE_PREFIX),
             "{} should not start with {} since {} is automatically prepended when using hasRole. Consider using hasAuthority instead.",
-            role, ROLE_PREFIX, ROLE_PREFIX
+            role,
+            ROLE_PREFIX,
+            ROLE_PREFIX
         );
         Self::has_authority(&format!("{}{}", ROLE_PREFIX, role))
     }
@@ -74,10 +76,13 @@ impl<T> AuthorityAuthorizationManager<T> {
     fn to_named_roles_array(role_prefix: &str, roles: Vec<String>) -> Vec<String> {
         let mut result = Vec::with_capacity(roles.len());
         for role in roles {
-            assert!(role_prefix.is_empty() || !role.starts_with(role_prefix),
-            "{} should not start with {} since {} is automatically prepended when using hasAnyRole. Consider using hasAnyAuthority instead.",
-            role, role_prefix, role_prefix
-        );
+            assert!(
+                role_prefix.is_empty() || !role.starts_with(role_prefix),
+                "{} should not start with {} since {} is automatically prepended when using hasAnyRole. Consider using hasAnyAuthority instead.",
+                role,
+                role_prefix,
+                role_prefix
+            );
             result.push(format!("{}{}", role_prefix, role));
         }
 

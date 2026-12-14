@@ -4,17 +4,17 @@ use std::{
 };
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 
 use crate::web::authentication::{
+    BaseAuthenticationProcessingFilterExt,
     base_authentication_processing_filter::BaseAuthenticationProcessingFilter,
-    ott::OneTimeTokenAuthenticationConverter, BaseAuthenticationProcessingFilterExt,
+    ott::OneTimeTokenAuthenticationConverter,
 };
 
 #[derive(Clone)]

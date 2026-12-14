@@ -1,13 +1,13 @@
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
     Arc,
+    atomic::{AtomicBool, Ordering},
 };
 
 use crate::core::context::thread_local_security_context_holder_strategy::ThreadLocalSecurityContextHolderStrategy;
 use crate::core::context::{
+    SecurityContext, SecurityContextHolderStrategy, SecurityContextSupplier,
     security_context_changed_event::SecurityContextChangedEvent,
-    security_context_changed_listener::SecurityContextChangedListener, SecurityContext,
-    SecurityContextHolderStrategy, SecurityContextSupplier,
+    security_context_changed_listener::SecurityContextChangedListener,
 };
 
 /// Publishes an event when its delegate's context is replaced or cleared.

@@ -1,19 +1,15 @@
 use std::sync::Arc;
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse, StatusCode,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 
 use crate::{
-    saml2::{
-        metadata::Saml2Metadata,
-        registration::RelyingPartyRegistrationRepository,
-    },
+    saml2::{metadata::Saml2Metadata, registration::RelyingPartyRegistrationRepository},
     web::util::matcher::{OrRequestMatcher, PathPatternRequestMatcher, RequestMatcher},
 };
 
@@ -92,10 +88,7 @@ impl Saml2MetadataFilter {
 
     /// Writes the document, and the headers it is offered with, to the response.
     fn write_metadata(&self, response: &mut dyn HttpResponse, document: &str, file_name: &str) {
-        response.insert_header(
-            "Content-Type",
-            "application/samlmetadata+xml;charset=UTF-8",
-        );
+        response.insert_header("Content-Type", "application/samlmetadata+xml;charset=UTF-8");
         response.insert_header(
             "Content-Disposition",
             &format!(
@@ -135,9 +128,8 @@ impl HttpFilter for Saml2MetadataFilter {
 
         let (document, file_name) = match registration_id {
             Some(registration_id) => {
-                let Some(registration) = self
-                    .registrations
-                    .find_by_registration_id(&registration_id)
+                let Some(registration) =
+                    self.registrations.find_by_registration_id(&registration_id)
                 else {
                     // A request for a registration the application does not have
                     // is answered with the status the reference implementation
@@ -154,12 +146,15 @@ impl HttpFilter for Saml2MetadataFilter {
                 (document, file_name)
             }
             None => {
-                let document = self.metadata.resolve_all(&self.registrations.iter(), &base_url);
+                let document = self
+                    .metadata
+                    .resolve_all(&self.registrations.iter(), &base_url);
                 // A document that describes every registration is not named
                 // after one of them.
-                let file_name = self
-                    .metadata_filename
-                    .replace("{registrationId}", &format!("{:016x}", rand::random::<u64>()));
+                let file_name = self.metadata_filename.replace(
+                    "{registrationId}",
+                    &format!("{:016x}", rand::random::<u64>()),
+                );
 
                 (document, file_name)
             }
@@ -174,16 +169,16 @@ impl HttpFilter for Saml2MetadataFilter {
 #[cfg(test)]
 mod tests {
     use std::sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     };
 
     use axum::{body::Body, extract::Request, response::Response};
     use next_web_core::{
         async_trait,
         http::{
-            filter::{FilterError, HttpFilterChain},
             HttpRequest, HttpResponse,
+            filter::{FilterError, HttpFilterChain},
         },
     };
 
@@ -254,7 +249,10 @@ mod tests {
 
     /// Returns a header of the response, if it is present.
     fn header<'a>(response: &'a Response, name: &str) -> Option<&'a str> {
-        response.headers().get(name).and_then(|value| value.to_str().ok())
+        response
+            .headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
     }
 
     #[tokio::test]
@@ -270,7 +268,9 @@ mod tests {
         );
         assert_eq!(
             header(&response, "content-disposition"),
-            Some("attachment; filename=\"saml-okta-metadata.xml\"; filename*=UTF-8''saml-okta-metadata.xml")
+            Some(
+                "attachment; filename=\"saml-okta-metadata.xml\"; filename*=UTF-8''saml-okta-metadata.xml"
+            )
         );
     }
 
@@ -278,13 +278,18 @@ mod tests {
     async fn the_legacy_endpoint_serves_the_same_document() {
         let filter = filter(vec![registration("okta")]);
 
-        let response =
-            run(&filter, "http://sp.example.org/saml2/service-provider-metadata/okta").await;
+        let response = run(
+            &filter,
+            "http://sp.example.org/saml2/service-provider-metadata/okta",
+        )
+        .await;
 
         assert_eq!(response.status(), 200);
         assert_eq!(
             header(&response, "content-disposition"),
-            Some("attachment; filename=\"saml-okta-metadata.xml\"; filename*=UTF-8''saml-okta-metadata.xml")
+            Some(
+                "attachment; filename=\"saml-okta-metadata.xml\"; filename*=UTF-8''saml-okta-metadata.xml"
+            )
         );
     }
 

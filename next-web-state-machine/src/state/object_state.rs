@@ -145,10 +145,7 @@ where
         match context.transition() {
             Some(transition) => {
                 transition.kind() == TransitionKind::Local
-                    && transition
-                        .target()
-                        .id()
-                        .eq(self.base.id())
+                    && transition.target().id().eq(self.base.id())
             }
             None => false,
         }
@@ -170,7 +167,9 @@ where
                 Ok(result) => vec![result],
                 Err(error) => {
                     warn!(%error, "submachine denied an event");
-                    vec![Arc::new(DefaultStateMachineEventResult::denied(None, event))]
+                    vec![Arc::new(DefaultStateMachineEventResult::denied(
+                        None, event,
+                    ))]
                 }
             };
         }
@@ -193,10 +192,11 @@ where
     fn should_defer(&self, event: &dyn Message<E>) -> bool {
         if let Some(submachine) = self.base.submachine()
             && let Some(state) = submachine.state()
-                && let Some(payload) = event.get_payload()
-                    && state.deferred_events().iter().any(|item| item == payload) {
-                        return true;
-                    }
+            && let Some(payload) = event.get_payload()
+            && state.deferred_events().iter().any(|item| item == payload)
+        {
+            return true;
+        }
 
         self.base.should_defer_message(event)
     }
@@ -213,9 +213,10 @@ where
         }
 
         if let Some(submachine) = self.base.submachine()
-            && should_stop(submachine.as_ref(), context) {
-                submachine.stop().await?;
-            }
+            && should_stop(submachine.as_ref(), context)
+        {
+            submachine.stop().await?;
+        }
 
         for region in self.base.regions() {
             region.stop().await?;
@@ -273,16 +274,18 @@ where
 
         for region in self.base.regions() {
             if let Some(current) = region.state()
-                && current.contains_id(id) {
-                    return true;
-                }
+                && current.contains_id(id)
+            {
+                return true;
+            }
         }
 
         if let Some(submachine) = self.base.submachine()
             && let Some(current) = submachine.state()
-                && current.contains_id(id) {
-                    return true;
-                }
+            && current.contains_id(id)
+        {
+            return true;
+        }
 
         false
     }
@@ -356,10 +359,7 @@ where
 /// # Arguments
 /// * `submachine` - the submachine of the state
 /// * `context` - the state context
-fn should_stop<S, E>(
-    _submachine: &dyn StateMachine<S, E>,
-    context: &dyn StateContext<S, E>,
-) -> bool
+fn should_stop<S, E>(_submachine: &dyn StateMachine<S, E>, context: &dyn StateContext<S, E>) -> bool
 where
     S: PartialEq + Send + Sync + 'static,
     E: Send + Sync + 'static,

@@ -7,10 +7,10 @@ use std::sync::Arc;
 use next_web_core::error::BoxError;
 
 use crate::authentication::UsernamePasswordAuthenticationToken;
-use crate::core::userdetails::User;
-use crate::core::userdetails::UserDetails;
 use crate::core::GrantedAuthority;
 use crate::core::SimpleAuthenticationBuilder;
+use crate::core::userdetails::User;
+use crate::core::userdetails::UserDetails;
 use crate::core::{AuthenticatedPrincipal, Principal};
 use crate::core::{Authentication, CredentialsContainer};
 use crate::web::authentication::AuthPrincipal;
@@ -221,10 +221,18 @@ impl fmt::Debug for BaseAuthenticationToken {
             f,
             "{} [Principal={:?}, Credentials=[PROTECTED], Authenticated={}, Details={:?}, Granted Authorities={:?}]",
             std::any::type_name::<Self>(),
-            self.principal().map(ToString::to_string).unwrap_or_default(),
+            self.principal()
+                .map(ToString::to_string)
+                .unwrap_or_default(),
             self.is_authenticated(),
-            self.details.as_ref().map(ToString::to_string).unwrap_or_default(),
-            self.authorities.iter().map(|a| a.authority()).collect::<Vec<_>>()
+            self.details
+                .as_ref()
+                .map(ToString::to_string)
+                .unwrap_or_default(),
+            self.authorities
+                .iter()
+                .map(|a| a.authority())
+                .collect::<Vec<_>>()
         )
     }
 }

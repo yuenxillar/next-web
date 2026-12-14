@@ -1014,7 +1014,12 @@ where
         guard: Arc<dyn StateMachineGuard<S, E>>,
         action: Arc<dyn StateMachineAction<S, E>>,
     ) -> &mut dyn JunctionTransitionConfigurer<S, E> {
-        Self::add_branch(&mut self.pending_junction_mut(), target, guard, vec![action]);
+        Self::add_branch(
+            &mut self.pending_junction_mut(),
+            target,
+            guard,
+            vec![action],
+        );
         self
     }
 
@@ -1049,7 +1054,12 @@ where
         guard: Arc<dyn StateMachineGuard<S, E>>,
         action: Arc<dyn StateMachineAction<S, E>>,
     ) -> &mut dyn JunctionTransitionConfigurer<S, E> {
-        Self::add_branch(&mut self.pending_junction_mut(), target, guard, vec![action]);
+        Self::add_branch(
+            &mut self.pending_junction_mut(),
+            target,
+            guard,
+            vec![action],
+        );
         self
     }
 

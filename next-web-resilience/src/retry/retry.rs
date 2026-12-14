@@ -209,11 +209,7 @@ impl Retry {
 
             let started = self.config.clock().monotonic_time();
             let outcome = guarded().await;
-            let duration = self
-                .config
-                .clock()
-                .monotonic_time()
-                .saturating_sub(started);
+            let duration = self.config.clock().monotonic_time().saturating_sub(started);
 
             match outcome {
                 Ok(value) => {
@@ -335,10 +331,8 @@ impl Retry {
     /// stream accurate without going through [`Retry::call`].
     pub fn record_success(&self, attempts: u32, duration: Duration) {
         self.count_success(attempts);
-        self.events.publish(RetryEvent::Success {
-            attempts,
-            duration,
-        });
+        self.events
+            .publish(RetryEvent::Success { attempts, duration });
         info!(retry = %self.name, attempts, "guarded call succeeded");
     }
 
@@ -348,10 +342,8 @@ impl Retry {
     /// [`RetryEvent::MaxAttemptsReached`].
     pub fn record_failure(&self, attempts: u32, message: Option<String>) {
         self.count_failure(attempts);
-        self.events.publish(RetryEvent::MaxAttemptsReached {
-            attempts,
-            message,
-        });
+        self.events
+            .publish(RetryEvent::MaxAttemptsReached { attempts, message });
         warn!(retry = %self.name, attempts, "retry attempts exhausted");
     }
 
@@ -614,11 +606,9 @@ mod tests {
             RetryConfig::builder()
                 .max_attempts(5)
                 .interval_function(FixedIntervalFunction::new(Duration::ZERO))
-                .ignore_exception(Arc::new(
-                    |error: &(dyn std::error::Error + 'static)| {
-                        error.downcast_ref::<BusinessRejection>().is_some()
-                    },
-                ))
+                .ignore_exception(Arc::new(|error: &(dyn std::error::Error + 'static)| {
+                    error.downcast_ref::<BusinessRejection>().is_some()
+                }))
                 .build(),
         );
         let calls = Arc::new(AtomicU32::new(0));

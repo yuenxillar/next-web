@@ -224,10 +224,7 @@ mod tests {
                     "next.ratelimiter.instances.backendA.limit_refresh_period",
                     "1s",
                 ),
-                (
-                    "next.ratelimiter.instances.backendA.timeout_duration",
-                    "0",
-                ),
+                ("next.ratelimiter.instances.backendA.timeout_duration", "0"),
             ],
             "next.ratelimiter",
         );
@@ -254,10 +251,7 @@ mod tests {
     fn the_camel_case_spelling_binds_identically_to_the_snake_case_one() {
         let camel: BulkheadProperties = bind(
             &[
-                (
-                    "next.bulkhead.instances.backendD.maxConcurrentCalls",
-                    "10",
-                ),
+                ("next.bulkhead.instances.backendD.maxConcurrentCalls", "10"),
                 ("next.bulkhead.instances.backendD.maxWaitDuration", "10ms"),
             ],
             "next.bulkhead",
@@ -269,10 +263,7 @@ mod tests {
                     "next.bulkhead.instances.backendD.max_concurrent_calls",
                     "10",
                 ),
-                (
-                    "next.bulkhead.instances.backendD.max_wait_duration",
-                    "10ms",
-                ),
+                ("next.bulkhead.instances.backendD.max_wait_duration", "10ms"),
             ],
             "next.bulkhead",
         );
@@ -290,22 +281,10 @@ mod tests {
     fn every_duration_form_a_file_may_use_is_read() {
         let properties: TimeLimiterProperties = bind(
             &[
-                (
-                    "next.timelimiter.instances.zero.timeoutDuration",
-                    "0",
-                ),
-                (
-                    "next.timelimiter.instances.millis.timeoutDuration",
-                    "250ms",
-                ),
-                (
-                    "next.timelimiter.instances.seconds.timeoutDuration",
-                    "2s",
-                ),
-                (
-                    "next.timelimiter.instances.minutes.timeoutDuration",
-                    "5m",
-                ),
+                ("next.timelimiter.instances.zero.timeoutDuration", "0"),
+                ("next.timelimiter.instances.millis.timeoutDuration", "250ms"),
+                ("next.timelimiter.instances.seconds.timeoutDuration", "2s"),
+                ("next.timelimiter.instances.minutes.timeoutDuration", "5m"),
             ],
             "next.timelimiter",
         );
@@ -428,10 +407,7 @@ mod tests {
             &[
                 ("next.retry.instances.backendF.maxAttempts", "4"),
                 ("next.retry.instances.backendF.waitDuration", "500ms"),
-                (
-                    "next.retry.instances.backendF.failAfterMaxAttempts",
-                    "true",
-                ),
+                ("next.retry.instances.backendF.failAfterMaxAttempts", "true"),
             ],
             "next.retry",
         );
@@ -450,10 +426,10 @@ mod tests {
     /// nothing at all.
     #[test]
     fn a_key_that_matches_no_setting_is_an_error() {
-        let error = Binder::new(&environment(&[(
-            "next.ratelimiter.instances.backendA.limitForPeriods",
-            "5",
-        )]), "next.ratelimiter")
+        let error = Binder::new(
+            &environment(&[("next.ratelimiter.instances.backendA.limitForPeriods", "5")]),
+            "next.ratelimiter",
+        )
         .bind::<RateLimiterProperties>()
         .expect_err("a mistyped key should be reported");
 
@@ -476,10 +452,7 @@ mod tests {
             &[
                 ("next.retry.instances.backendF.maxAttempts", "4"),
                 ("next.retry.instances.backendF.waitDuration", "500ms"),
-                (
-                    "next.retry.instances.backendF.failAfterMaxAttempts",
-                    "true",
-                ),
+                ("next.retry.instances.backendF.failAfterMaxAttempts", "true"),
             ],
             "next.retry",
         );
@@ -502,10 +475,7 @@ mod tests {
         let camel: TimeLimiterProperties = bind(
             &[
                 ("next.timelimiter.instances.e.timeoutDuration", "2s"),
-                (
-                    "next.timelimiter.instances.e.cancelRunningFuture",
-                    "false",
-                ),
+                ("next.timelimiter.instances.e.cancelRunningFuture", "false"),
             ],
             "next.timelimiter",
         );
@@ -532,15 +502,9 @@ mod tests {
                 ),
                 ("next.circuitbreaker.instances.b.slidingWindowSize", "10"),
                 ("next.circuitbreaker.instances.b.slidingWindowTime", "30s"),
-                (
-                    "next.circuitbreaker.instances.b.timeWindowBucketCount",
-                    "6",
-                ),
+                ("next.circuitbreaker.instances.b.timeWindowBucketCount", "6"),
                 ("next.circuitbreaker.instances.b.minimumNumberOfCalls", "5"),
-                (
-                    "next.circuitbreaker.instances.b.failureRateThreshold",
-                    "50",
-                ),
+                ("next.circuitbreaker.instances.b.failureRateThreshold", "50"),
                 (
                     "next.circuitbreaker.instances.b.slowCallRateThreshold",
                     "80",
@@ -619,7 +583,8 @@ mod tests {
 
     #[test]
     fn a_file_that_configures_nothing_binds_no_instances() {
-        let properties: RateLimiterProperties = bind(&[("next.application.name", "demo")], "next.ratelimiter");
+        let properties: RateLimiterProperties =
+            bind(&[("next.application.name", "demo")], "next.ratelimiter");
         assert!(properties.instances.is_empty());
 
         let properties: CircuitBreakerProperties = bind(&[], "next.circuitbreaker");
@@ -643,14 +608,8 @@ mod tests {
     fn instances_are_keyed_by_the_name_in_the_file_however_it_is_written() {
         let properties: RateLimiterProperties = bind(
             &[
-                (
-                    "next.ratelimiter.instances.backendE.limitForPeriod",
-                    "5",
-                ),
-                (
-                    "next.ratelimiter.instances.backend_a.limitForPeriod",
-                    "6",
-                ),
+                ("next.ratelimiter.instances.backendE.limitForPeriod", "5"),
+                ("next.ratelimiter.instances.backend_a.limitForPeriod", "6"),
             ],
             "next.ratelimiter",
         );

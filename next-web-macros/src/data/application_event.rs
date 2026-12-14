@@ -51,7 +51,7 @@
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
-use syn::{DeriveInput, Error, spanned::Spanned};
+use syn::{spanned::Spanned, DeriveInput, Error};
 
 /// Returns the code of the `ApplicationEvent` implementation of the annotated
 /// value.

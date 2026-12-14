@@ -4,18 +4,15 @@ use std::{
 };
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 
 use crate::web::{
-    authentication::{
-        BaseAuthenticationProcessingFilter, BaseAuthenticationProcessingFilterExt,
-    },
+    authentication::{BaseAuthenticationProcessingFilter, BaseAuthenticationProcessingFilterExt},
     saml2::login::Saml2AuthenticationConverter,
 };
 
@@ -69,8 +66,7 @@ impl Named for Saml2AuthenticationFilter {
 
 impl Default for Saml2AuthenticationFilter {
     fn default() -> Self {
-        let mut base =
-            BaseAuthenticationProcessingFilter::new(Self::DEFAULT_LOGIN_PROCESSING_URL);
+        let mut base = BaseAuthenticationProcessingFilter::new(Self::DEFAULT_LOGIN_PROCESSING_URL);
         base.set_authentication_converter(Arc::new(Saml2AuthenticationConverter));
 
         Self { base }

@@ -670,9 +670,9 @@ pub fn client_not_found(client_id: &str) -> OAuth2Error {
 #[cfg(test)]
 mod tests {
     use super::{
-        client_secret_matches, AuthorizationGrantType, ClientAuthenticationMethod, ClientSettings,
+        AuthorizationGrantType, ClientAuthenticationMethod, ClientSettings,
         InMemoryRegisteredClientRepository, RegisteredClient, RegisteredClientRepository,
-        TokenSettings,
+        TokenSettings, client_secret_matches,
     };
 
     fn client() -> RegisteredClient {

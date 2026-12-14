@@ -61,7 +61,10 @@ impl std::fmt::Debug for DelegatingApplicationListener {
 }
 
 impl ApplicationListener<Arc<dyn ApplicationEvent>> for DelegatingApplicationListener {
-    fn on_application_event<'a>(&'a self, event: &'a Arc<dyn ApplicationEvent>) -> BoxFuture<'a, ()> {
+    fn on_application_event<'a>(
+        &'a self,
+        event: &'a Arc<dyn ApplicationEvent>,
+    ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             // Every listener receives the event: the listeners of this module are
             // the ones that know which events they handle, and they read the event

@@ -6,15 +6,15 @@ use next_web_core::{
     error::BoxError,
     http::{HttpRequest, HttpResponse},
 };
-use tracing::{debug, enabled, trace, Level};
+use tracing::{Level, debug, enabled, trace};
 
-use crate::web::util::UrlUtils;
 use crate::web::WebAttributes;
+use crate::web::util::UrlUtils;
 use crate::{
     core::AuthenticationError,
     web::{
-        authentication::authentication_failure_handler::AuthenticationFailureHandler,
         DefaultRedirectStrategy, RedirectStrategy,
+        authentication::authentication_failure_handler::AuthenticationFailureHandler,
     },
 };
 

@@ -10,9 +10,9 @@ use crate::{
     crypto::password::PasswordEncoder,
     provisioning::{InMemoryUserDetailsManager, UserDetailsManager},
 };
-use next_web_context::{ApplicationContextExt, APPLICATION_ENVIRONMENT_SINGLETON_NAME};
+use next_web_context::ApplicationContextExt;
 use next_web_core::Regex;
-use next_web_core::{env::ConfigurableEnvironment, ApplicationContext};
+use next_web_core::ApplicationContext;
 use next_web_macros::auto_configuration;
 
 use super::SecurityProperties;
@@ -27,7 +27,7 @@ const NOOP_PASSWORD_PREFIX: &str = "{noop}";
 #[derive(Debug, Clone)]
 pub struct UserDetailsServiceAutoConfiguration;
 
-#[auto_configuration(conditional = [Self::on_missing_singleton, Self::missing_alternative_user_details_manager_or_user_properties_configured])]
+#[auto_configuration(conditional = [Self::on_missing_singleton])]
 impl UserDetailsServiceAutoConfiguration {
     #[provider(name = "userDetailsManager")]
     fn in_memory_user_details_manager(
@@ -55,17 +55,9 @@ impl UserDetailsServiceAutoConfiguration {
         !ctx.contains_dyn_singleton_with_default_name::<Arc<dyn AuthenticationManager>>()
             && !ctx.contains_dyn_singleton_with_default_name::<Arc<dyn AuthenticationProvider>>()
             && !ctx.contains_dyn_singleton_with_default_name::<Arc<dyn UserDetailsService>>()
-    }
-
-    fn missing_alternative_user_details_manager_or_user_properties_configured(
-        ctx: &dyn ApplicationContext,
-    ) -> bool {
-        let env = ctx.get_singleton_with_name::<Arc<dyn ConfigurableEnvironment>>(
-            APPLICATION_ENVIRONMENT_SINGLETON_NAME,
-        );
-
-        env.contains_property("next.security.user.name")
-            && env.contains_property("next.security.user.password")
+        // && !ctx
+        //     .contains_dyn_singleton_with_default_name::<Arc<dyn crate::authentication::AuthenticationManagerResolver>>(
+        //     )
     }
 
     fn get_or_deduce_password(

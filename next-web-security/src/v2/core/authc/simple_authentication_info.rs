@@ -140,7 +140,9 @@ mod tests {
 
     #[test]
     fn formatted_authentication_info_does_not_disclose_credentials() {
-        let info = info(Some(AnyValue::String("never-log-this-password".to_string())));
+        let info = info(Some(AnyValue::String(
+            "never-log-this-password".to_string(),
+        )));
 
         let formatted = info.to_string();
 

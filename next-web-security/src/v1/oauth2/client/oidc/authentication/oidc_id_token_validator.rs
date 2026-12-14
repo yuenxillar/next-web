@@ -8,8 +8,8 @@ use sha2::{Digest, Sha256};
 use crate::{
     core::{AuthenticationError, AuthenticationErrorKind},
     oauth2::{
-        jose::{base64_url, base64_url_decode, JwkSet},
         ClientRegistration,
+        jose::{JwkSet, base64_url, base64_url_decode},
     },
 };
 
@@ -421,11 +421,11 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        access_token_hash_of, unverified_claims, validate_claims, DefaultOidcIdTokenValidator,
-        OidcIdTokenValidator,
+        DefaultOidcIdTokenValidator, OidcIdTokenValidator, access_token_hash_of, unverified_claims,
+        validate_claims,
     };
     use crate::oauth2::jose::JwtSigner;
-    use crate::oauth2::{jose::SecretJwtSigner, ClientRegistration};
+    use crate::oauth2::{ClientRegistration, jose::SecretJwtSigner};
 
     /// Returns a registration of a client of a provider.
     fn registration() -> ClientRegistration {

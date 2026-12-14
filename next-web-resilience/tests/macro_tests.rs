@@ -312,7 +312,10 @@ async fn an_open_circuit_breaker_rejects_without_running_the_body() {
     assert_eq!(widget.breaker.state().to_string(), "OPEN");
 
     assert_eq!(
-        widget.always_fails().await.expect_err("the breaker is open"),
+        widget
+            .always_fails()
+            .await
+            .expect_err("the breaker is open"),
         ApiError::BreakerOpen
     );
     assert_eq!(
@@ -331,7 +334,10 @@ async fn a_fallback_replaces_the_rejection() {
     }
 
     // The third call is refused, and degrades instead of failing.
-    assert_eq!(widget.fails_or_free().await.expect("the fallback answers"), 0);
+    assert_eq!(
+        widget.fails_or_free().await.expect("the fallback answers"),
+        0
+    );
     assert_eq!(widget.calls.load(Ordering::SeqCst), 2);
 }
 
@@ -352,10 +358,7 @@ async fn the_rate_limiter_refuses_past_the_quota() {
         ApiError::Throttled
     );
     assert_eq!(service.calls.load(Ordering::SeqCst), 3);
-    assert_eq!(
-        service.limiter.snapshot().number_of_rejected_permissions,
-        1
-    );
+    assert_eq!(service.limiter.snapshot().number_of_rejected_permissions, 1);
 }
 
 #[tokio::test]
@@ -381,10 +384,7 @@ async fn a_full_bulkhead_rejects_the_call() {
     assert_eq!(service.calls.load(Ordering::SeqCst), 0);
 
     drop((first, second));
-    assert_eq!(
-        service.report().await.expect("the slot was released"),
-        7
-    );
+    assert_eq!(service.report().await.expect("the slot was released"), 7);
 }
 
 #[tokio::test(start_paused = true)]
@@ -444,7 +444,10 @@ async fn a_question_mark_inside_the_body_does_not_escape_the_retry() {
     );
     assert_eq!(service.retry.snapshot().number_of_retries, 2);
     assert_eq!(
-        service.retry.snapshot().number_of_successful_calls_with_retry,
+        service
+            .retry
+            .snapshot()
+            .number_of_successful_calls_with_retry,
         1
     );
 }
@@ -455,11 +458,17 @@ async fn the_retry_degrades_once_the_budget_is_spent() {
     service.fail(true);
 
     assert_eq!(
-        service.stock_or_default().await.expect("the fallback answers"),
+        service
+            .stock_or_default()
+            .await
+            .expect("the fallback answers"),
         99
     );
     assert_eq!(service.calls.load(Ordering::SeqCst), 3);
-    assert_eq!(service.retry.snapshot().number_of_failed_calls_with_retry, 1);
+    assert_eq!(
+        service.retry.snapshot().number_of_failed_calls_with_retry,
+        1
+    );
 }
 
 #[tokio::test]

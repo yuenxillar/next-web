@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, RwLock},
 };
 
-use crate::core::{context::SecurityContext, Authentication};
+use crate::core::{Authentication, context::SecurityContext};
 
 #[derive(Default, Clone)]
 pub struct SecurityContextImpl {

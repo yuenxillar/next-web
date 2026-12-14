@@ -87,8 +87,7 @@ impl WebSocketHandlerRegistration for BaseWebSocketHandlerRegistration {
             }
             None => {
                 //Not found, insert new handler
-                self.handlers
-                    .push((HashSet::from_iter(paths), handler));
+                self.handlers.push((HashSet::from_iter(paths), handler));
             }
         }
 
@@ -148,4 +147,3 @@ impl WebSocketHandlerRegistration for BaseWebSocketHandlerRegistration {
             .expect("sock_js_service_registration should be initialized before use")
     }
 }
-

@@ -2,7 +2,7 @@ use std::fmt::Debug;
 
 use next_web_core::{
     error::BoxError,
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
 };
 
 use crate::core::AuthenticationError;

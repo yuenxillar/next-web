@@ -4,7 +4,10 @@ pub struct PageUtil;
 
 impl PageUtil {
     /// 构建一个自动提交的 HTML 表单
-    pub fn build_form(action_url: impl AsRef<str>, parameters: &BTreeMap<&'static str, String>) -> String {
+    pub fn build_form(
+        action_url: impl AsRef<str>,
+        parameters: &BTreeMap<&'static str, String>,
+    ) -> String {
         format!(
             r#"<form name="punchout_form" method="post" action="{}">
 {}

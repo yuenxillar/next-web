@@ -54,7 +54,7 @@
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
-use syn::{ItemFn, LitStr, spanned::Spanned};
+use syn::{spanned::Spanned, ItemFn, LitStr};
 
 use crate::util::{field_type::FieldType, logic::Logic};
 
@@ -328,12 +328,18 @@ fn to_rust(rule: &str) -> Result<String, String> {
                     } else {
                         "false"
                     });
-                    while characters.get(index).is_some_and(|next| next.is_whitespace()) {
+                    while characters
+                        .get(index)
+                        .is_some_and(|next| next.is_whitespace())
+                    {
                         index += 1;
                     }
                     if characters.get(index) == Some(&'(') {
                         index += 1;
-                        while characters.get(index).is_some_and(|next| next.is_whitespace()) {
+                        while characters
+                            .get(index)
+                            .is_some_and(|next| next.is_whitespace())
+                        {
                             index += 1;
                         }
                         if characters.get(index) != Some(&')') {

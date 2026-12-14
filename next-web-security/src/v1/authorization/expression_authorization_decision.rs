@@ -1,6 +1,4 @@
-use crate::authorization::{
-    authorization_decision::AuthorizationDecision, AuthorizationResult,
-};
+use crate::authorization::{AuthorizationResult, authorization_decision::AuthorizationDecision};
 
 /// An AuthorizationDecision that also carries the expression that produced the decision.
 #[derive(Clone, Debug)]

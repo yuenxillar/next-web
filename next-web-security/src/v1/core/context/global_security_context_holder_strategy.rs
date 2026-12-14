@@ -1,7 +1,7 @@
 use std::sync::{Arc, RwLock};
 
 use crate::core::context::{
-    security_context::SecurityContext, SecurityContextHolderStrategy, SecurityContextImpl,
+    SecurityContextHolderStrategy, SecurityContextImpl, security_context::SecurityContext,
 };
 
 static CONTEXT_HOLDER: RwLock<Option<Arc<dyn SecurityContext>>> = RwLock::new(None);

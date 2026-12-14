@@ -8,10 +8,8 @@
 use std::{error::Error, fmt};
 
 use super::{
-    attestation::AttestationError,
-    authenticator_data::AuthenticatorDataError,
-    client_data::ClientDataError,
-    cose::CoseError,
+    attestation::AttestationError, authenticator_data::AuthenticatorDataError,
+    client_data::ClientDataError, cose::CoseError,
 };
 
 /// What part of a ceremony refused it.

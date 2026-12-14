@@ -99,7 +99,8 @@ where
         // Both the wrapper and the future are `Unpin`, so the future can be
         // borrowed mutably without moving it.
         let future = Pin::new(&mut self.future);
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| future.poll(context)));
+        let result =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| future.poll(context)));
 
         match result {
             Ok(Poll::Ready(output)) => Poll::Ready(Ok(output)),

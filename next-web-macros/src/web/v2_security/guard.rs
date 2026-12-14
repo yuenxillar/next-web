@@ -154,10 +154,7 @@ pub(crate) fn expand_inner(
 ///
 /// * `item_fn` - The function the attribute is applied to.
 /// * `check_method` - The `Subject` method the function calls before its body.
-pub(crate) fn expand_without_values(
-    item_fn: ItemFn,
-    check_method: syn::Ident,
-) -> TokenStream {
+pub(crate) fn expand_without_values(item_fn: ItemFn, check_method: syn::Ident) -> TokenStream {
     let expanded = (|| {
         if item_fn.sig.asyncness.is_none() {
             return Err(syn::Error::new(

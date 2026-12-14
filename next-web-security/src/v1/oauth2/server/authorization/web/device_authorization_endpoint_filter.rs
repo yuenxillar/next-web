@@ -1,12 +1,11 @@
 //! The endpoint that starts a device authorization.
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::filter::FilterError,
-    http::{HttpMethod, StatusCode},
     http::filter::{HttpFilter, HttpFilterChain},
+    http::{HttpMethod, StatusCode},
     http::{HttpRequest, HttpResponse},
-    Named,
 };
 use serde_json::json;
 
@@ -187,10 +186,11 @@ mod tests {
 
         assert_eq!(code.len(), 9);
         assert_eq!(&code[4..5], "-");
-        assert!(code
-            .chars()
-            .filter(|character| *character != '-')
-            .all(|character| character.is_ascii_uppercase()));
+        assert!(
+            code.chars()
+                .filter(|character| *character != '-')
+                .all(|character| character.is_ascii_uppercase())
+        );
     }
 
     #[test]

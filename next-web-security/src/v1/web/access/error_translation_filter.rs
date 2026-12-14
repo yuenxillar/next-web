@@ -1,15 +1,14 @@
 use std::{any::Any, sync::Arc};
-use tracing::{enabled, trace, Level};
+use tracing::{Level, enabled, trace};
 
-use next_web_context::{support::MessageSourceAccessor, MessageSource};
+use next_web_context::{MessageSource, support::MessageSourceAccessor};
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     error::BoxError,
     http::{
-        filter::{FilterChainError, FilterError, HttpFilter, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterChainError, FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 
 use crate::{
@@ -17,8 +16,9 @@ use crate::{
     authentication::AuthenticationTrustResolverImpl,
     authorization::AuthenticationTrustResolver,
     core::{
+        NextSecurityMessageSource,
         context::{SecurityContextHolder, SecurityContextHolderStrategy},
-        NextSecurityMessageSource, {AuthenticationError, AuthenticationErrorKind},
+        {AuthenticationError, AuthenticationErrorKind},
     },
     web::{
         access::{AccessDeniedHandler, AccessDeniedHandlerImpl},
@@ -238,13 +238,13 @@ impl HttpFilter for ErrorTranslationFilter {
                 FilterError::Custom(msg) => return Err(FilterError::Custom(msg)),
                 FilterError::Chain(chain_err) => match chain_err {
                     FilterChainError::Boxed(err) => {
-                        return Err(FilterError::Chain(FilterChainError::Boxed(err)))
+                        return Err(FilterError::Chain(FilterChainError::Boxed(err)));
                     }
                     FilterChainError::AnyError(err) => {
                         if response.is_committed() {
                             return Err(FilterError::custom(
-                                    "Unable to handle the Next Security Error because the response is already committed."
-                                ));
+                                "Unable to handle the Next Security Error because the response is already committed.",
+                            ));
                         }
                         let any_err = err.as_ref() as &dyn Any;
                         if let Some(auth_err) = any_err.downcast_ref::<AuthenticationError>() {

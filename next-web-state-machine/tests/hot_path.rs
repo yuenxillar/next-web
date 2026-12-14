@@ -7,28 +7,28 @@
 
 use std::sync::{Arc, Mutex};
 
-use next_web_core::messaging::generic_message::GenericMessage;
 use next_web_core::messaging::Message;
+use next_web_core::messaging::generic_message::GenericMessage;
+use next_web_state_machine::StateMachine as _;
 use next_web_state_machine::action::composite_action_listener::CompositeActionListener;
+use next_web_state_machine::region::Region;
+use next_web_state_machine::state::StateMachineState;
 use next_web_state_machine::state::action_listener::ActionListener;
 use next_web_state_machine::state::composite_state_listener::CompositeStateListener;
-use next_web_state_machine::state::state_listener::StateListener;
+use next_web_state_machine::state::default_pseudo_state::DefaultPseudoState;
 use next_web_state_machine::state::object_state::ObjectState;
-use next_web_state_machine::state::StateMachineState;
+use next_web_state_machine::state::pseudo_state_kind::PseudoStateKind;
+use next_web_state_machine::state::state_listener::StateListener;
 use next_web_state_machine::state_context::{Stage, StateContext};
-use next_web_state_machine::support::default_state_context::DefaultStateContext;
-use next_web_state_machine::support::default_extended_state::DefaultExtendedState;
-use next_web_state_machine::StateMachine as _;
 use next_web_state_machine::state_machine_event_result::ResultType;
 use next_web_state_machine::support::base_state_machine::BaseStateMachine;
+use next_web_state_machine::support::default_extended_state::DefaultExtendedState;
+use next_web_state_machine::support::default_state_context::DefaultStateContext;
 use next_web_state_machine::support::default_state_machine_executor::DefaultStateMachineExecutor;
+use next_web_state_machine::transition::StateMachineTransition;
 use next_web_state_machine::transition::base_transition::BaseTransition;
 use next_web_state_machine::transition::transition_kind::TransitionKind;
-use next_web_state_machine::transition::StateMachineTransition;
 use next_web_state_machine::trigger::event_trigger::EventTrigger;
-use next_web_state_machine::state::default_pseudo_state::DefaultPseudoState;
-use next_web_state_machine::state::pseudo_state_kind::PseudoStateKind;
-use next_web_state_machine::region::Region;
 
 type S = u32;
 type E = u32;
@@ -127,7 +127,9 @@ fn build_machine() -> Arc<BaseStateMachine<S, E>> {
     let second = Arc::new(ObjectState::<S, E>::new(2, None));
     let end = Arc::new(ObjectState::<S, E>::new(
         3,
-        Some(Arc::new(DefaultPseudoState::<S, E>::new(PseudoStateKind::End))),
+        Some(Arc::new(DefaultPseudoState::<S, E>::new(
+            PseudoStateKind::End,
+        ))),
     ));
 
     let states: Vec<Arc<dyn StateMachineState<S, E>>> = vec![
@@ -167,8 +169,7 @@ fn build_machine() -> Arc<BaseStateMachine<S, E>> {
 
     let machine = Arc::new(machine);
     let weak: std::sync::Weak<dyn next_web_state_machine::StateMachine<S, E>> =
-        Arc::downgrade(&(machine.clone()
-            as Arc<dyn next_web_state_machine::StateMachine<S, E>>));
+        Arc::downgrade(&(machine.clone() as Arc<dyn next_web_state_machine::StateMachine<S, E>>));
     let executor = Arc::new(DefaultStateMachineExecutor::new(
         weak,
         None,
@@ -180,9 +181,13 @@ fn build_machine() -> Arc<BaseStateMachine<S, E>> {
 }
 
 #[tokio::test]
-async fn a_machine_reaches_its_end_state_and_stops() {    let machine = build_machine();
+async fn a_machine_reaches_its_end_state_and_stops() {
+    let machine = build_machine();
     machine.start().await.expect("start succeeds");
-    assert_eq!(Region::state(machine.as_ref()).map(|state| *state.id()), Some(1));
+    assert_eq!(
+        Region::state(machine.as_ref()).map(|state| *state.id()),
+        Some(1)
+    );
 
     let first = machine
         .send_event(Arc::new(GenericMessage::with_payload(100u32)))
@@ -246,8 +251,7 @@ fn build_ping_pong_machine() -> Arc<BaseStateMachine<S, E>> {
     machine.init().expect("machine configuration is valid");
     let machine = Arc::new(machine);
     let weak: std::sync::Weak<dyn next_web_state_machine::StateMachine<S, E>> =
-        Arc::downgrade(&(machine.clone()
-            as Arc<dyn next_web_state_machine::StateMachine<S, E>>));
+        Arc::downgrade(&(machine.clone() as Arc<dyn next_web_state_machine::StateMachine<S, E>>));
     let executor = Arc::new(DefaultStateMachineExecutor::new(
         weak,
         None,

@@ -120,8 +120,8 @@ fn is_expired_at(token: &dyn OneTimeToken, now: DateTime<Utc>) -> bool {
 mod tests {
     use chrono::{Duration, TimeZone, Utc};
     use std::sync::{
-        atomic::{AtomicUsize, Ordering},
         Arc,
+        atomic::{AtomicUsize, Ordering},
     };
 
     use crate::authentication::ott::{

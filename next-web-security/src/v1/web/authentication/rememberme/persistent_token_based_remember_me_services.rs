@@ -4,25 +4,25 @@ use std::{
     sync::Arc,
 };
 
-use base64::{engine::general_purpose::STANDARD, Engine};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use next_web_core::{
     async_trait,
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
     util::time::current_time_millis,
 };
-use rand::{rngs::OsRng, RngCore};
+use rand::{RngCore, rngs::OsRng};
 use tracing::{debug, error};
 
 use crate::{
     core::{
-        userdetails::{UserDetails, UserDetailsService},
         Authentication,
+        userdetails::{UserDetails, UserDetailsService},
     },
     web::authentication::{
         logout::LogoutHandler,
         rememberme::{
-            base_remember_me_services::BaseRememberMeServices, BaseRememberMeServicesExt,
-            PersistentRememberMeToken, PersistentTokenRepository,
+            BaseRememberMeServicesExt, PersistentRememberMeToken, PersistentTokenRepository,
+            base_remember_me_services::BaseRememberMeServices,
         },
     },
 };

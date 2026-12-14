@@ -6,9 +6,9 @@ use std::sync::Arc;
 use futures::future::BoxFuture;
 use next_web_core::Id;
 
+use crate::trigger::Trigger;
 use crate::trigger::trigger_context::TriggerContext;
 use crate::trigger::trigger_listener::TriggerListener;
-use crate::trigger::Trigger;
 
 /// A trigger which fires when the event of the trigger context equals the event
 /// of the trigger.

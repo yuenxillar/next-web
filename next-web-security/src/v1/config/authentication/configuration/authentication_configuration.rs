@@ -63,7 +63,7 @@ mod tests {
 
     use super::AuthenticationConfiguration;
     use crate::{
-        authentication::{provider_manager::ProviderManager, UsernamePasswordAuthenticationToken},
+        authentication::{UsernamePasswordAuthenticationToken, provider_manager::ProviderManager},
         authorization::AuthenticationManager,
         core::AuthenticationErrorKind,
     };

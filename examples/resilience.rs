@@ -40,9 +40,7 @@ use next_web_resilience::{
     clock::{Clock, ManualClock},
     decorator::Resilience,
     error::ResilienceError,
-    ratelimiter::{
-        PermissionRequest, RateLimiter, RateLimiterConfig, RateLimiterStore, Refusal,
-    },
+    ratelimiter::{PermissionRequest, RateLimiter, RateLimiterConfig, RateLimiterStore, Refusal},
     registry::ResilienceRegistry,
     retry::RetryConfig,
     timelimiter::TimeLimiterConfig,
@@ -113,7 +111,10 @@ async fn flaky_dependency() {
         .await;
 
     println!("   result                : {}", render(&outcome));
-    println!("   attempts made         : {}", attempts.load(Ordering::SeqCst));
+    println!(
+        "   attempts made         : {}",
+        attempts.load(Ordering::SeqCst)
+    );
 
     let retry = registry.find_retry("payments").expect("registered");
     let snapshot = retry.snapshot();
@@ -142,7 +143,10 @@ async fn flaky_dependency() {
 
 /// An inventory service that is simply down.
 async fn dead_dependency() {
-    section(2, "A circuit breaker takes a dead dependency out of rotation");
+    section(
+        2,
+        "A circuit breaker takes a dead dependency out of rotation",
+    );
 
     let registry = ResilienceRegistry::new();
     registry.circuit_breaker("inventory", || {
@@ -253,7 +257,10 @@ async fn quota() {
     let mut refused = 0;
 
     for _ in 0..5 {
-        match resilience.execute(|| async { Ok::<u32, io::Error>(1) }).await {
+        match resilience
+            .execute(|| async { Ok::<u32, io::Error>(1) })
+            .await
+        {
             Ok(_) => granted += 1,
             Err(_) => refused += 1,
         }

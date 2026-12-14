@@ -5,10 +5,13 @@
 //! and resolves a key by copying the instance the key holds. It has no
 //! providers, so a key it does not hold cannot be resolved.
 
-use std::{any::{Any, TypeId}, sync::Arc};
 use std::collections::HashMap;
 use std::fmt;
 use std::fmt::Debug;
+use std::{
+    any::{Any, TypeId},
+    sync::Arc,
+};
 
 use async_trait::async_trait;
 use next_web_singletons::factory::support::Key;

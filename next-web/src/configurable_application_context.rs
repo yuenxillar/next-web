@@ -9,8 +9,8 @@
 
 use std::sync::Arc;
 
-use next_web_context::{ApplicationContext, ApplicationEvent, ApplicationListener};
 use next_web_context::event::ListenerDispatch;
+use next_web_context::{ApplicationContext, ApplicationEvent, ApplicationListener};
 use next_web_core::{
     async_trait, env::ConfigurableEnvironment, io::ResourceLoader, metrics::ApplicationStartup,
 };

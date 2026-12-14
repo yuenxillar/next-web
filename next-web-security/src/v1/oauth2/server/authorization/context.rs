@@ -11,9 +11,7 @@ use super::{
     authorization::OAuth2AuthorizationService,
     client::RegisteredClientRepository,
     consent::{InMemoryOAuth2AuthorizationConsentService, OAuth2AuthorizationConsentService},
-    device::{
-        InMemoryOAuth2DeviceAuthorizationService, OAuth2DeviceAuthorizationService,
-    },
+    device::{InMemoryOAuth2DeviceAuthorizationService, OAuth2DeviceAuthorizationService},
     pushed_authorization_request::{
         InMemoryOAuth2PushedAuthorizationRequestRepository,
         OAuth2PushedAuthorizationRequestRepository,
@@ -314,10 +312,12 @@ impl AuthorizationServerContextBuilder {
                 Arc::new(InMemoryOAuth2AuthorizationConsentService::default())
                     as Arc<dyn OAuth2AuthorizationConsentService>
             }),
-            pushed_authorization_requests: self.pushed_authorization_requests.unwrap_or_else(|| {
-                Arc::new(InMemoryOAuth2PushedAuthorizationRequestRepository::default())
-                    as Arc<dyn OAuth2PushedAuthorizationRequestRepository>
-            }),
+            pushed_authorization_requests: self.pushed_authorization_requests.unwrap_or_else(
+                || {
+                    Arc::new(InMemoryOAuth2PushedAuthorizationRequestRepository::default())
+                        as Arc<dyn OAuth2PushedAuthorizationRequestRepository>
+                },
+            ),
             device_authorizations: self.device_authorizations.unwrap_or_else(|| {
                 Arc::new(InMemoryOAuth2DeviceAuthorizationService::default())
                     as Arc<dyn OAuth2DeviceAuthorizationService>

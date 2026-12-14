@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use base64::{engine::general_purpose::STANDARD, Engine};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use next_web_core::util::time::current_time_millis;
-use rand::{rngs::OsRng, RngCore};
+use rand::{RngCore, rngs::OsRng};
 
 use super::{DefaultToken, Sha512DigestUtils, Token, TokenService};
 

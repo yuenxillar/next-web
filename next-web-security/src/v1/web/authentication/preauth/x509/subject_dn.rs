@@ -30,13 +30,19 @@ pub fn subject_dn(encoded: &[u8]) -> Result<String, AuthenticationError> {
     };
     let tbs = match certificate.first() {
         Some(ASN1Block::Sequence(_, items)) => items,
-        _ => return Err(not_a_certificate("it holds no sequence of certificate fields")),
+        _ => {
+            return Err(not_a_certificate(
+                "it holds no sequence of certificate fields",
+            ));
+        }
     };
 
     // The subject follows the optional version, the serial number, the signature
     // algorithm, the issuer and the validity.
     let subject = match tbs.first() {
-        Some(ASN1Block::Explicit(ASN1Class::ContextSpecific, _, tag, _)) if *tag == BigUint::from(0u8) => {
+        Some(ASN1Block::Explicit(ASN1Class::ContextSpecific, _, tag, _))
+            if *tag == BigUint::from(0u8) =>
+        {
             tbs.get(5)
         }
         _ => tbs.get(4),
@@ -121,7 +127,13 @@ fn attribute_type(oid: &OID) -> String {
         [1, 2, 840, 113549, 1, 9, 1] => "emailAddress",
         [0, 9, 2342, 19200300, 100, 1, 25] => "DC",
         [0, 9, 2342, 19200300, 100, 1, 1] => "UID",
-        other => return other.iter().map(u64::to_string).collect::<Vec<_>>().join("."),
+        other => {
+            return other
+                .iter()
+                .map(u64::to_string)
+                .collect::<Vec<_>>()
+                .join(".");
+        }
     };
 
     name.to_string()

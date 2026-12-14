@@ -1,7 +1,7 @@
 use next_web_core::{
     error::BoxError,
     http::StatusCode,
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
 };
 
 use crate::{core::AuthenticationError, web::AuthenticationEntryPoint};

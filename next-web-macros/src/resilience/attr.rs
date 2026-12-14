@@ -13,8 +13,8 @@ use std::fmt;
 
 use quote::quote;
 use syn::{
-    Expr, Ident, LitStr, Token,
     parse::{Parse, ParseStream},
+    Expr, Ident, LitStr, Token,
 };
 
 /// Where the macro takes the pattern instance from.
@@ -176,11 +176,9 @@ mod tests {
     fn a_missing_source_is_reported() {
         let error = syn::parse2::<ResilienceAttr>(quote!()).expect_err("expected an error");
 
-        assert!(
-            error
-                .to_string()
-                .contains("where the pattern instance comes from")
-        );
+        assert!(error
+            .to_string()
+            .contains("where the pattern instance comes from"));
     }
 
     #[test]

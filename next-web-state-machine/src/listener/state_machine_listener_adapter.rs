@@ -42,7 +42,12 @@ where
     S: Send + Sync + 'static,
     E: Send + Sync + 'static,
 {
-    fn state_changed(&self, _from: &dyn StateMachineState<S, E>, _to: &dyn StateMachineState<S, E>) {}
+    fn state_changed(
+        &self,
+        _from: &dyn StateMachineState<S, E>,
+        _to: &dyn StateMachineState<S, E>,
+    ) {
+    }
 
     fn state_entered(&self, _state: &dyn StateMachineState<S, E>) {}
 
@@ -60,7 +65,11 @@ where
 
     fn state_machine_stopped(&self, _state_machine: &dyn StateMachine<S, E>) {}
 
-    fn state_machine_error(&self, _state_machine: &dyn StateMachine<S, E>, _error: &dyn std::error::Error) {
+    fn state_machine_error(
+        &self,
+        _state_machine: &dyn StateMachine<S, E>,
+        _error: &dyn std::error::Error,
+    ) {
     }
 
     fn extended_state_changed(&self, _key: &str, _value: &AnyValue) {}

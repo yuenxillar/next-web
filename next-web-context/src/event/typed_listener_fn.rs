@@ -127,7 +127,9 @@ mod tests {
 
     use crate::{
         ApplicationEvent,
-        event::{ApplicationEventMulticaster, DefaultApplicationEventMulticaster, typed_listener_fn},
+        event::{
+            ApplicationEventMulticaster, DefaultApplicationEventMulticaster, typed_listener_fn,
+        },
     };
 
     /// The event of the tests, which is not cloneable: a listener of it reads the

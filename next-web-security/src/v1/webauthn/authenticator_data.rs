@@ -259,14 +259,18 @@ mod tests {
 
     #[test]
     fn data_of_another_relying_party_is_refused() {
-        let data = AuthenticatorData::parse(&authenticator_data(AuthenticatorData::USER_PRESENT, 1))
-            .expect("the authenticator data parses");
+        let data =
+            AuthenticatorData::parse(&authenticator_data(AuthenticatorData::USER_PRESENT, 1))
+                .expect("the authenticator data parses");
 
         let error = data
             .validate(&[0x5b; 32], false)
             .expect_err("the data belongs to another relying party");
 
-        assert!(error.message().contains("another relying party"), "was: {error}");
+        assert!(
+            error.message().contains("another relying party"),
+            "was: {error}"
+        );
     }
 
     #[test]
@@ -278,16 +282,17 @@ mod tests {
             .validate(&[0x5a; 32], false)
             .expect_err("the user did not take part in the ceremony");
 
-        assert!(error.message().contains("did not take part"), "was: {error}");
+        assert!(
+            error.message().contains("did not take part"),
+            "was: {error}"
+        );
     }
 
     #[test]
     fn data_of_an_unverified_user_is_refused_when_verification_is_required() {
-        let data = AuthenticatorData::parse(&authenticator_data(
-            AuthenticatorData::USER_PRESENT,
-            1,
-        ))
-        .expect("the authenticator data parses");
+        let data =
+            AuthenticatorData::parse(&authenticator_data(AuthenticatorData::USER_PRESENT, 1))
+                .expect("the authenticator data parses");
 
         data.validate(&[0x5a; 32], false)
             .expect("the ceremony does not require a verified user");

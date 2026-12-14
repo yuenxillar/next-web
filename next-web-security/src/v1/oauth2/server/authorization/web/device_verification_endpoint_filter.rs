@@ -3,12 +3,11 @@
 use std::sync::Arc;
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::filter::FilterError,
-    http::{HttpMethod, StatusCode},
     http::filter::{HttpFilter, HttpFilterChain},
+    http::{HttpMethod, StatusCode},
     http::{HttpRequest, HttpResponse},
-    Named,
 };
 use serde_json::json;
 
@@ -16,7 +15,7 @@ use super::support::{error_response, json_response, resource_owner_required};
 use crate::{
     authentication::AuthenticationTrustResolverImpl,
     authorization::AuthenticationTrustResolver,
-    core::{context::SecurityContextHolder, Authentication},
+    core::{Authentication, context::SecurityContextHolder},
     oauth2::server::authorization::{
         client_authentication::form_parameter, context::AuthorizationServerContext,
         error::OAuth2Error, token::now,

@@ -9,7 +9,7 @@ use std::{
 };
 
 use jsonwebtoken::{Algorithm, DecodingKey, Header, Validation};
-use next_web_core::{async_trait, Required};
+use next_web_core::{Required, async_trait};
 use serde_json::Value;
 
 use crate::{
@@ -795,8 +795,8 @@ impl<H>
 where
     H: crate::config::web::HttpSecurityBuilder<H>,
     H: crate::config::security_builder::SecurityBuilder<
-        crate::web::default_security_filter_chain::DefaultSecurityFilterChain,
-    >,
+            crate::web::default_security_filter_chain::DefaultSecurityFilterChain,
+        >,
 {
     fn get_object(
         &self,
@@ -825,8 +825,8 @@ impl<H>
 where
     H: crate::config::web::HttpSecurityBuilder<H>,
     H: crate::config::security_builder::SecurityBuilder<
-        crate::web::default_security_filter_chain::DefaultSecurityFilterChain,
-    >,
+            crate::web::default_security_filter_chain::DefaultSecurityFilterChain,
+        >,
 {
     fn init(&mut self, http: &mut H) {
         let provider = self.authentication_provider();
@@ -850,15 +850,15 @@ where
 #[cfg(all(test, feature = "oauth2-authorization-server"))]
 mod tests {
     use std::sync::{
-        atomic::{AtomicUsize, Ordering},
         Arc,
+        atomic::{AtomicUsize, Ordering},
     };
 
     use serde_json::json;
 
     use super::{JwkSetLoader, JwtDecoder, NimbusJwtDecoder};
     use crate::oauth2::jose::{
-        base64_url, Jwk, JwkSet, JwkSource, JwtSigner, RsaJwtSigner, SecretJwtSigner,
+        Jwk, JwkSet, JwkSource, JwtSigner, RsaJwtSigner, SecretJwtSigner, base64_url,
     };
 
     /// A key source that serves a fixed set of keys.

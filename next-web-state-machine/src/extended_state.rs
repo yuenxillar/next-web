@@ -54,10 +54,7 @@ where
     ///
     /// # Arguments
     /// * `listener` - the listener which is notified on every change
-    fn set_extended_state_change_listener(
-        &self,
-        listener: Arc<dyn ExtendedStateChangeListener>,
-    );
+    fn set_extended_state_change_listener(&self, listener: Arc<dyn ExtendedStateChangeListener>);
 }
 
 /// Listener notified when an extended state variable changes.

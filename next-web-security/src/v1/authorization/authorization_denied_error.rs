@@ -3,7 +3,7 @@ use std::{
     sync::Arc,
 };
 
-use crate::authorization::{authorization_decision::AuthorizationDecision, AuthorizationResult};
+use crate::authorization::{AuthorizationResult, authorization_decision::AuthorizationDecision};
 
 /// An AuthorizationDeniedError that contains the AuthorizationResult
 #[derive(Clone)]

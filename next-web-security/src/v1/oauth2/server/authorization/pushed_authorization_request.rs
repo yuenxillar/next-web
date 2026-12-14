@@ -182,9 +182,11 @@ mod tests {
 
         assert_eq!(request.parameter("scope"), Some("read"));
         assert_eq!(request.registered_client_id(), "demo-client");
-        assert!(repository
-            .consume("urn:ietf:params:oauth:request_uri:1")
-            .is_none());
+        assert!(
+            repository
+                .consume("urn:ietf:params:oauth:request_uri:1")
+                .is_none()
+        );
     }
 
     #[test]

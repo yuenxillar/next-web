@@ -9,8 +9,8 @@ use std::sync::Arc;
 use crate::{
     core::{AuthenticationError, AuthenticationErrorKind, GrantedAuthority},
     oauth2::{
-        client::userinfo::user_of, ClientRegistration, OAuth2AccessTokenResponse,
-        OAuth2UserService, OidcIdToken,
+        ClientRegistration, OAuth2AccessTokenResponse, OAuth2UserService, OidcIdToken,
+        client::userinfo::user_of,
     },
 };
 
@@ -393,12 +393,12 @@ async fn fetch_user_info(
 
 #[cfg(test)]
 mod tests {
-    use super::{authorities_of, claim_of, claims_of, OidcUserRequest, OidcUserService};
+    use super::{OidcUserRequest, OidcUserService, authorities_of, claim_of, claims_of};
     use crate::{
         core::GrantedAuthority,
         oauth2::{
-            jose::base64_url, ClientRegistration, OAuth2AccessTokenResponse, OAuth2UserService,
-            OidcIdToken,
+            ClientRegistration, OAuth2AccessTokenResponse, OAuth2UserService, OidcIdToken,
+            jose::base64_url,
         },
     };
 

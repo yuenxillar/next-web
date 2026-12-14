@@ -7,14 +7,14 @@ use std::{
     sync::Arc,
 };
 
-use next_web_core::{async_trait, Required};
+use next_web_core::{Required, async_trait};
 
 use crate::{
     authentication::AuthenticationProvider,
     config::{
         security_configurer::SecurityConfigurer,
         security_configurer_adapter::SecurityConfigurerAdapter,
-        web::{configurers::BaseHttpConfigurer, HttpSecurityBuilder},
+        web::{HttpSecurityBuilder, configurers::BaseHttpConfigurer},
     },
     core::{
         Authentication, GrantedAuthority, Principal, {AuthenticationError, AuthenticationErrorKind},
@@ -593,10 +593,10 @@ mod tests {
     };
 
     use axum::{
+        Json, Router,
         extract::{Form, State},
         http::HeaderMap,
         routing::post,
-        Json, Router,
     };
     use serde_json::json;
 

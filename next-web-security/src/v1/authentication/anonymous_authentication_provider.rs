@@ -47,7 +47,10 @@ impl AuthenticationProvider for AnonymousAuthenticationProvider {
         match (authentication as &dyn Any).downcast_ref::<AnonymousAuthenticationToken>() {
             Some(authentication) => {
                 if string_hash(&self.key) != authentication.key_hash() {
-                    return Err(AuthenticationError::with_kind("The presented AnonymousAuthenticationToken does not contain the expected key", AuthenticationErrorKind::BadCredentials));
+                    return Err(AuthenticationError::with_kind(
+                        "The presented AnonymousAuthenticationToken does not contain the expected key",
+                        AuthenticationErrorKind::BadCredentials,
+                    ));
                 }
             }
             None => return Ok(None),

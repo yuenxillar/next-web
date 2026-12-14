@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::core::{userdetails::UserDetails, Authentication, GrantedAuthority};
+use crate::core::{Authentication, GrantedAuthority, userdetails::UserDetails};
 
 /// Allows subclasses to fine-tune the authorities granted to the target user
 /// during a switch user operation.

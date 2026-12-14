@@ -187,7 +187,10 @@ where
 
 #[cfg(test)]
 mod tests {
-    use crate::config::{builders::state_machine_state_configurer::StateMachineStateConfigurer, common::builder::Builder};
+    use crate::config::{
+        builders::state_machine_state_configurer::StateMachineStateConfigurer,
+        common::builder::Builder,
+    };
 
     use super::StateMachineStateBuilder;
 

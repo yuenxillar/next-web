@@ -98,7 +98,9 @@ mod tests {
     fn form_post(registration_id: &str, body: &str) -> Request {
         let mut request = Request::builder()
             .method("POST")
-            .uri(format!("https://sp.example.org/login/saml2/sso/{registration_id}"))
+            .uri(format!(
+                "https://sp.example.org/login/saml2/sso/{registration_id}"
+            ))
             .body(Body::empty())
             .expect("a valid request");
         request
@@ -110,8 +112,7 @@ mod tests {
 
     /// Returns the body of a form whose response is the given document.
     fn form_body(document: &str, relay_state: Option<&str>) -> String {
-        let encoded =
-            base64::engine::general_purpose::STANDARD.encode(document.as_bytes());
+        let encoded = base64::engine::general_purpose::STANDARD.encode(document.as_bytes());
         let mut body = format!("SAMLResponse={}", urlencoding::encode(&encoded));
         if let Some(relay_state) = relay_state {
             body.push_str("&RelayState=");
@@ -142,10 +143,12 @@ mod tests {
     fn a_form_without_a_response_is_not_an_authentication() {
         let mut request = form_post("okta", "RelayState=%2Fstart");
 
-        assert!(Saml2AuthenticationConverter
-            .convert(&mut request)
-            .expect("the body is read")
-            .is_none());
+        assert!(
+            Saml2AuthenticationConverter
+                .convert(&mut request)
+                .expect("the body is read")
+                .is_none()
+        );
     }
 
     #[test]

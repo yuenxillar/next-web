@@ -196,7 +196,8 @@ async fn slow_dependency_is_cut_off() {
     let limiter = registry.find_time_limiter("search").expect("registered");
     println!(
         "   time limiter metrics: timeouts={}, successes={}",
-        limiter.snapshot().number_of_timeouts, limiter.snapshot().number_of_successful_calls
+        limiter.snapshot().number_of_timeouts,
+        limiter.snapshot().number_of_successful_calls
     );
 }
 
@@ -219,7 +220,10 @@ async fn public_endpoint_stays_inside_its_quota() {
     let mut refused = 0;
 
     for _ in 0..5 {
-        match resilience.execute(|| async { Ok::<u32, io::Error>(1) }).await {
+        match resilience
+            .execute(|| async { Ok::<u32, io::Error>(1) })
+            .await
+        {
             Ok(_) => granted += 1,
             Err(_) => refused += 1,
         }

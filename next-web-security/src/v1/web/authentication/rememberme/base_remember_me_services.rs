@@ -1,27 +1,27 @@
 use std::{error::Error, ops::Deref, sync::Arc};
 
-use base64::{engine::general_purpose::STANDARD, Engine};
-use next_web_context::{support::MessageSourceAccessor, MessageSource};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use next_web_context::{MessageSource, support::MessageSourceAccessor};
 use next_web_core::{
     async_trait,
     http::Cookie,
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
 };
 use tracing::debug;
 
 use crate::{
     authentication::{
-        authentication_details_source::AuthenticationDetailsSource,
         AccountStatusUserDetailsChecker, RememberMeAuthenticationToken,
+        authentication_details_source::AuthenticationDetailsSource,
     },
     core::{
+        Authentication, NextSecurityMessageSource,
         authority::mapping::GrantedAuthoritiesMapper,
         userdetails::{UserDetails, UserDetailsChecker, UserDetailsService},
-        Authentication, NextSecurityMessageSource,
     },
     web::authentication::{
-        logout::LogoutHandler, remember_me_services::RememberMeServices, AuthPrincipal,
-        WebAuthenticationDetailsSource,
+        AuthPrincipal, WebAuthenticationDetailsSource, logout::LogoutHandler,
+        remember_me_services::RememberMeServices,
     },
 };
 

@@ -1,8 +1,8 @@
 use std::{collections::HashSet, sync::Arc};
 
 use crate::core::{
-    authority::{mapping::GrantedAuthoritiesMapper, SimpleGrantedAuthority},
     GrantedAuthority,
+    authority::{SimpleGrantedAuthority, mapping::GrantedAuthoritiesMapper},
 };
 
 /// Simple one-to-one GrantedAuthoritiesMapper which allows for case conversion of the authority

@@ -3,8 +3,8 @@ use std::sync::LazyLock;
 
 use next_web_core::async_trait;
 use next_web_core::error::BoxError;
-use tracing::enabled;
 use tracing::Level;
+use tracing::enabled;
 
 use crate::access::intercept::RequestAuthorizationContext;
 use crate::authorization::AuthenticatedAuthorizationManager;
@@ -14,10 +14,10 @@ use crate::authorization::AuthorizationManager;
 use crate::authorization::AuthorizationResult;
 use crate::authorization::SingleResultAuthorizationManager;
 use crate::core::Authentication;
+use crate::web::util::UrlUtils;
 use crate::web::util::matcher::AnyRequestMatcher;
 use crate::web::util::matcher::RequestMatcher;
 use crate::web::util::matcher::RequestMatcherEntry;
-use crate::web::util::UrlUtils;
 
 static DENY: LazyLock<Arc<dyn AuthorizationResult>> =
     LazyLock::new(|| Arc::new(AuthorizationDecision::new(false)));

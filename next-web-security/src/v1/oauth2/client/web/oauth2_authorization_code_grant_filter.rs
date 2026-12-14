@@ -1,12 +1,11 @@
 use std::{fmt, sync::Arc};
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
         HttpRequest, HttpResponse, StatusCode,
         filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 
 use crate::{
@@ -16,15 +15,16 @@ use crate::{
         {Authentication, AuthenticationError, AuthenticationErrorKind},
     },
     oauth2::{
-        request_parameter, AuthorizationRequestRepository, ClientRegistrationRepository,
+        AuthorizationRequestRepository, ClientRegistrationRepository,
         HttpSessionOAuth2AuthorizationRequestRepository,
         OAuth2AuthorizationCodeAuthenticationToken, OAuth2AuthorizationExchange,
         OAuth2AuthorizationResponse, OAuth2AuthorizedClient, OAuth2AuthorizedClientRepository,
+        request_parameter,
     },
     web::{
+        DefaultRedirectStrategy, RedirectStrategy,
         context::{RequestAttributeSecurityContextRepository, SecurityContextRepository},
         savedrequest::{HttpSessionRequestCache, RequestCache},
-        DefaultRedirectStrategy, RedirectStrategy,
     },
 };
 
@@ -402,8 +402,8 @@ mod tests {
     use std::{
         collections::HashMap,
         sync::{
-            atomic::{AtomicUsize, Ordering},
             Arc, Mutex,
+            atomic::{AtomicUsize, Ordering},
         },
     };
 

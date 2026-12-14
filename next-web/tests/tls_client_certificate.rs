@@ -58,7 +58,10 @@ fn server_config() -> Arc<rustls::ServerConfig> {
         .expect("the verifier is built");
     let config = rustls::ServerConfig::builder()
         .with_client_cert_verifier(verifier)
-        .with_single_cert(certificates("server-cert.pem"), private_key("server-key.pem"))
+        .with_single_cert(
+            certificates("server-cert.pem"),
+            private_key("server-key.pem"),
+        )
         .expect("the listener has its certificate and key");
 
     Arc::new(config)

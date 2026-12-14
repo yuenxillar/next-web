@@ -207,11 +207,8 @@ mod tests {
     #[test]
     fn zero_duration_window_does_not_divide_by_zero() {
         let clock = ManualClock::new();
-        let mut window = TimeBasedSlidingWindow::new(
-            Duration::ZERO,
-            4,
-            Arc::new(clock) as Arc<dyn Clock>,
-        );
+        let mut window =
+            TimeBasedSlidingWindow::new(Duration::ZERO, 4, Arc::new(clock) as Arc<dyn Clock>);
 
         window.record(CallOutcome::new(true, false));
 

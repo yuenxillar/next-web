@@ -7,8 +7,8 @@
 //! call. The web integration adds the request and the response of the call to
 //! each of them, because the identity it keeps travels in a cookie.
 
-use std::{fmt::Display, sync::Arc};
 use crate::core::session::SessionError;
+use std::{fmt::Display, sync::Arc};
 
 #[cfg(feature = "web")]
 use next_web_core::http::{HttpRequest, HttpResponse};
@@ -96,7 +96,10 @@ where
     ///
     /// Returns [`SessionError`] when a session cannot be started or saved, or
     /// when the context cannot be turned into a subject.
-    async fn create_subject(&self, context: Arc<dyn SubjectContext>) -> Result<Box<dyn Subject>, SessionError>;
+    async fn create_subject(
+        &self,
+        context: Arc<dyn SubjectContext>,
+    ) -> Result<Box<dyn Subject>, SessionError>;
 }
 
 /// The manager a subject talks to, for an application with the web integration.

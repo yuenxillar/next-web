@@ -287,7 +287,9 @@ fn authorities_of(parts: &Parts) -> Option<Vec<String>> {
 ///
 /// * parts - The parts of the request.
 fn principal_name_of(parts: &Parts) -> Option<String> {
-    attribute(parts, PRINCIPAL_NAME_ATTRIBUTE).and_then(AnyValue::as_str).map(ToString::to_string)
+    attribute(parts, PRINCIPAL_NAME_ATTRIBUTE)
+        .and_then(AnyValue::as_str)
+        .map(ToString::to_string)
 }
 
 /// Returns the handler the request carries for a refusal, if the crate that

@@ -4,12 +4,11 @@ use std::sync::Arc;
 
 use next_web_core::http::filter::{HttpFilter, HttpFilterChain};
 use next_web_core::{
-    async_trait,
-    http::{filter::FilterError, HttpMethod, HttpRequest, HttpResponse},
-    Named,
+    Named, async_trait,
+    http::{HttpMethod, HttpRequest, HttpResponse, filter::FilterError},
 };
 
-use crate::authentication::{UsernamePasswordAuthenticationToken, EMPTY_STRING};
+use crate::authentication::{EMPTY_STRING, UsernamePasswordAuthenticationToken};
 use crate::authorization::AuthenticationManager;
 use crate::core::{Authentication, AuthenticationError, AuthenticationErrorKind};
 use crate::web::authentication::{

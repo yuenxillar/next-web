@@ -6,34 +6,33 @@ use std::sync::Arc;
 use next_web_context::support::MessageSourceAccessor;
 use next_web_context::{ApplicationEventPublisher, MessageSource};
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     error::BoxError,
     http::{
-        filter::{FilterError, HttpFilterChain},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilterChain},
     },
-    Named,
 };
-use tracing::{debug, enabled, trace, Level};
+use tracing::{Level, debug, enabled, trace};
 
 use crate::authentication::authentication_details_source::AuthenticationDetailsSource;
 use crate::authentication::event::InteractiveAuthenticationSuccessEvent;
-use crate::core::context::SecurityContextHolderStrategy;
 use crate::core::NextSecurityMessageSource;
-use crate::web::authentication::session::SessionAuthenticationStrategy;
+use crate::core::context::SecurityContextHolderStrategy;
 use crate::web::authentication::SimpleUrlAuthenticationFailureHandler;
+use crate::web::authentication::session::SessionAuthenticationStrategy;
 use crate::web::authentication::{
     SavedRequestAwareAuthenticationSuccessHandler, WebAuthenticationDetailsSource,
 };
 use crate::web::context::{RequestAttributeSecurityContextRepository, SecurityContextRepository};
 use crate::{
     authorization::AuthenticationManager,
-    core::{context::SecurityContextHolder, Authentication, AuthenticationError},
+    core::{Authentication, AuthenticationError, context::SecurityContextHolder},
     web::{
         authentication::{
+            AuthenticationFailureHandler, AuthenticationSuccessHandler,
             authentication_converter::AuthenticationConverter,
-            remember_me_services::RememberMeServices, AuthenticationFailureHandler,
-            AuthenticationSuccessHandler,
+            remember_me_services::RememberMeServices,
         },
         util::matcher::{PathPatternRequestMatcher, RequestMatcher},
     },

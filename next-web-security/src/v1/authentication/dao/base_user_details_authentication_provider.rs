@@ -12,18 +12,18 @@ use tracing::debug;
 
 use crate::{
     authentication::{
+        AuthenticationProvider, UsernamePasswordAuthenticationToken,
         account_status_user_details_exceptions::{
             account_expired, credentials_expired, disabled, locked,
         },
-        AuthenticationProvider, UsernamePasswordAuthenticationToken,
     },
     core::{
-        authority::{
-            mapping::{GrantedAuthoritiesMapper, NullAuthoritiesMapper},
-            FactorGrantedAuthority,
-        },
-        userdetails::{cache::NullUserCache, UserCache, UserDetails, UserDetailsChecker},
         Authentication, AuthenticationError, AuthenticationErrorKind, NextSecurityMessageSource,
+        authority::{
+            FactorGrantedAuthority,
+            mapping::{GrantedAuthoritiesMapper, NullAuthoritiesMapper},
+        },
+        userdetails::{UserCache, UserDetails, UserDetailsChecker, cache::NullUserCache},
     },
     web::authentication::{AuthPrincipal, Identity},
 };

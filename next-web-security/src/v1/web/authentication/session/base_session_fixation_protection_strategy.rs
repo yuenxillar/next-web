@@ -6,7 +6,7 @@ use next_web_core::{
     http::session::HttpSession,
     http::{HttpRequest, HttpResponse},
 };
-use tracing::{debug, enabled, warn, Level};
+use tracing::{Level, debug, enabled, warn};
 
 use crate::{
     core::{Authentication, AuthenticationError},
@@ -105,9 +105,9 @@ where
 
             if original_session_id.as_deref() == new_session_id {
                 warn!(
-                           "Your servlet container did not change the session ID when a new session \
+                    "Your servlet container did not change the session ID when a new session \
                             was created. You will not be adequately protected against session-fixation attacks",
-                       );
+                );
             } else {
                 if enabled!(Level::DEBUG) {
                     debug!("Changed session id from {:?}", original_session_id);

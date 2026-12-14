@@ -67,9 +67,7 @@ where
     ///
     /// # Returns
     /// The factory, or the error which made the configuration unusable
-    pub fn create(
-        builder: &mut StateMachineConfigBuilder<S, E>,
-    ) -> Result<Self, BoxError> {
+    pub fn create(builder: &mut StateMachineConfigBuilder<S, E>) -> Result<Self, BoxError> {
         let state_machine_config = builder.get_or_build().ok_or_else(|| {
             crate::state_machine_exception::state_machine_error(
                 crate::state_machine_exception::StateMachineErrorKind::MalformedConfiguration,
@@ -82,7 +80,6 @@ where
         let state_machine_configuration_config =
             state_machine_config.state_machine_configuration_config();
 
-        
         let state_machine_factory = if state_machine_config.model().is_some()
             && state_machine_config
                 .model()

@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use next_web::core::error::BoxError;
+use next_web::macros::statemachine::state_machine;
 use next_web::state_machine::StateMachine;
 use next_web::state_machine::config::builders::state_machine_config_builder::StateMachineConfigBuilder;
 use next_web::state_machine::config::builders::state_machine_configuration_builder::StateMachineConfigurationBuilder;
@@ -20,7 +21,6 @@ use next_web::state_machine::config::state_machine_config::StateMachineConfig;
 use next_web::state_machine::state_machine_event_result::ResultType;
 use next_web_context::ApplicationContextExt;
 use next_web_core::messaging::generic_message::GenericMessage;
-use next_web::macros::statemachine::state_machine;
 
 /// A configuration which contributes a two state machine.
 #[derive(Clone)]

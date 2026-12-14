@@ -5,13 +5,13 @@ use next_web_core::{
     http::{HttpRequest, HttpResponse},
     util::StringUtils,
 };
-use tracing::{debug, trace, Level};
+use tracing::{Level, debug, trace};
 
 use crate::web::{
     savedrequest::request_cache::RequestCache,
     savedrequest::{DefaultSavedRequest, SavedRequest, SavedRequestAwareWrapper},
-    util::matcher::{AnyRequestMatcher, RequestMatcher},
     util::UrlUtils,
+    util::matcher::{AnyRequestMatcher, RequestMatcher},
 };
 
 const SAVED_REQUEST: &str = "NEXT_SECURITY_SAVED_REQUEST";
@@ -136,7 +136,9 @@ impl RequestCache for HttpSessionRequestCache {
                     .parameter(&self.matching_request_parameter_name)
                     .is_none()
             {
-                trace!("matchingRequestParameterName is required for getMatchingRequest to lookup a value, but not provided");
+                trace!(
+                    "matchingRequestParameterName is required for getMatchingRequest to lookup a value, but not provided"
+                );
                 return None;
             }
         }

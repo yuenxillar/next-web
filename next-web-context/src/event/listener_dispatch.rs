@@ -252,7 +252,10 @@ mod tests {
     #[test]
     fn a_queue_holds_at_least_one_event() {
         assert_eq!(ChannelDispatch::with_capacity(0).capacity(), 1);
-        assert_eq!(ChannelDispatch::new().capacity(), ChannelDispatch::DEFAULT_CAPACITY);
+        assert_eq!(
+            ChannelDispatch::new().capacity(),
+            ChannelDispatch::DEFAULT_CAPACITY
+        );
         assert_eq!(ChannelDispatch::new().when_full(), WhenFull::Refuse);
     }
 

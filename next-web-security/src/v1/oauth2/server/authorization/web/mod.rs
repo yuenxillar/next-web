@@ -102,7 +102,7 @@ pub(crate) mod test_support {
         form: &[(&str, &str)],
         credentials: (&str, &str),
     ) -> Request {
-        use base64::{engine::general_purpose::STANDARD, Engine};
+        use base64::{Engine, engine::general_purpose::STANDARD};
 
         let encoded = STANDARD.encode(format!("{}:{}", credentials.0, credentials.1));
         Request::builder()

@@ -75,13 +75,19 @@ async fn guarded_by_every_role_written_out(
 }
 
 #[requires_guest]
-async fn guarded_by_guest(subject: &dyn Subject, calls: &AtomicUsize) -> Result<(), AuthorizationError> {
+async fn guarded_by_guest(
+    subject: &dyn Subject,
+    calls: &AtomicUsize,
+) -> Result<(), AuthorizationError> {
     calls.fetch_add(1, Ordering::SeqCst);
     Ok(())
 }
 
 #[requires_user]
-async fn guarded_by_user(subject: &dyn Subject, calls: &AtomicUsize) -> Result<(), AuthorizationError> {
+async fn guarded_by_user(
+    subject: &dyn Subject,
+    calls: &AtomicUsize,
+) -> Result<(), AuthorizationError> {
     calls.fetch_add(1, Ordering::SeqCst);
     Ok(())
 }
@@ -351,7 +357,11 @@ async fn requires_authentication_refuses_an_anonymous_call() {
     guarded_by_authentication(alice.as_ref(), &calls)
         .await
         .expect("the credentials of the call were checked");
-    assert!(guarded_by_authentication(anonymous.as_ref(), &calls).await.is_err());
+    assert!(
+        guarded_by_authentication(anonymous.as_ref(), &calls)
+            .await
+            .is_err()
+    );
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 

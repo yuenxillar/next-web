@@ -3,7 +3,7 @@
 use aes_gcm::{
     Aes256Gcm, Nonce,
     aead::generic_array::typenum::U12,
-    aead::{rand_core::RngCore, Aead,  KeyInit, OsRng},
+    aead::{Aead, KeyInit, OsRng, rand_core::RngCore},
 };
 
 use crate::core::crypto::{cipher::cipher_service::CipherService, crypto_error::CryptoError};
@@ -45,7 +45,8 @@ impl CipherService for AesCipherService {
     fn encrypt(&self, data: &[u8], key: &[u8]) -> Result<Vec<u8>, CryptoError> {
         let cipher = Aes256Gcm::new_from_slice(key).map_err(|_| CryptoError::InvalidKey)?;
         let mut nonce_bytes = [0_u8; 12];
-        OsRng.try_fill_bytes(&mut nonce_bytes)
+        OsRng
+            .try_fill_bytes(&mut nonce_bytes)
             .map_err(|error| CryptoError::EncryptionError(error.to_string()))?;
         let nonce = Nonce::<U12>::from_slice(&nonce_bytes);
         let ciphertext = cipher
@@ -90,7 +91,8 @@ impl AesCipherService {
     /// after a restart.
     pub fn generate_new_key(&self) -> Result<Vec<u8>, CryptoError> {
         let mut key = vec![0_u8; 32];
-        OsRng.try_fill_bytes(&mut key)
+        OsRng
+            .try_fill_bytes(&mut key)
             .map_err(|error| CryptoError::EncryptionError(error.to_string()))?;
         Ok(key)
     }

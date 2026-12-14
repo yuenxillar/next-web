@@ -20,7 +20,10 @@ use std::{
 use next_web_resilience::async_trait;
 
 use next_web_resilience::{
-    bulkhead::{Bulkhead, BulkheadConfig, BulkheadError, BulkheadEvent, BulkheadPermit, BulkheadSnapshot},
+    CallOutcome, ManualClock, RateLimitExceededError, WindowSnapshot,
+    bulkhead::{
+        Bulkhead, BulkheadConfig, BulkheadError, BulkheadEvent, BulkheadPermit, BulkheadSnapshot,
+    },
     circuitbreaker::{
         CircuitBreaker, CircuitBreakerConfig, CircuitBreakerError, CircuitBreakerEvent,
         CircuitBreakerSnapshot, CircuitBreakerState,
@@ -39,7 +42,6 @@ use next_web_resilience::{
     timelimiter::{
         TimeLimiter, TimeLimiterConfig, TimeLimiterError, TimeLimiterEvent, TimeLimiterSnapshot,
     },
-    CallOutcome, ManualClock, RateLimitExceededError, WindowSnapshot,
 };
 
 /// Compiles only when `T` can be moved between threads, shared between threads
@@ -114,9 +116,7 @@ fn every_public_type_can_be_shared_across_threads() {
 async fn every_guard_future_can_be_spawned() {
     // Constructing the future and handing it to a `Send + 'static` bound is the
     // compile-time proof; it is never polled.
-    assert_send_future(CircuitBreaker::of("payments").call(|| async {
-        Ok::<_, io::Error>(())
-    }));
+    assert_send_future(CircuitBreaker::of("payments").call(|| async { Ok::<_, io::Error>(()) }));
 
     assert_send_future(RateLimiter::of("api").call(|| async { Ok::<_, io::Error>(()) }));
     assert_send_future(Bulkhead::of("search").call(|| async { Ok::<_, io::Error>(()) }));
@@ -161,7 +161,10 @@ async fn a_rate_limiter_keeps_one_budget_across_spawned_tasks() {
         }
     }
 
-    assert_eq!(granted, 3, "the period budget must be granted exactly once each");
+    assert_eq!(
+        granted, 3,
+        "the period budget must be granted exactly once each"
+    );
 
     let limiter = registry
         .find_rate_limiter("api")
@@ -350,7 +353,9 @@ fn the_pattern_builders_accept_a_configuration_closure() {
 fn every_pattern_reports_its_name_and_settings() {
     let breaker = CircuitBreaker::new(
         "cb",
-        CircuitBreakerConfig::builder().sliding_window_size(11).build(),
+        CircuitBreakerConfig::builder()
+            .sliding_window_size(11)
+            .build(),
     );
     assert_eq!(breaker.name(), "cb");
     assert_eq!(breaker.config().sliding_window_size(), 11);
@@ -470,7 +475,10 @@ async fn a_retry_can_be_driven_by_hand_through_its_primitives() {
     let mut events = retry.event_stream();
 
     let down = io::Error::other("down");
-    assert!(retry.should_retry(&down), "the default policy retries errors");
+    assert!(
+        retry.should_retry(&down),
+        "the default policy retries errors"
+    );
 
     let wait = retry.prepare_next_attempt(1, down.to_string());
     assert_eq!(wait, Duration::ZERO);

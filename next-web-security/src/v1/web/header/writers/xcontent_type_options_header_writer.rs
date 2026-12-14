@@ -1,4 +1,4 @@
-use crate::web::header::{writers::StaticHeadersWriter, HeaderWriter};
+use crate::web::header::{HeaderWriter, writers::StaticHeadersWriter};
 
 #[derive(Clone)]
 pub struct XContentTypeOptionsHeaderWriter(StaticHeadersWriter);

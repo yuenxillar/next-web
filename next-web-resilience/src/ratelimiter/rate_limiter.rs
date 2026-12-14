@@ -51,8 +51,10 @@ use tokio::sync::broadcast;
 use tracing::warn;
 
 use super::{
-    rate_limiter_config::RateLimiterConfig, rate_limiter_error::RateLimiterError,
-    rate_limiter_event::RateLimiterEvent, rate_limiter_snapshot::RateLimiterSnapshot,
+    rate_limiter_config::RateLimiterConfig,
+    rate_limiter_error::RateLimiterError,
+    rate_limiter_event::RateLimiterEvent,
+    rate_limiter_snapshot::RateLimiterSnapshot,
     rate_limiter_store::{InMemoryRateLimiterStore, PermissionRequest, RateLimiterStore},
 };
 use crate::{error::RateLimitExceededError, event::EventPublisher};
@@ -185,10 +187,9 @@ impl RateLimiter {
             .is_ok()
         {
             self.acquired_permissions.fetch_add(1, Ordering::SeqCst);
-            self.events
-                .publish(RateLimiterEvent::PermissionAcquired {
-                    waited: Duration::ZERO,
-                });
+            self.events.publish(RateLimiterEvent::PermissionAcquired {
+                waited: Duration::ZERO,
+            });
             Ok(())
         } else {
             self.rejected_permissions.fetch_add(1, Ordering::SeqCst);
@@ -229,11 +230,7 @@ impl RateLimiter {
         loop {
             match self.store.try_acquire(self.permission_request()).await {
                 Ok(()) => {
-                    let waited = self
-                        .config
-                        .clock()
-                        .monotonic_time()
-                        .saturating_sub(started);
+                    let waited = self.config.clock().monotonic_time().saturating_sub(started);
                     self.acquired_permissions.fetch_add(1, Ordering::SeqCst);
                     self.events
                         .publish(RateLimiterEvent::PermissionAcquired { waited });
@@ -286,9 +283,7 @@ impl RateLimiter {
     /// cost a round trip and this method is synchronous.
     pub fn snapshot(&self) -> RateLimiterSnapshot {
         RateLimiterSnapshot {
-            available_permissions: self
-                .store
-                .available_permissions(&self.permission_request()),
+            available_permissions: self.store.available_permissions(&self.permission_request()),
             limit_for_period: self.config.limit_for_period(),
             limit_refresh_period: self.config.limit_refresh_period(),
             number_of_acquired_permissions: self.acquired_permissions.load(Ordering::SeqCst),
@@ -313,7 +308,6 @@ impl RateLimiter {
         self.events.publish(RateLimiterEvent::PermissionRejected);
         error
     }
-
 }
 
 #[cfg(test)]
@@ -482,7 +476,10 @@ mod tests {
         let limiter = limiter_with(&clock, 3, Duration::from_secs(1));
 
         for _ in 0..3 {
-            limiter.acquire_permission().await.expect("permission granted");
+            limiter
+                .acquire_permission()
+                .await
+                .expect("permission granted");
         }
 
         assert!(limiter.acquire_permission().await.is_err());
@@ -500,13 +497,19 @@ mod tests {
         let clock = ManualClock::new();
         let limiter = limiter_with(&clock, 2, Duration::from_secs(1));
 
-        limiter.acquire_permission().await.expect("first permission");
+        limiter
+            .acquire_permission()
+            .await
+            .expect("first permission");
 
         // The cycle is the elapsed time divided by the period, so any time short
         // of a full period stays inside cycle 0.
         clock.advance(Duration::from_millis(999));
 
-        limiter.acquire_permission().await.expect("second permission");
+        limiter
+            .acquire_permission()
+            .await
+            .expect("second permission");
         assert!(limiter.acquire_permission().await.is_err());
     }
 
@@ -515,8 +518,14 @@ mod tests {
         let clock = ManualClock::new();
         let limiter = limiter_with(&clock, 2, Duration::from_secs(1));
 
-        limiter.acquire_permission().await.expect("first permission");
-        limiter.acquire_permission().await.expect("second permission");
+        limiter
+            .acquire_permission()
+            .await
+            .expect("first permission");
+        limiter
+            .acquire_permission()
+            .await
+            .expect("second permission");
         assert!(limiter.acquire_permission().await.is_err());
         assert_eq!(limiter.snapshot().available_permissions, Some(0));
 
@@ -536,15 +545,24 @@ mod tests {
         let limiter = limiter_with(&clock, 2, Duration::from_secs(1));
 
         // Only one of the two permissions is spent before the period ends.
-        limiter.acquire_permission().await.expect("first permission");
+        limiter
+            .acquire_permission()
+            .await
+            .expect("first permission");
 
         clock.advance(Duration::from_secs(1));
 
         // The new period starts from the full limit again rather than from the
         // permission that was never used.
         assert_eq!(limiter.snapshot().available_permissions, Some(2));
-        limiter.acquire_permission().await.expect("first of the new period");
-        limiter.acquire_permission().await.expect("second of the new period");
+        limiter
+            .acquire_permission()
+            .await
+            .expect("first of the new period");
+        limiter
+            .acquire_permission()
+            .await
+            .expect("second of the new period");
         assert!(limiter.acquire_permission().await.is_err());
     }
 
@@ -582,7 +600,12 @@ mod tests {
         for _ in 0..10 {
             clock.advance(Duration::from_millis(500));
             let snapshot = limiter.snapshot();
-            assert!(snapshot.available_permissions.is_some_and(|available| available <= 4), "{snapshot:?}");
+            assert!(
+                snapshot
+                    .available_permissions
+                    .is_some_and(|available| available <= 4),
+                "{snapshot:?}"
+            );
             assert_eq!(snapshot.limit_for_period, 4);
         }
     }
@@ -599,7 +622,10 @@ mod tests {
                 .build(),
         );
 
-        limiter.acquire_permission().await.expect("permission granted");
+        limiter
+            .acquire_permission()
+            .await
+            .expect("permission granted");
         assert!(limiter.acquire_permission().await.is_err());
 
         let waited = limiter
@@ -628,7 +654,10 @@ mod tests {
                 .build(),
         );
 
-        limiter.acquire_permission().await.expect("permission granted");
+        limiter
+            .acquire_permission()
+            .await
+            .expect("permission granted");
         assert!(limiter.acquire_permission().await.is_err());
 
         let waited = limiter
@@ -636,7 +665,10 @@ mod tests {
             .await
             .expect("the next cycle should serve the caller");
 
-        assert!(waited > Duration::ZERO, "the caller had to wait: {waited:?}");
+        assert!(
+            waited > Duration::ZERO,
+            "the caller had to wait: {waited:?}"
+        );
         assert!(
             waited < Duration::from_secs(2),
             "the wait was bounded: {waited:?}"
@@ -688,7 +720,10 @@ mod tests {
         let clock = ManualClock::new();
         let limiter = limiter_with(&clock, 1, Duration::from_secs(3600));
 
-        limiter.acquire_permission().await.expect("permission granted");
+        limiter
+            .acquire_permission()
+            .await
+            .expect("permission granted");
 
         // The next cycle is an hour away, so a zero budget cannot reach it.
         let error = limiter
@@ -706,7 +741,10 @@ mod tests {
         let clock = ManualClock::new();
         let limiter = limiter_with(&clock, 1, Duration::from_secs(3600));
 
-        limiter.acquire_permission().await.expect("permission granted");
+        limiter
+            .acquire_permission()
+            .await
+            .expect("permission granted");
 
         let error = limiter
             .acquire_permission_with_timeout(Duration::from_millis(250))
@@ -800,8 +838,14 @@ mod tests {
         let limiter = limiter_with(&clock, 2, Duration::from_secs(3600));
         let mut events = limiter.event_stream();
 
-        limiter.acquire_permission().await.expect("permission granted");
-        limiter.acquire_permission().await.expect("permission granted");
+        limiter
+            .acquire_permission()
+            .await
+            .expect("permission granted");
+        limiter
+            .acquire_permission()
+            .await
+            .expect("permission granted");
         assert!(limiter.acquire_permission().await.is_err());
 
         assert_eq!(
@@ -828,7 +872,10 @@ mod tests {
         let limiter = limiter_with(&clock, 1, Duration::from_secs(1));
         let mut events = limiter.event_stream();
 
-        limiter.acquire_permission().await.expect("permission granted");
+        limiter
+            .acquire_permission()
+            .await
+            .expect("permission granted");
         assert_eq!(
             events.recv().await.ok(),
             Some(RateLimiterEvent::PermissionAcquired {
@@ -858,7 +905,10 @@ mod tests {
         let limiter = limiter_with(&clock, 1, Duration::from_secs(3600));
         let mut events = limiter.event_stream();
 
-        limiter.acquire_permission().await.expect("permission granted");
+        limiter
+            .acquire_permission()
+            .await
+            .expect("permission granted");
         assert!(
             limiter
                 .acquire_permission_with_timeout(Duration::ZERO)

@@ -1,16 +1,16 @@
 //! Authenticates the client of a request that reaches a protected endpoint.
 
-use base64::{engine::general_purpose::STANDARD, Engine};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use jsonwebtoken::{Algorithm, DecodingKey, Validation};
 use next_web_core::any::AnyValue;
-use next_web_core::http::form_parameters;
 use next_web_core::http::HttpRequest;
+use next_web_core::http::form_parameters;
 use serde_json::Value;
 
 use super::{
     client::{
-        client_not_found, client_secret_matches, ClientAuthenticationMethod, RegisteredClient,
-        CLIENT_ASSERTION_TYPE_JWT_BEARER,
+        CLIENT_ASSERTION_TYPE_JWT_BEARER, ClientAuthenticationMethod, RegisteredClient,
+        client_not_found, client_secret_matches,
     },
     context::AuthorizationServerContext,
     error::OAuth2Error,
@@ -210,10 +210,12 @@ fn authenticate_client_assertion(
     client_id: Option<&str>,
     context: &AuthorizationServerContext,
 ) -> Result<RegisteredClient, OAuth2Error> {
-    let header = jsonwebtoken::decode_header(assertion)
-        .map_err(|_| OAuth2Error::invalid_client("The client assertion is not a well-formed JWT"))?;
-    let assertion_claims = unverified_claims(assertion)
-        .ok_or_else(|| OAuth2Error::invalid_client("The client assertion is not a well-formed JWT"))?;
+    let header = jsonwebtoken::decode_header(assertion).map_err(|_| {
+        OAuth2Error::invalid_client("The client assertion is not a well-formed JWT")
+    })?;
+    let assertion_claims = unverified_claims(assertion).ok_or_else(|| {
+        OAuth2Error::invalid_client("The client assertion is not a well-formed JWT")
+    })?;
 
     let assertion_client_id = assertion_claims
         .get("sub")
@@ -259,16 +261,12 @@ fn authenticate_client_assertion(
     validation.set_issuer(&[assertion_client_id.as_str()]);
     validation.set_audience(&[
         issuer.as_str(),
-        format!(
-            "{issuer}{}",
-            context.settings().token_endpoint()
-        )
-        .as_str(),
+        format!("{issuer}{}", context.settings().token_endpoint()).as_str(),
     ]);
     validation.leeway = 60;
 
-    let decoded = jsonwebtoken::decode::<Value>(assertion, &decoding_key, &validation)
-        .map_err(|error| {
+    let decoded =
+        jsonwebtoken::decode::<Value>(assertion, &decoding_key, &validation).map_err(|error| {
             OAuth2Error::invalid_client(format!("The client assertion is not valid: {error}"))
         })?;
 
@@ -509,9 +507,9 @@ pub fn claim<'a>(value: &'a Value, name: &str) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use axum::{body::Body, extract::Request};
-    use base64::{engine::general_purpose::STANDARD, Engine};
-    use next_web_core::http::buffer_request_body;
+    use base64::{Engine, engine::general_purpose::STANDARD};
     use next_web_core::http::HttpRequest;
+    use next_web_core::http::buffer_request_body;
 
     use super::{authenticate_client, form_parameter, form_parameter_map};
     use crate::oauth2::server::authorization::{
@@ -660,7 +658,7 @@ mod tests {
 
     /// Returns an assertion that names the given client.
     fn assertion(client_id: &str) -> String {
-        use jsonwebtoken::{encode, EncodingKey, Header};
+        use jsonwebtoken::{EncodingKey, Header, encode};
 
         let claims = serde_json::json!({
             "iss": client_id,
@@ -711,8 +709,8 @@ mod tests {
     fn an_assertion_of_another_client_is_rejected() {
         let request = assertion_request(&assertion("other-client"));
 
-        let error = authenticate_client(&request, &assertion_context())
-            .expect_err("the client is unknown");
+        let error =
+            authenticate_client(&request, &assertion_context()).expect_err("the client is unknown");
 
         assert_eq!(error.error(), "invalid_client");
     }

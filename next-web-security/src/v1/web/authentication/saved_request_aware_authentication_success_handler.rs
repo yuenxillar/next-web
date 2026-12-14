@@ -4,7 +4,7 @@ use std::{
 };
 
 use next_web_core::{
-   http::{HttpRequest, HttpResponse},
+    http::{HttpRequest, HttpResponse},
     util::StringUtils,
 };
 
@@ -12,8 +12,8 @@ use crate::{
     core::Authentication,
     web::{
         authentication::{
-            authentication_success_handler::AuthenticationSuccessHandler,
             SimpleUrlAuthenticationSuccessHandler,
+            authentication_success_handler::AuthenticationSuccessHandler,
         },
         savedrequest::{HttpSessionRequestCache, RequestCache},
     },

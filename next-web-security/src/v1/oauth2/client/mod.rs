@@ -53,8 +53,8 @@ pub use endpoint::{
 };
 pub use oidc::authentication::OidcAuthenticationRequestChecker;
 pub use oidc::authentication::{
-    access_token_hash_of, DefaultOidcIdTokenValidator, OidcIdToken, OidcIdTokenValidator,
-    OidcLoginAuthenticationProvider,
+    DefaultOidcIdTokenValidator, OidcIdToken, OidcIdTokenValidator,
+    OidcLoginAuthenticationProvider, access_token_hash_of,
 };
 pub use oidc::userinfo::{OidcUser, OidcUserAuthority, OidcUserRequest, OidcUserService};
 pub use registration::{

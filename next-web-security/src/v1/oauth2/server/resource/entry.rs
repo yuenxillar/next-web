@@ -1,25 +1,25 @@
 use std::{fmt, ops::Deref, ops::DerefMut, sync::Arc};
 
 use next_web_core::{
-    async_trait,
+    Named, Required, async_trait,
     error::BoxError,
     http::{
         HttpRequest, HttpResponse, StatusCode,
         filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named, Required,
 };
 
 use crate::{
     config::{
         security_configurer::SecurityConfigurer,
         security_configurer_adapter::SecurityConfigurerAdapter,
-        web::{configurers::BaseHttpConfigurer, HttpSecurityBuilder},
+        web::{HttpSecurityBuilder, configurers::BaseHttpConfigurer},
     },
     core::AuthenticationError,
     web::{
-        access::AccessDeniedHandler, authentication::AuthenticationFailureHandler,
-        default_security_filter_chain::DefaultSecurityFilterChain, AuthenticationEntryPoint,
+        AuthenticationEntryPoint, access::AccessDeniedHandler,
+        authentication::AuthenticationFailureHandler,
+        default_security_filter_chain::DefaultSecurityFilterChain,
     },
 };
 

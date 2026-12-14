@@ -180,10 +180,7 @@ impl<S, E> StateMachineInterceptorList<S, E> {
     ///
     /// # Arguments
     /// * `state_context` - the state context
-    pub fn post_transition(
-        &self,
-        state_context: &dyn StateContext<S, E>,
-    ) -> Result<(), BoxError> {
+    pub fn post_transition(&self, state_context: &dyn StateContext<S, E>) -> Result<(), BoxError> {
         for interceptor in self.snapshot().iter() {
             interceptor.post_transition(state_context)?;
         }

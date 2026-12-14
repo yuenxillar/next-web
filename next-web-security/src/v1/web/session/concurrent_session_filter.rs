@@ -1,13 +1,12 @@
 use std::sync::Arc;
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     error::BoxError,
     http::{
-        filter::{FilterError, HttpFilter, HttpFilterChain, HttpFilterChainShare},
         HttpRequest, HttpResponse,
+        filter::{FilterError, HttpFilter, HttpFilterChain, HttpFilterChainShare},
     },
-    Named,
 };
 use tracing::debug;
 

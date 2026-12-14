@@ -4,8 +4,8 @@ use next_web_core::async_trait;
 use tokio::sync::RwLock;
 
 use crate::core::{
-    userdetails::{User, UserDetails, UserDetailsPasswordService, UserDetailsService},
     AuthenticationError, AuthenticationErrorKind,
+    userdetails::{User, UserDetails, UserDetailsPasswordService, UserDetailsService},
 };
 
 /// A Map based implementation of ReactiveUserDetailsService

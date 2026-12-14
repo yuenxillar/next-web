@@ -115,8 +115,7 @@ fn relative_name<'a>(name: &'a str, key: &str) -> Option<&'a str> {
 
     // The name of an environment variable is the name of the property it holds
     // uppercased with its dots replaced by underscores.
-    name.strip_prefix(&environment_name(key))?
-        .strip_prefix('_')
+    name.strip_prefix(&environment_name(key))?.strip_prefix('_')
 }
 
 /// Returns whether the given key is the name of an environment variable, which

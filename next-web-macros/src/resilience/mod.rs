@@ -12,4 +12,4 @@
 mod attr;
 mod expand;
 
-pub(crate) use expand::{Pattern, apply};
+pub(crate) use expand::{apply, Pattern};

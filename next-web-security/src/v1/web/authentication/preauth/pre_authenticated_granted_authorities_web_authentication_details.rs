@@ -7,7 +7,7 @@ use std::{
 use next_web_core::http::HttpRequest;
 
 use crate::{
-    core::{authority::GrantedAuthoritiesContainer, GrantedAuthority},
+    core::{GrantedAuthority, authority::GrantedAuthoritiesContainer},
     web::authentication::{Identity, WebAuthenticationDetails},
 };
 

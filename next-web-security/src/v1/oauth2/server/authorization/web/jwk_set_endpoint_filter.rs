@@ -1,12 +1,11 @@
 //! The endpoint that publishes the keys of the authorization server.
 
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::filter::FilterError,
-    http::{HttpMethod, StatusCode},
     http::filter::{HttpFilter, HttpFilterChain},
+    http::{HttpMethod, StatusCode},
     http::{HttpRequest, HttpResponse},
-    Named,
 };
 
 use super::{super::context::AuthorizationServerContext, support::json_response};

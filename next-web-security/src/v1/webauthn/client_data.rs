@@ -173,8 +173,9 @@ mod tests {
 
     #[test]
     fn the_client_data_of_a_ceremony_is_parsed() {
-        let data = ClientData::parse(create_data("the-challenge", "https://sp.example.org").as_bytes())
-            .expect("the client data parses");
+        let data =
+            ClientData::parse(create_data("the-challenge", "https://sp.example.org").as_bytes())
+                .expect("the client data parses");
 
         assert_eq!(data.kind(), CREATE);
         assert_eq!(data.challenge(), "the-challenge");
@@ -196,8 +197,9 @@ mod tests {
 
     #[test]
     fn data_of_a_ceremony_that_holds_every_condition_is_accepted() {
-        let data = ClientData::parse(create_data("the-challenge", "https://sp.example.org").as_bytes())
-            .expect("the client data parses");
+        let data =
+            ClientData::parse(create_data("the-challenge", "https://sp.example.org").as_bytes())
+                .expect("the client data parses");
 
         data.validate(CREATE, &origins())
             .expect("the data belongs to the ceremony");
@@ -205,8 +207,9 @@ mod tests {
 
     #[test]
     fn data_of_another_ceremony_is_refused() {
-        let data = ClientData::parse(create_data("the-challenge", "https://sp.example.org").as_bytes())
-            .expect("the client data parses");
+        let data =
+            ClientData::parse(create_data("the-challenge", "https://sp.example.org").as_bytes())
+                .expect("the client data parses");
 
         let error = data
             .validate(GET, &origins())
@@ -246,8 +249,9 @@ mod tests {
 
     #[test]
     fn data_of_another_origin_is_refused() {
-        let data = ClientData::parse(create_data("the-challenge", "https://evil.example.org").as_bytes())
-            .expect("the client data parses");
+        let data =
+            ClientData::parse(create_data("the-challenge", "https://evil.example.org").as_bytes())
+                .expect("the client data parses");
 
         let error = data
             .validate(CREATE, &origins())

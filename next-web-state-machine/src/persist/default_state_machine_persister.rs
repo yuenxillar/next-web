@@ -89,7 +89,6 @@ mod tests {
     use crate::state_machine_context::StateMachineContext;
     use crate::state_machine_persist::StateMachinePersist;
     use crate::support::default_state_machine_context::DefaultStateMachineContext;
-    
 
     /// An in-memory store used to prove the persist and restore round trip.
     #[derive(Default)]
@@ -111,7 +110,10 @@ mod tests {
             Ok(())
         }
 
-        fn read(&self, _context_obj: ()) -> Result<Arc<dyn StateMachineContext<i32, i32>>, BoxError> {
+        fn read(
+            &self,
+            _context_obj: (),
+        ) -> Result<Arc<dyn StateMachineContext<i32, i32>>, BoxError> {
             let stored = self.slot.lock().expect("lock").clone();
 
             match stored {
@@ -149,11 +151,12 @@ mod tests {
             Some(TransitionsData::new(vec![TransitionData::new(1, 2, 100)])),
         );
 
-        let factory =
-            Arc::new(crate::config::base_state_machine_factory::BaseStateMachineFactory::<
-                i32,
-                i32,
-            >::new(Arc::new(model), None));
+        let factory = Arc::new(
+            crate::config::base_state_machine_factory::BaseStateMachineFactory::<i32, i32>::new(
+                Arc::new(model),
+                None,
+            ),
+        );
 
         let persister = DefaultStateMachinePersister::new(
             factory.clone() as Arc<dyn StateMachineFactory<i32, i32>>,
@@ -173,7 +176,10 @@ mod tests {
             .await
             .expect("the machine is persisted");
 
-        let restored = persister.restore(()).await.expect("the machine is restored");
+        let restored = persister
+            .restore(())
+            .await
+            .expect("the machine is restored");
         assert_eq!(
             restored.state().map(|state| *state.id()),
             Some(2),
@@ -201,11 +207,12 @@ mod tests {
             Some(TransitionsData::new(vec![TransitionData::new(1, 2, 100)])),
         );
 
-        let factory =
-            Arc::new(crate::config::base_state_machine_factory::BaseStateMachineFactory::<
-                i32,
-                i32,
-            >::new(Arc::new(model), None));
+        let factory = Arc::new(
+            crate::config::base_state_machine_factory::BaseStateMachineFactory::<i32, i32>::new(
+                Arc::new(model),
+                None,
+            ),
+        );
 
         let persister = DefaultStateMachinePersister::new(
             factory.clone() as Arc<dyn StateMachineFactory<i32, i32>>,
@@ -228,7 +235,10 @@ mod tests {
             .await
             .expect("the machine is persisted");
 
-        let restored = persister.restore(()).await.expect("the machine is restored");
+        let restored = persister
+            .restore(())
+            .await
+            .expect("the machine is restored");
 
         assert_eq!(
             restored.state().map(|state| *state.id()),
@@ -277,11 +287,12 @@ mod tests {
             )])),
         );
 
-        let factory =
-            Arc::new(crate::config::base_state_machine_factory::BaseStateMachineFactory::<
-                i32,
-                i32,
-            >::new(Arc::new(model), None));
+        let factory = Arc::new(
+            crate::config::base_state_machine_factory::BaseStateMachineFactory::<i32, i32>::new(
+                Arc::new(model),
+                None,
+            ),
+        );
 
         let persister = DefaultStateMachinePersister::new(
             factory.clone() as Arc<dyn StateMachineFactory<i32, i32>>,
@@ -297,7 +308,10 @@ mod tests {
             .await
             .expect("the machine is persisted");
 
-        let restored = persister.restore(()).await.expect("the machine is restored");
+        let restored = persister
+            .restore(())
+            .await
+            .expect("the machine is restored");
         assert_eq!(
             restored.state().map(|state| *state.id()),
             Some(1),

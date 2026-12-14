@@ -4,19 +4,20 @@ use std::{io::Write, sync::Arc};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use next_web_core::{
-    async_trait,
+    Named, async_trait,
     http::{
         HttpMethod, HttpRequest, HttpResponse, StatusCode,
         filter::{FilterError, HttpFilter, HttpFilterChain},
     },
-    Named,
 };
 
 use crate::{
     saml2::{
         error::{Saml2Error, Saml2ErrorKind},
-        logout::{LOGOUT_RESPONSE_PARAMETER, LOGOUT_REQUEST_PARAMETER, Saml2LogoutRequest},
-        registration::{RelyingPartyRegistration, RelyingPartyRegistrationRepository, Saml2MessageBinding},
+        logout::{LOGOUT_REQUEST_PARAMETER, LOGOUT_RESPONSE_PARAMETER, Saml2LogoutRequest},
+        registration::{
+            RelyingPartyRegistration, RelyingPartyRegistrationRepository, Saml2MessageBinding,
+        },
         xml_dsig,
     },
     web::{RedirectStrategy, authentication::logout::LogoutHandler},

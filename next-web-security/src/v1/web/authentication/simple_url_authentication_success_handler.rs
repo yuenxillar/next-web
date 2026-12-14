@@ -5,11 +5,11 @@ use next_web_core::http::{HttpRequest, HttpResponse};
 use crate::{
     core::Authentication,
     web::{
-        authentication::{
-            authentication_success_handler::AuthenticationSuccessHandler,
-            BaseAuthenticationTargetUrlRequestHandler,
-        },
         WebAttributes,
+        authentication::{
+            BaseAuthenticationTargetUrlRequestHandler,
+            authentication_success_handler::AuthenticationSuccessHandler,
+        },
     },
 };
 
