@@ -1,6 +1,6 @@
 [package]
 name = "next-web-resilience"
-version = "0.1.0"
+version = "0.2.4"
 description = "Resilience patterns for Next Web applications: circuit breaker, rate limiter, bulkhead, retry and time limiter"
 rust-version.workspace = true
 edition.workspace = true

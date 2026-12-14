@@ -1,6 +1,6 @@
 [package]
 name = "next-web-open-api"
-version = "0.2.2"
+version = "0.2.4"
 description = "OpenAPI and Swagger documentation support for Next Web"
 readme = "README.md"
 edition.workspace = true

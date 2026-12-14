@@ -51,17 +51,17 @@ resolver = "2"
 
 [workspace.dependencies]
 # next dependencies
-next-web-core               = { path = "./next-web-core"   ,    version = "0.2.0"   }
-next-web-context            = { path = "./next-web-context",    version = "0.2.0"   }
-next-web-singletons         = { path = "./next-web-singletons", version = "0.2.0"   }
+next-web-core               = { path = "./next-web-core"   ,        version = "0.2.4" }
+next-web-context            = { path = "./next-web-context",        version = "0.2.4" }
+next-web-singletons         = { path = "./next-web-singletons",     version = "0.2.4" }
 next-web-util               = { path = "./next-web-util"    }
-next-web-macros             = { path = "./next-web-macros",     version =   "0.2.1" }
-next-web-resilience         = { path = "./next-web-resilience"      }
-next-web-retry              = { path = "./next-web-retry"           }
-next-web-security           = { path = "./next-web-security"        }
-next-web-open-api           = { path = "./next-web-open-api"        }
-next-web-state-machine      = { path = "./next-web-state-machine", version = "0.2.0" }
-next-web-websocket          = { path = "./next-web-websocket"       }
+next-web-macros             = { path = "./next-web-macros",         version = "0.2.4" }
+next-web-resilience         = { path = "./next-web-resilience",     version = "0.2.4" }
+next-web-retry              = { path = "./next-web-retry",          version = "0.2.4" }
+next-web-security           = { path = "./next-web-security",       version = "0.2.4" }
+next-web-open-api           = { path = "./next-web-open-api",       version = "0.2.4" }
+next-web-state-machine      = { path = "./next-web-state-machine",  version = "0.2.4" }
+next-web-websocket          = { path = "./next-web-websocket",      version = "0.2.4" }
 
 # main dependencies
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }

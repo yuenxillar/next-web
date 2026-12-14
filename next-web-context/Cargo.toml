@@ -1,8 +1,8 @@
 [package]
 name = "next-web-context"
+version = "0.2.4"
 description = "Application context, dependency injection, event, and message-source layer for Next Web"
 edition.workspace = true
-version.workspace = true
 authors.workspace = true
 keywords.workspace = true
 license.workspace = true

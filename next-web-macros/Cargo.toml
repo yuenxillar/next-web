@@ -1,6 +1,6 @@
 [package]
 name = "next-web-macros"
-version = "0.2.1"
+version = "0.2.4"
 edition = "2021"
 description = "Procedural macros for routing, dependency injection, configuration, scheduling, retry, and validation in Next Web"
 license.workspace = true

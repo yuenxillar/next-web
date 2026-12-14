@@ -1,7 +1,7 @@
 [package]
 name = "next-web-security"
+version = "0.2.4"
 description = "Security, authentication, and authorization support for Next Web"
-version.workspace = true
 license.workspace = true
 edition.workspace = true
 repository.workspace = true
