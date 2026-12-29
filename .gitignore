@@ -39,3 +39,4 @@ settings.local.json
 
 # Scratch workspace of the plan executor
 .superpowers/
+.workbuddy/
