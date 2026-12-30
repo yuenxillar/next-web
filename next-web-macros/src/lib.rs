@@ -525,7 +525,9 @@ pub fn configuration_properties(attr: TokenStream, item: TokenStream) -> TokenSt
 ///
 /// # Attributes
 ///
-/// * `path` - the route pattern, for example `"/orders/{id}"`. Required.
+/// * `path` - the route pattern, for example `"/orders/{id}"`. It can be given
+///   positionally as the first argument (`#[get_mapping("/orders")]`), which is
+///   a shorthand for `path = "/orders"`, or by name. Required.
 /// * `method` - the HTTP method the route answers, one of `GET`, `POST`, `PUT`,
 ///   `DELETE`, `HEAD`, `CONNECT`, `OPTIONS`, `TRACE`, `PATCH` or `ANY`. Required
 ///   here, because `request_mapping` is the macro without an implied method; the
@@ -558,9 +560,15 @@ pub fn configuration_properties(attr: TokenStream, item: TokenStream) -> TokenSt
 ///     // ...
 /// }
 ///
+/// // The path may also be given positionally.
+/// #[get_mapping("/orders")]
+/// async fn list_orders() -> &'static str {
+///     "[]"
+/// }
+///
 /// #[request_mapping(path = "/admin")]
 /// impl AdminApi {
-///     #[get_mapping(path = "/users")]
+///     #[get_mapping("/users")]
 ///     async fn users() -> &'static str {
 ///         "[]"
 ///     }
@@ -585,7 +593,8 @@ macro_rules! http_method_macro {
         #[doc = concat!(
             "The route answers HTTP `", $http, "` requests, that is, this macro is ",
             "[`request_mapping`] with `method = \"", $http, "\"` already applied. The ",
-            "`path` (required), `headers`, `consume` and `produce` attributes behave ",
+            "`path` (required, positionally as `#[get_mapping(\"/orders\")]` or as ",
+            "`path = \"/orders\"`), `headers`, `consume` and `produce` attributes behave ",
             "exactly as described there, and `method` must not be given again."
         )]
         $(#[$meta])*
@@ -606,7 +615,7 @@ http_method_macro! {
     /// ```ignore
     /// use next_web::macros::bind::get_mapping;
     ///
-    /// #[get_mapping(path = "/hello")]
+    /// #[get_mapping("/hello")]
     /// async fn hello() -> &'static str {
     ///     "Hello!"
     /// }

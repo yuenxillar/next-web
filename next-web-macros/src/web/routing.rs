@@ -1,10 +1,8 @@
 use from_attr::FromAttr;
 use proc_macro::TokenStream;
-use proc_macro2::{Span, TokenStream as TokenStream2};
+use proc_macro2::{Span, TokenStream as TokenStream2, TokenTree};
 use quote::{quote, ToTokens, TokenStreamExt};
 use std::convert::TryFrom;
-use syn::punctuated::Punctuated;
-use syn::token::Comma;
 use syn::{parse_macro_input, spanned::Spanned, ItemFn, LitStr};
 use syn::{parse_quote, Expr, FnArg, Ident, Item, ItemImpl, Lit, Meta, Type};
 
@@ -40,10 +38,7 @@ fn impl_item_fn(
         headers,
         consume,
         produce,
-    } = match RequestMappingAttr::from_tokens(attr.into()) {
-        Ok(attr) => attr,
-        Err(error) => return Err(error),
-    };
+    } = parse_request_mapping_attr(attr.into())?;
 
     let headers = headers
         .into_iter()
@@ -257,10 +252,7 @@ fn impl_item_impl(
         headers,
         consume,
         produce,
-    } = match RequestMappingAttr::from_tokens(attr.into()) {
-        Ok(attr) => attr,
-        Err(error) => return Err(error),
-    };
+    } = parse_request_mapping_attr(attr.into())?;
 
     if let Some(method) = method_ {
         return Err(syn::Error::new(
@@ -296,63 +288,44 @@ fn impl_item_impl(
     }
     .value();
 
-    let mut indexs = item_impl
-        .items
-        .iter_mut()
-        .filter_map(|item| match item {
-            syn::ImplItem::Fn(impl_item_fn) => Some(impl_item_fn),
-            _ => None,
-        })
-        .filter_map(|impl_item_fn| {
-            let mapping = impl_item_fn.attrs.iter_mut().find(|attr| {
-                Method::values()
-                    .iter()
-                    .any(|&method| attr.path().is_ident(method))
-            });
+    let mut indexs = Vec::new();
 
-            if impl_item_fn.sig.asyncness.is_some() {
-                match mapping {
-                    Some(m) => Some(m),
-                    None => None,
-                }
-            } else {
-                None
-            }
-        })
-        .enumerate()
-        .filter_map(|(index, attri)| {
-            let meta_list = match &mut attri.meta {
-                Meta::List(list) => list,
-                _ => return None,
-            };
+    for (index, item) in item_impl.items.iter_mut().enumerate() {
+        let syn::ImplItem::Fn(impl_item_fn) = item else {
+            continue;
+        };
 
-            let mut nested_meta: Punctuated<Meta, Comma> =
-                match meta_list.parse_args_with(Punctuated::<Meta, Comma>::parse_terminated) {
-                    Ok(nested_meta) => nested_meta,
-                    Err(_) => return None,
-                };
+        if impl_item_fn.sig.asyncness.is_none() {
+            continue;
+        }
 
-            for meta in nested_meta.iter_mut() {
-                if let Meta::NameValue(name_value) = meta {
-                    if name_value.path.is_ident("path") {
-                        if let Expr::Lit(expr_lit) = &mut name_value.value {
-                            if let Lit::Str(lit_str) = &mut expr_lit.lit {
-                                *lit_str = LitStr::new(
-                                    &format!("{}{}", path, lit_str.value()),
-                                    lit_str.span(),
-                                );
-                                meta_list.tokens = nested_meta.to_token_stream();
-                                return Some(index);
-                            }
-                        }
-                    }
-                }
-            }
-            None
-        })
-        .collect::<Vec<_>>();
+        let Some(attribute) = impl_item_fn.attrs.iter_mut().find(|attr| {
+            Method::values()
+                .iter()
+                .any(|&method| attr.path().is_ident(method))
+        }) else {
+            continue;
+        };
 
-    indexs.dedup();
+        let Meta::List(meta_list) = &mut attribute.meta else {
+            continue;
+        };
+
+        let Ok(mut mapping) = parse_request_mapping_attr(meta_list.tokens.clone()) else {
+            continue;
+        };
+
+        let Some(lit_str) = expr_as_str_lit(&mapping.path) else {
+            continue;
+        };
+
+        let prefixed = LitStr::new(&format!("{}{}", path, lit_str.value()), lit_str.span());
+        mapping.path = parse_quote!(#prefixed);
+        meta_list.tokens = mapping_attr_tokens(&mapping);
+
+        indexs.push(index);
+    }
+
     indexs.reverse();
 
     let functions = indexs
@@ -368,6 +341,86 @@ fn impl_item_impl(
     // println!("token stream: {}", stream.to_string());
 
     Ok(stream.into())
+}
+
+/// Parses the arguments of a mapping attribute.
+///
+/// The path may be given by name or positionally as the first string literal,
+/// which is a shorthand for `path = "..."`:
+///
+/// ```ignore
+/// #[get_mapping("/userInfo")]
+/// #[get_mapping("/userInfo", produce = "application/json")]
+/// #[get_mapping(path = "/userInfo")]
+/// ```
+fn parse_request_mapping_attr(tokens: TokenStream2) -> Result<RequestMappingAttr, syn::Error> {
+    let mut iter = tokens.clone().into_iter();
+    if let Some(TokenTree::Literal(literal)) = iter.next() {
+        let literal_tokens: TokenStream2 = TokenTree::Literal(literal).into();
+        if let Ok(path) = syn::parse2::<LitStr>(literal_tokens) {
+            let remaining = iter.collect::<Vec<_>>();
+            let named_tokens: TokenStream2 = match remaining.first() {
+                None => TokenStream2::new(),
+                Some(TokenTree::Punct(punct)) if punct.as_char() == ',' => {
+                    remaining.into_iter().skip(1).collect()
+                }
+                Some(other) => {
+                    return Err(syn::Error::new(
+                        other.span(),
+                        "expected `,` after the path, for example `\"/path\", produce = \"...\"`",
+                    ));
+                }
+            };
+
+            let mut mapping = if named_tokens.is_empty() {
+                RequestMappingAttr::default()
+            } else {
+                // `path` is required by the parser of the named form, so a
+                // placeholder is supplied and replaced with the positional path
+                // afterwards.
+                RequestMappingAttr::from_tokens(quote!(path = "", #named_tokens))?
+            };
+            mapping.path = parse_quote!(#path);
+            return Ok(mapping);
+        }
+    }
+
+    RequestMappingAttr::from_tokens(tokens)
+}
+
+/// Returns the string literal of the path, when the path was written as one.
+fn expr_as_str_lit(expr: &Expr) -> Option<&LitStr> {
+    match expr {
+        Expr::Lit(expr_lit) => match &expr_lit.lit {
+            Lit::Str(lit_str) => Some(lit_str),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Writes the mapping attribute arguments in the named form, which is what the
+/// mapping macro parses when it expands the attribute later.
+fn mapping_attr_tokens(mapping: &RequestMappingAttr) -> TokenStream2 {
+    let path = &mapping.path;
+    let method = mapping
+        .method_
+        .as_ref()
+        .map(|method| quote!(, method = #method));
+    let headers = (!mapping.headers.is_empty()).then(|| {
+        let headers = &mapping.headers;
+        quote!(, headers = [#(#headers),*])
+    });
+    let consume = mapping
+        .consume
+        .as_ref()
+        .map(|consume| quote!(, consume = #consume));
+    let produce = mapping
+        .produce
+        .as_ref()
+        .map(|produce| quote!(, produce = #produce));
+
+    quote!(path = #path #method #headers #consume #produce)
 }
 
 fn generate_block(
@@ -692,5 +745,67 @@ impl ToTokens for Method {
     fn to_tokens(&self, stream: &mut TokenStream2) {
         let ident = Ident::new(self.as_str(), Span::call_site());
         stream.append(ident);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn path_of(tokens: TokenStream2) -> String {
+        let mapping = parse_request_mapping_attr(tokens).expect("the mapping is parsed");
+        mapping.path.to_token_stream().to_string()
+    }
+
+    #[test]
+    fn parses_the_path_positionally() {
+        assert_eq!(path_of(quote!("/userInfo")), r#""/userInfo""#);
+    }
+
+    #[test]
+    fn parses_the_path_by_name() {
+        assert_eq!(
+            path_of(quote!(path = "/userInfo")),
+            r#""/userInfo""#
+        );
+    }
+
+    #[test]
+    fn parses_named_arguments_after_a_positional_path() {
+        let mapping = parse_request_mapping_attr(quote!(
+            "/userInfo",
+            produce = "application/json",
+            headers = ["Authorization"]
+        ))
+        .expect("the mapping is parsed");
+
+        assert_eq!(mapping.path.to_token_stream().to_string(), r#""/userInfo""#);
+        assert_eq!(
+            mapping.produce.map(|produce| produce.value()),
+            Some("application/json".to_string())
+        );
+        assert_eq!(mapping.headers.len(), 1);
+    }
+
+    #[test]
+    fn rejects_a_path_without_a_comma_before_the_named_arguments() {
+        let error = parse_request_mapping_attr(quote!("/userInfo" produce = "application/json"))
+            .err().expect("the mapping is rejected");
+
+        assert!(
+            error.to_string().contains("expected `,`"),
+            "the error explains the missing comma: {error}"
+        );
+    }
+
+    #[test]
+    fn requires_the_path() {
+        let error =
+            parse_request_mapping_attr(quote!()).err().expect("the path is required");
+
+        assert!(
+            error.to_string().contains("path"),
+            "the error names the missing path: {error}"
+        );
     }
 }

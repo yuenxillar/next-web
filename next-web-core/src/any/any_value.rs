@@ -106,7 +106,7 @@ impl AnyValue {
     #[must_use]
     pub fn to_owned_string(&self) -> Option<String> {
         match self {
-            AnyValue::String(value) => Some(value.clone()),
+            AnyValue::String(value) => Some(value.to_owned()),
             _ => None,
         }
     }
@@ -116,6 +116,15 @@ impl AnyValue {
     /// This does not allocate: the string is moved out.
     #[must_use]
     pub fn into_string(self) -> Option<String> {
+        match self {
+            AnyValue::String(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// Returns a mutable reference to the `String` if this value is a string.
+    #[must_use]
+    pub fn as_mut_string(&mut self) -> Option<&mut String> {
         match self {
             AnyValue::String(value) => Some(value),
             _ => None,
@@ -143,17 +152,14 @@ impl AnyValue {
     /// yield exactly as many items as the underlying vec.
     #[must_use]
     pub fn as_str_iter(&self) -> Option<impl Iterator<Item = &str>> {
-        match self {
-            AnyValue::Vec(items) => {
-                // Validate eagerly so the returned iterator never fails mid-way.
-                if items.iter().all(AnyValue::is_string) {
-                    Some(items.iter().filter_map(AnyValue::as_str))
-                } else {
-                    None
-                }
-            }
-            _ => None,
+        let AnyValue::Vec(items) = self else {
+            return None;
+        };
+        // Validate eagerly so the returned iterator never fails mid-way.
+        if !items.iter().all(AnyValue::is_string) {
+            return None;
         }
+        Some(items.iter().filter_map(AnyValue::as_str))
     }
 
     /// Returns the value as `i64` if it fits.
@@ -224,6 +230,15 @@ impl AnyValue {
         }
     }
 
+    /// Returns a mutable reference to the `bool` if this value is a boolean.
+    #[must_use]
+    pub fn as_mut_boolean(&mut self) -> Option<&mut bool> {
+        match self {
+            AnyValue::Boolean(value) => Some(value),
+            _ => None,
+        }
+    }
+
     /// Returns a reference to the underlying map, if any.
     #[must_use]
     pub fn as_map(&self) -> Option<&HashMap<String, AnyValue>> {
@@ -269,13 +284,13 @@ impl AnyValue {
     /// Returns `None` if this is not an object or the downcast fails.
     #[must_use]
     pub fn to_value<T: Any>(&self) -> Option<T> {
-        match self {
-            AnyValue::BoxedValue(obj) => {
-                let any_obj = obj.clone();
-                any_obj.into_any().downcast().map(|obj| *obj).ok()
-            }
-            _ => None,
+        let AnyValue::BoxedValue(value) = self else {
+            return None;
+        };
+        if !value.as_any().is::<T>() {
+            return None;
         }
+        value.clone_box().into_any().downcast().map(|b| *b).ok()
     }
 
     /// Returns a borrowed reference to the stored object as `T`.
@@ -285,10 +300,7 @@ impl AnyValue {
     #[must_use]
     pub fn as_value<T: Any>(&self) -> Option<&T> {
         match self {
-            AnyValue::BoxedValue(obj) => {
-                let any_obj: &dyn Any = obj.as_ref();
-                any_obj.downcast_ref()
-            }
+            AnyValue::BoxedValue(value) => value.as_any().downcast_ref(),
             _ => None,
         }
     }
@@ -299,10 +311,7 @@ impl AnyValue {
     #[must_use]
     pub fn as_mut_value<T: Any>(&mut self) -> Option<&mut T> {
         match self {
-            AnyValue::BoxedValue(obj) => {
-                let any_obj: &mut dyn Any = obj.as_mut();
-                any_obj.downcast_mut()
-            }
+            AnyValue::BoxedValue(value) => value.as_any_mut().downcast_mut(),
             _ => None,
         }
     }
@@ -314,7 +323,7 @@ impl AnyValue {
     #[must_use]
     pub fn into_value<T: Any>(self) -> Option<T> {
         match self {
-            AnyValue::BoxedValue(any_obj) => any_obj.into_any().downcast().map(|obj| *obj).ok(),
+            AnyValue::BoxedValue(value) => value.into_any().downcast().map(|obj| *obj).ok(),
             _ => None,
         }
     }

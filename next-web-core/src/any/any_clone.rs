@@ -36,6 +36,10 @@ pub trait AnyClone: Any + Send + Sync {
     /// type.
     fn as_any(&self) -> &dyn Any;
 
+    /// Returns this value as `&mut dyn Any` so it can be downcast mutably to
+    /// its concrete type.
+    fn as_any_mut(&mut self) -> &mut dyn Any;
+
     /// Consumes the boxed value and returns it as `Box<dyn Any>`.
     ///
     /// This is allocation free and lets the caller recover the owned concrete
@@ -57,6 +61,10 @@ where
 {
     #[inline]
     fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn Any {
         self
     }
 

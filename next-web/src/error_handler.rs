@@ -1,45 +1,32 @@
 use axum::response::IntoResponse;
 
-/// A trait for solving and transforming errors into appropriate response types
+/// A trait for transforming error strings into HTTP responses.
 ///
-/// This trait provides a mechanism to convert error strings into structured response types
-/// that can be returned from HTTP handlers. It allows for customization of error formatting
-/// and header management.
-///
-/// # Type Parameters
-///
-/// * `T` - The response type that the error will be transformed into. Must implement:
-///   - `serde::Serialize`      for serialization
-///   - `Debug`                 for logging and display purposes
-///   - `Send` and `Sync`       for thread safety
-///   - `Clone`                 for potential clones
-///   - `IntoResponse`          Used to generate the final return response
+/// This trait converts a raw error message into a type that implements
+/// [`IntoResponse`], so it can be returned directly from an HTTP handler.
+/// Implementations can customize error formatting and header management.
 ///
 /// # Examples
 ///
 /// ```
 /// use next_web::ErrorHandler;
 ///
-/// // Using the default string implementation
 /// let error = "Something went wrong";
 /// let response = <() as ErrorHandler>::handle_error(error);
 /// # let _ = response;
 /// ```
 pub trait ErrorHandler {
-    /// Transforms an error string into an appropriate response type
+    /// Transforms an error string into an HTTP response.
     ///
-    /// This method takes a raw error string and converts it into the desired response type `T`.
+    /// Takes a raw error message and converts it into a value implementing
+    /// [`IntoResponse`], ready to be returned from a handler.
     ///
     /// # Parameters
     ///
-    /// * `error`   - The error message to be transformed
-    ///
-    /// # Returns
-    ///
-    /// Returns the transformed error as type `T`, ready to be used as an HTTP response
-    ///
+    /// * `error` - The error message to transform
     fn handle_error<'a>(error: &'a str) -> impl IntoResponse;
 }
+
 /// Default implementation of `ErrorSolver` for the unit type `()`
 ///
 /// This implementation provides basic error handling that returns plain text responses
