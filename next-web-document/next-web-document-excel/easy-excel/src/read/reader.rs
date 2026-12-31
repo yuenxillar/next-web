@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use calamine::{Data, Range, Reader as CalamineReader, Xls};
 
+use crate::date::DateTimeKind;
 use crate::enums::ExcelType;
 use crate::error::ExcelError;
 use crate::row::{CellValue, ExcelRow, ResolvedColumn, resolve_columns};
@@ -324,7 +325,19 @@ fn data_to_cell(data: &Data) -> CellValue {
         Data::Float(value) => CellValue::Number(*value),
         Data::String(value) => CellValue::String(value.clone()),
         Data::Bool(value) => CellValue::Bool(*value),
-        Data::DateTime(value) => CellValue::String(value.to_string()),
+        Data::DateTime(value) => {
+            let serial = value.as_f64();
+            let kind = if value.is_datetime() {
+                if serial.fract() == 0.0 {
+                    DateTimeKind::Date
+                } else {
+                    DateTimeKind::DateTime
+                }
+            } else {
+                DateTimeKind::Time
+            };
+            CellValue::DateTime { serial, kind }
+        }
         Data::DateTimeIso(value) | Data::DurationIso(value) => CellValue::String(value.clone()),
         Data::Error(value) => CellValue::String(value.to_string()),
     }

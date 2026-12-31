@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use crate::enums::ExcelType;
 use crate::error::ExcelError;
 use crate::row::ExcelRow;
+use crate::template::TemplateSource;
 
 /// Anything that can be written to: `Write + Send` (a file, `Cursor<Vec<u8>>`, an HTTP
 /// response channel, ...). Streaming mode writes to it directly without seeking.
@@ -31,6 +32,8 @@ pub struct WriteWorkbook {
     pub(crate) streaming: bool,
     /// Zip compression level 1-9 (default: library default, 6).
     pub(crate) compression_level: Option<u8>,
+    /// Existing `.xlsx` template to fill instead of generating a new workbook.
+    pub(crate) template: Option<TemplateSource>,
 }
 
 impl WriteWorkbook {
@@ -148,6 +151,20 @@ impl ExcelWriterBuilder {
     /// [`ExcelError::GenerateError`].
     pub fn compression_level(mut self, level: u8) -> Self {
         self.write_workbook.set_compression_level(level);
+        self
+    }
+
+    /// Fill an existing `.xlsx` template instead of generating a new workbook (Fesod/EasyExcel
+    /// `withTemplate`). Combine it with [`ExcelWriter::fill_variables`] and
+    /// [`ExcelWriter::fill_list`] before calling [`ExcelWriter::finish`].
+    pub fn with_template<P: Into<PathBuf>>(mut self, template: P) -> Self {
+        self.write_workbook.template = Some(TemplateSource::Path(template.into()));
+        self
+    }
+
+    /// Like [`Self::with_template`] but the template is provided as in-memory xlsx bytes.
+    pub fn with_template_bytes(mut self, bytes: impl Into<Vec<u8>>) -> Self {
+        self.write_workbook.template = Some(TemplateSource::Bytes(bytes.into()));
         self
     }
 

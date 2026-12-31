@@ -105,7 +105,7 @@ async fn write_then_read_back_with_listener() {
     assert_eq!(*listener.rows.lock().unwrap(), users);
     assert!(*listener.finished.lock().unwrap());
 
-    // header row (0) is skipped, data starts at row 1 on sheet "用户"
+    // header row (0) is skipped, data starts at row 1 on the named sheet
     assert_eq!(
         *listener.contexts.lock().unwrap(),
         vec![

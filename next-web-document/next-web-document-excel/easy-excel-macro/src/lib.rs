@@ -1,29 +1,34 @@
 //! Derive macro for `easy-excel`'s row mapping.
 //!
-//! The attributes intentionally mirror Apache EasyExcel's annotations instead of `serde`:
+//! The attributes intentionally mirror Apache EasyExcel / Fesod annotations instead of `serde`:
 //!
-//! | Java EasyExcel | easy-excel |
+//! | Java Fesod / EasyExcel | easy-excel |
 //! |---|---|
-//! | `@ExcelProperty("姓名")` | `#[excel_property("姓名")]` |
-//! | `@ExcelProperty(value = {"基本信息", "姓名"}, index = 0, order = 1, format = "0.00")` | `#[excel_property(value = ["基本信息", "姓名"], index = 0, order = 1, format = "0.00")]` |
+//! | `@ExcelProperty("Name")` | `#[excel_property("Name")]` |
+//! | `@ExcelProperty(value = {"Basic Info", "Name"}, index = 0, order = 1, format = "0.00", converter = ..)` | `#[excel_property(value = ["Basic Info", "Name"], index = 0, order = 1, format = "0.00", converter = MyConverter)]` |
 //! | `@ExcelIgnore` | `#[excel_ignore]` |
 //! | `@ColumnWidth(20)` | `#[column_width(20)]` on the struct or a field |
 //! | `@HeadRowHeight(20)` | `#[head_row_height(20)]` on the struct |
 //! | `@ContentRowHeight(18)` | `#[content_row_height(18)]` on the struct |
 //! | `@DateTimeFormat("yyyy-MM-dd")` | `#[date_time_format("yyyy-MM-dd")]` |
 //! | `@NumberFormat("0.00")` | `#[number_format("0.00")]` |
+//! | `@HeadStyle` / `@HeadFontStyle` | `#[head_style(font = "Arial", font_size = 12, bold, background = "#FFCC00", ...)]` |
+//! | `@ContentStyle` / `@ContentFontStyle` | `#[content_style(...)]` |
+//! | `@FreezePane(rowSplit = 1, colSplit = 0)` | `#[freeze_pane(row = 1, col = 0)]` |
+//! | `@OnceAbsoluteMerge(...)` | `#[once_absolute_merge(first_row = 0, last_row = 1, first_col = 0, last_col = 2)]` |
+//! | `@ContentLoopMerge(eachRow = 2, columnExtend = 1)` | `#[content_loop_merge(each_row = 2, column_extend = 1)]` on a field |
 //!
 //! Every field is exported by default; a field without `#[excel_property]` uses its Rust field
 //! name as the header. Use `#[excel_ignore]` to leave a field out of the sheet.
 
 use proc_macro::TokenStream;
-use proc_macro2::Span;
+use proc_macro2::{Literal, Span, TokenStream as TokenStream2};
 use quote::quote;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
 use syn::{
     bracketed, parse_macro_input, parse_quote, Attribute, Data, DeriveInput, Fields, Ident, Lit,
-    LitStr, Token, Type,
+    LitStr, Path, Token, Type,
 };
 
 /// Derives `easy_excel::ExcelRow` for a struct with named fields.
@@ -36,7 +41,12 @@ use syn::{
         head_row_height,
         content_row_height,
         date_time_format,
-        number_format
+        number_format,
+        head_style,
+        content_style,
+        freeze_pane,
+        once_absolute_merge,
+        content_loop_merge
     )
 )]
 pub fn derive_excel_row(input: TokenStream) -> TokenStream {
@@ -54,6 +64,7 @@ struct PropertyArgs {
     index: Option<u32>,
     order: Option<i32>,
     format: Option<String>,
+    converter: Option<Path>,
 }
 
 impl Parse for PropertyArgs {
@@ -63,8 +74,8 @@ impl Parse for PropertyArgs {
             return Ok(args);
         }
 
-        // `@ExcelProperty("姓名")` / `#[excel_property("姓名")]`
-        // `@ExcelProperty({"基本信息", "姓名"})` / `#[excel_property(["基本信息", "姓名"])]`
+        // `@ExcelProperty("Name")` / `#[excel_property("Name")]`
+        // `@ExcelProperty({"Basic Info", "Name"})` / `#[excel_property(["Basic Info", "Name"])]`
         if input.peek(LitStr) || input.peek(syn::token::Bracket) {
             args.headers = parse_header_list(input)?;
             if input.peek(Token![,]) {
@@ -72,15 +83,16 @@ impl Parse for PropertyArgs {
             }
         }
 
-        // named arguments: `value = ...`, `index = ...`, `order = ...`, `format = ...`
+        // named arguments: `value = ...`, `index = ...`, `order = ...`, `format = ...`,
+        // `converter = ...`
         while !input.is_empty() {
-            let key: Ident = input
-                .parse()
-                .map_err(|_| input.error("expected `value`, `index`, `order` or `format`"))?;
+            let key: Ident = input.parse().map_err(|_| {
+                input.error("expected `value`, `index`, `order`, `format` or `converter`")
+            })?;
             let key_name = key.to_string();
-            input
-                .parse::<Token![=]>()
-                .map_err(|_| syn::Error::new(key.span(), format!("expected `=` after `{key_name}`")))?;
+            input.parse::<Token![=]>().map_err(|_| {
+                syn::Error::new(key.span(), format!("expected `=` after `{key_name}`"))
+            })?;
 
             match key_name.as_str() {
                 "value" => {
@@ -110,11 +122,14 @@ impl Parse for PropertyArgs {
                     let lit: LitStr = input.parse()?;
                     args.format = Some(lit.value());
                 }
+                "converter" => {
+                    args.converter = Some(input.parse::<Path>()?);
+                }
                 other => {
                     return Err(syn::Error::new(
                         key.span(),
                         format!(
-                            "unknown excel_property argument `{other}`; expected `value`, `index`, `order` or `format`"
+                            "unknown excel_property argument `{other}`; expected `value`, `index`, `order`, `format` or `converter`"
                         ),
                     ));
                 }
@@ -184,15 +199,27 @@ fn attr_name(attr: &Attribute) -> Option<String> {
     attr.path().get_ident().map(|ident| ident.to_string())
 }
 
-fn attr_tokens(attr: &Attribute) -> syn::Result<proc_macro2::TokenStream> {
+fn attr_tokens(attr: &Attribute) -> syn::Result<TokenStream2> {
     match &attr.meta {
-        syn::Meta::Path(_) => Ok(proc_macro2::TokenStream::new()),
+        syn::Meta::Path(_) => Ok(TokenStream2::new()),
         syn::Meta::List(list) => Ok(list.tokens.clone()),
         syn::Meta::NameValue(_) => Err(syn::Error::new_spanned(
             attr,
             "expected `#[name(...)]` attribute syntax",
         )),
     }
+}
+
+fn parse_nested(
+    attr: &Attribute,
+    f: impl FnMut(syn::meta::ParseNestedMeta<'_>) -> syn::Result<()>,
+) -> syn::Result<()> {
+    let tokens = attr_tokens(attr)?;
+    if tokens.is_empty() {
+        return Ok(());
+    }
+    let parser = syn::meta::parser(f);
+    syn::parse::Parser::parse2(parser, tokens)
 }
 
 fn parse_number_attr(attr: &Attribute) -> syn::Result<f64> {
@@ -209,6 +236,288 @@ fn parse_string_attr(attr: &Attribute) -> syn::Result<String> {
     Ok(lit.value())
 }
 
+fn parse_u32_value(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<u32> {
+    let lit: Lit = meta.value()?.parse()?;
+    let value = lit_to_i64(&lit)?;
+    u32::try_from(value).map_err(|_| syn::Error::new_spanned(&lit, "expected a non-negative integer"))
+}
+
+fn parse_bool_value(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<bool> {
+    if meta.input.peek(Token![=]) {
+        let lit: syn::LitBool = meta.value()?.parse()?;
+        Ok(lit.value())
+    } else {
+        Ok(true)
+    }
+}
+
+fn parse_f64_value(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<f64> {
+    let lit: Lit = meta.value()?.parse()?;
+    match lit {
+        Lit::Int(value) => value.base10_parse::<f64>(),
+        Lit::Float(value) => value.base10_parse::<f64>(),
+        other => Err(syn::Error::new_spanned(other, "expected a number")),
+    }
+}
+
+fn parse_color(value: &str) -> syn::Result<u32> {
+    let text = value.trim();
+    if let Some(hex) = text.strip_prefix('#') {
+        u32::from_str_radix(hex, 16)
+            .map_err(|_| syn::Error::new(Span::call_site(), format!("invalid color `{value}`")))
+    } else {
+        match text.to_ascii_lowercase().as_str() {
+            "black" => Ok(0x000000),
+            "white" => Ok(0xFFFFFF),
+            "red" => Ok(0xFF0000),
+            "green" => Ok(0x008000),
+            "blue" => Ok(0x0000FF),
+            "yellow" => Ok(0xFFFF00),
+            "orange" => Ok(0xFFA500),
+            "gray" | "grey" => Ok(0x808080),
+            _ => u32::from_str_radix(text, 16)
+                .map_err(|_| syn::Error::new(Span::call_site(), format!("invalid color `{value}`"))),
+        }
+    }
+}
+
+fn parse_color_value(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<u32> {
+    let lit: LitStr = meta.value()?.parse()?;
+    parse_color(&lit.value())
+}
+
+fn parse_border_tokens(value: &str) -> syn::Result<TokenStream2> {
+    let variant = match value.trim().to_ascii_lowercase().as_str() {
+        "none" => "None",
+        "thin" => "Thin",
+        "medium" => "Medium",
+        "dashed" => "Dashed",
+        "dotted" => "Dotted",
+        "thick" => "Thick",
+        "double" => "Double",
+        "hair" => "Hair",
+        "medium_dashed" | "mediumdashed" => "MediumDashed",
+        "dash_dot" | "dashdot" => "DashDot",
+        "medium_dash_dot" | "mediumdashdot" => "MediumDashDot",
+        "dash_dot_dot" | "dashdotdot" => "DashDotDot",
+        "medium_dash_dot_dot" | "mediumdashdotdot" => "MediumDashDotDot",
+        "slant_dash_dot" | "slantdashdot" => "SlantDashDot",
+        other => {
+            return Err(syn::Error::new(
+                Span::call_site(),
+                format!("unknown border style `{other}`"),
+            ));
+        }
+    };
+    let ident = Ident::new(variant, Span::call_site());
+    Ok(quote!(::easy_excel::BorderStyle::#ident))
+}
+
+fn parse_border_value(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<TokenStream2> {
+    let lit: LitStr = meta.value()?.parse()?;
+    parse_border_tokens(&lit.value())
+}
+
+fn parse_align_tokens(value: &str, vertical: bool) -> syn::Result<TokenStream2> {
+    let normalized = value.trim().to_ascii_lowercase().replace('-', "_");
+    let tokens = if vertical {
+        let variant = match normalized.as_str() {
+            "top" => "Top",
+            "center" | "middle" => "Center",
+            "bottom" => "Bottom",
+            "justify" => "Justify",
+            "distributed" => "Distributed",
+            other => {
+                return Err(syn::Error::new(
+                    Span::call_site(),
+                    format!("unknown vertical alignment `{other}`"),
+                ));
+            }
+        };
+        let ident = Ident::new(variant, Span::call_site());
+        quote!(::easy_excel::VerticalAlign::#ident)
+    } else {
+        let variant = match normalized.as_str() {
+            "general" => "General",
+            "left" => "Left",
+            "center" => "Center",
+            "right" => "Right",
+            "fill" => "Fill",
+            "justify" => "Justify",
+            "center_across" | "centeracross" => "CenterAcross",
+            "distributed" => "Distributed",
+            other => {
+                return Err(syn::Error::new(
+                    Span::call_site(),
+                    format!("unknown horizontal alignment `{other}`"),
+                ));
+            }
+        };
+        let ident = Ident::new(variant, Span::call_site());
+        quote!(::easy_excel::HorizontalAlign::#ident)
+    };
+    Ok(tokens)
+}
+
+fn parse_align_value(
+    meta: &syn::meta::ParseNestedMeta<'_>,
+    vertical: bool,
+) -> syn::Result<TokenStream2> {
+    let lit: LitStr = meta.value()?.parse()?;
+    parse_align_tokens(&lit.value(), vertical)
+}
+
+#[derive(Default)]
+struct StyleSpec {
+    font_name: Option<String>,
+    font_size: Option<f64>,
+    bold: Option<bool>,
+    italic: Option<bool>,
+    underline: Option<bool>,
+    font_color: Option<u32>,
+    background_color: Option<u32>,
+    border: Option<TokenStream2>,
+    border_left: Option<TokenStream2>,
+    border_right: Option<TokenStream2>,
+    border_top: Option<TokenStream2>,
+    border_bottom: Option<TokenStream2>,
+    border_color: Option<u32>,
+    horizontal_align: Option<TokenStream2>,
+    vertical_align: Option<TokenStream2>,
+    wrap_text: Option<bool>,
+    shrink_to_fit: Option<bool>,
+    rotation: Option<i16>,
+    num_format: Option<String>,
+}
+
+fn parse_style_attr(attr: &Attribute) -> syn::Result<StyleSpec> {
+    let mut spec = StyleSpec::default();
+    parse_nested(attr, |meta| {
+        let Some(key) = meta.path.get_ident().map(Ident::to_string) else {
+            return Err(syn::Error::new_spanned(&meta.path, "unknown style option"));
+        };
+        match key.as_str() {
+            "font" | "font_name" => {
+                let lit: LitStr = meta.value()?.parse()?;
+                spec.font_name = Some(lit.value());
+            }
+            "font_size" => spec.font_size = Some(parse_f64_value(&meta)?),
+            "bold" => spec.bold = Some(parse_bool_value(&meta)?),
+            "italic" => spec.italic = Some(parse_bool_value(&meta)?),
+            "underline" => spec.underline = Some(parse_bool_value(&meta)?),
+            "font_color" | "color" => spec.font_color = Some(parse_color_value(&meta)?),
+            "background" | "background_color" | "bg_color" | "fill" => {
+                spec.background_color = Some(parse_color_value(&meta)?);
+            }
+            "border" => spec.border = Some(parse_border_value(&meta)?),
+            "border_left" => spec.border_left = Some(parse_border_value(&meta)?),
+            "border_right" => spec.border_right = Some(parse_border_value(&meta)?),
+            "border_top" => spec.border_top = Some(parse_border_value(&meta)?),
+            "border_bottom" => spec.border_bottom = Some(parse_border_value(&meta)?),
+            "border_color" => spec.border_color = Some(parse_color_value(&meta)?),
+            "align" | "horizontal_align" => {
+                spec.horizontal_align = Some(parse_align_value(&meta, false)?);
+            }
+            "vertical" | "vertical_align" => {
+                spec.vertical_align = Some(parse_align_value(&meta, true)?);
+            }
+            "wrap" | "wrap_text" => spec.wrap_text = Some(parse_bool_value(&meta)?),
+            "shrink" | "shrink_to_fit" => spec.shrink_to_fit = Some(parse_bool_value(&meta)?),
+            "rotation" => {
+                let lit: Lit = meta.value()?.parse()?;
+                spec.rotation = Some(i16::try_from(lit_to_i64(&lit)?).map_err(|_| {
+                    syn::Error::new_spanned(&lit, "`rotation` is out of range for i16")
+                })?);
+            }
+            "num_format" | "format" => {
+                let lit: LitStr = meta.value()?.parse()?;
+                spec.num_format = Some(lit.value());
+            }
+            other => {
+                return Err(syn::Error::new_spanned(
+                    &meta.path,
+                    format!("unknown style option `{other}`"),
+                ));
+            }
+        }
+        Ok(())
+    })?;
+    Ok(spec)
+}
+
+fn option_tokens<T>(value: Option<T>, f: impl FnOnce(T) -> TokenStream2) -> TokenStream2 {
+    match value {
+        Some(value) => {
+            let inner = f(value);
+            quote!(::core::option::Option::Some(#inner))
+        }
+        None => quote!(::core::option::Option::None),
+    }
+}
+
+impl StyleSpec {
+    fn expand(&self) -> TokenStream2 {
+        let font_name = option_tokens(self.font_name.as_ref(), |name| {
+            let lit = LitStr::new(name, Span::call_site());
+            quote!(::std::string::String::from(#lit))
+        });
+        let font_size = option_tokens(self.font_size, |size| quote!(#size));
+        let bold = option_tokens(self.bold, |value| quote!(#value));
+        let italic = option_tokens(self.italic, |value| quote!(#value));
+        let underline = option_tokens(self.underline, |value| quote!(#value));
+        let font_color = option_tokens(self.font_color, |color| {
+            let lit = Literal::u32_unsuffixed(color);
+            quote!(#lit)
+        });
+        let background_color = option_tokens(self.background_color, |color| {
+            let lit = Literal::u32_unsuffixed(color);
+            quote!(#lit)
+        });
+        let border = option_tokens(self.border.clone(), |tokens| tokens);
+        let border_left = option_tokens(self.border_left.clone(), |tokens| tokens);
+        let border_right = option_tokens(self.border_right.clone(), |tokens| tokens);
+        let border_top = option_tokens(self.border_top.clone(), |tokens| tokens);
+        let border_bottom = option_tokens(self.border_bottom.clone(), |tokens| tokens);
+        let border_color = option_tokens(self.border_color, |color| {
+            let lit = Literal::u32_unsuffixed(color);
+            quote!(#lit)
+        });
+        let horizontal_align = option_tokens(self.horizontal_align.clone(), |tokens| tokens);
+        let vertical_align = option_tokens(self.vertical_align.clone(), |tokens| tokens);
+        let wrap_text = option_tokens(self.wrap_text, |value| quote!(#value));
+        let shrink_to_fit = option_tokens(self.shrink_to_fit, |value| quote!(#value));
+        let rotation = option_tokens(self.rotation, |value| quote!(#value));
+        let num_format = option_tokens(self.num_format.as_ref(), |format| {
+            let lit = LitStr::new(format, Span::call_site());
+            quote!(::std::string::String::from(#lit))
+        });
+
+        quote! {
+            ::easy_excel::ExcelStyle {
+                font_name: #font_name,
+                font_size: #font_size,
+                bold: #bold,
+                italic: #italic,
+                underline: #underline,
+                font_color: #font_color,
+                background_color: #background_color,
+                border: #border,
+                border_left: #border_left,
+                border_right: #border_right,
+                border_top: #border_top,
+                border_bottom: #border_bottom,
+                border_color: #border_color,
+                horizontal_align: #horizontal_align,
+                vertical_align: #vertical_align,
+                wrap_text: #wrap_text,
+                shrink_to_fit: #shrink_to_fit,
+                rotation: #rotation,
+                num_format: #num_format,
+            }
+        }
+    }
+}
+
 struct FieldInfo {
     ident: Ident,
     ty: Type,
@@ -218,9 +527,11 @@ struct FieldInfo {
     order: i32,
     format: Option<String>,
     width: Option<f64>,
+    loop_merge: Option<(u32, u32)>,
+    converter: Option<Path>,
 }
 
-fn expand_excel_row(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
+fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
     let struct_ident = input.ident.clone();
 
     let data = match &input.data {
@@ -243,16 +554,62 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream>
         }
     };
 
-    // Container level attributes: `@ColumnWidth`, `@HeadRowHeight`, `@ContentRowHeight`.
+    // Container level attributes.
     let mut default_width: Option<f64> = None;
     let mut head_row_height: Option<f64> = None;
     let mut content_row_height: Option<f64> = None;
+    let mut head_style: Option<StyleSpec> = None;
+    let mut content_style: Option<StyleSpec> = None;
+    let mut freeze_pane: Option<(u32, u32)> = None;
+    let mut merged_regions: Vec<(u32, u32, u32, u32)> = Vec::new();
 
     for attr in &input.attrs {
         match attr_name(attr).as_deref() {
             Some("column_width") => default_width = Some(parse_number_attr(attr)?),
             Some("head_row_height") => head_row_height = Some(parse_number_attr(attr)?),
             Some("content_row_height") => content_row_height = Some(parse_number_attr(attr)?),
+            Some("head_style") => head_style = Some(parse_style_attr(attr)?),
+            Some("content_style") => content_style = Some(parse_style_attr(attr)?),
+            Some("freeze_pane") => {
+                let mut row = 0u32;
+                let mut col = 0u32;
+                parse_nested(attr, |meta| {
+                    match meta.path.get_ident().map(Ident::to_string).as_deref() {
+                        Some("row") | Some("row_split") => row = parse_u32_value(&meta)?,
+                        Some("col") | Some("col_split") => col = parse_u32_value(&meta)?,
+                        _ => {
+                            return Err(syn::Error::new_spanned(
+                                &meta.path,
+                                "expected `row` or `col`",
+                            ));
+                        }
+                    }
+                    Ok(())
+                })?;
+                freeze_pane = Some((row, col));
+            }
+            Some("once_absolute_merge") => {
+                let mut first_row = 0u32;
+                let mut last_row = 0u32;
+                let mut first_col = 0u32;
+                let mut last_col = 0u32;
+                parse_nested(attr, |meta| {
+                    match meta.path.get_ident().map(Ident::to_string).as_deref() {
+                        Some("first_row") => first_row = parse_u32_value(&meta)?,
+                        Some("last_row") => last_row = parse_u32_value(&meta)?,
+                        Some("first_col") => first_col = parse_u32_value(&meta)?,
+                        Some("last_col") => last_col = parse_u32_value(&meta)?,
+                        _ => {
+                            return Err(syn::Error::new_spanned(
+                                &meta.path,
+                                "expected `first_row`, `last_row`, `first_col` or `last_col`",
+                            ));
+                        }
+                    }
+                    Ok(())
+                })?;
+                merged_regions.push((first_row, last_row, first_col, last_col));
+            }
             _ => {}
         }
     }
@@ -269,6 +626,7 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream>
         let mut date_time_format: Option<String> = None;
         let mut number_format: Option<String> = None;
         let mut field_width: Option<f64> = None;
+        let mut loop_merge: Option<(u32, u32)> = None;
 
         for attr in &field.attrs {
             match attr_name(attr).as_deref() {
@@ -288,6 +646,29 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream>
                 Some("date_time_format") => date_time_format = Some(parse_string_attr(attr)?),
                 Some("number_format") => number_format = Some(parse_string_attr(attr)?),
                 Some("column_width") => field_width = Some(parse_number_attr(attr)?),
+                Some("content_loop_merge") => {
+                    let mut each_row: Option<u32> = None;
+                    let mut column_extend: u32 = 0;
+                    parse_nested(attr, |meta| {
+                        match meta.path.get_ident().map(Ident::to_string).as_deref() {
+                            Some("each_row") => each_row = Some(parse_u32_value(&meta)?),
+                            Some("column_extend") | Some("col_extend") => {
+                                column_extend = parse_u32_value(&meta)?;
+                            }
+                            _ => {
+                                return Err(syn::Error::new_spanned(
+                                    &meta.path,
+                                    "expected `each_row` or `column_extend`",
+                                ));
+                            }
+                        }
+                        Ok(())
+                    })?;
+                    let each_row = each_row.ok_or_else(|| {
+                        syn::Error::new_spanned(attr, "`content_loop_merge` requires `each_row`")
+                    })?;
+                    loop_merge = Some((each_row, column_extend));
+                }
                 _ => {}
             }
         }
@@ -312,6 +693,8 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream>
                 order: i32::MAX,
                 format: None,
                 width: None,
+                loop_merge: None,
+                converter: None,
             });
             continue;
         }
@@ -337,6 +720,8 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream>
             order: property.order.unwrap_or(i32::MAX),
             format,
             width: field_width.or(default_width),
+            loop_merge,
+            converter: property.converter,
         });
     }
 
@@ -347,13 +732,13 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream>
         for field in &field_infos {
             let ty = &field.ty;
             if field.included {
-                where_clause
-                    .predicates
-                    .push(parse_quote!(#ty: ::easy_excel::IntoCellValue + ::easy_excel::FromCellValue));
+                if field.converter.is_none() {
+                    where_clause.predicates.push(parse_quote!(
+                        #ty: ::easy_excel::IntoCellValue + ::easy_excel::FromCellValue
+                    ));
+                }
             } else {
-                where_clause
-                    .predicates
-                    .push(parse_quote!(#ty: ::core::default::Default));
+                where_clause.predicates.push(parse_quote!(#ty: ::core::default::Default));
             }
         }
     }
@@ -373,15 +758,15 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream>
             None => quote!(::core::option::Option::None),
         };
         let order = field.order;
-        let format = match &field.format {
-            Some(format) => {
-                let lit = LitStr::new(format, Span::call_site());
-                quote!(::core::option::Option::Some(::std::string::String::from(#lit)))
+        let format = option_tokens(field.format.as_ref(), |format| {
+            let lit = LitStr::new(format, Span::call_site());
+            quote!(::std::string::String::from(#lit))
+        });
+        let width = option_tokens(field.width, |width| quote!(#width));
+        let loop_merge = match field.loop_merge {
+            Some((each_row, column_extend)) => {
+                quote!(::core::option::Option::Some((#each_row, #column_extend)))
             }
-            None => quote!(::core::option::Option::None),
-        };
-        let width = match field.width {
-            Some(width) => quote!(::core::option::Option::Some(#width)),
             None => quote!(::core::option::Option::None),
         };
         quote! {
@@ -391,27 +776,49 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream>
                 order: #order,
                 format: #format,
                 width: #width,
+                loop_merge: #loop_merge,
             }
         }
     });
 
     let to_row_fields = included_fields.iter().map(|field| {
         let ident = &field.ident;
-        quote!(::easy_excel::IntoCellValue::into_cell_value(&self.#ident)?)
+        let ty = &field.ty;
+        match &field.converter {
+            Some(converter) => {
+                quote!(<#converter as ::easy_excel::ExcelConverter<#ty>>::to_cell(&self.#ident)?)
+            }
+            None => quote!(::easy_excel::IntoCellValue::into_cell_value(&self.#ident)?),
+        }
     });
 
     let to_row_owned_fields = included_fields.iter().map(|field| {
         let ident = &field.ident;
         let ty = &field.ty;
-        quote!(<#ty as ::easy_excel::IntoCellValue>::into_cell_value_owned(self.#ident)?)
+        match &field.converter {
+            Some(converter) => {
+                quote!(<#converter as ::easy_excel::ExcelConverter<#ty>>::to_cell(&self.#ident)?)
+            }
+            None => {
+                quote!(<#ty as ::easy_excel::IntoCellValue>::into_cell_value_owned(self.#ident)?)
+            }
+        }
     });
 
     let from_row_fields = included_fields.iter().enumerate().map(|(index, field)| {
         let ident = &field.ident;
-        quote! {
-            #ident: ::easy_excel::FromCellValue::from_cell_value(
-                cells.get(#index).unwrap_or(&::easy_excel::CellValue::Empty)
-            )?
+        let ty = &field.ty;
+        match &field.converter {
+            Some(converter) => quote! {
+                #ident: <#converter as ::easy_excel::ExcelConverter<#ty>>::from_cell(
+                    cells.get(#index).unwrap_or(&::easy_excel::CellValue::Empty)
+                )?
+            },
+            None => quote! {
+                #ident: ::easy_excel::FromCellValue::from_cell_value(
+                    cells.get(#index).unwrap_or(&::easy_excel::CellValue::Empty)
+                )?
+            },
         }
     });
 
@@ -420,13 +827,23 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream>
     let from_row_owned_fields = included_fields.iter().enumerate().map(|(index, field)| {
         let ident = &field.ident;
         let ty = &field.ty;
-        quote! {
-            #ident: <#ty as ::easy_excel::FromCellValue>::from_cell_value_owned(
-                cells
-                    .get_mut(#index)
-                    .map(|cell| ::core::mem::replace(cell, ::easy_excel::CellValue::Empty))
-                    .unwrap_or(::easy_excel::CellValue::Empty)
-            )?
+        match &field.converter {
+            Some(converter) => quote! {
+                #ident: <#converter as ::easy_excel::ExcelConverter<#ty>>::from_cell_owned(
+                    cells
+                        .get_mut(#index)
+                        .map(|cell| ::core::mem::replace(cell, ::easy_excel::CellValue::Empty))
+                        .unwrap_or(::easy_excel::CellValue::Empty)
+                )?
+            },
+            None => quote! {
+                #ident: <#ty as ::easy_excel::FromCellValue>::from_cell_value_owned(
+                    cells
+                        .get_mut(#index)
+                        .map(|cell| ::core::mem::replace(cell, ::easy_excel::CellValue::Empty))
+                        .unwrap_or(::easy_excel::CellValue::Empty)
+                )?
+            },
         }
     });
 
@@ -446,7 +863,6 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream>
         },
         None => quote! {},
     };
-
     let content_height_fn = match content_row_height {
         Some(height) => quote! {
             fn excel_content_row_height() -> ::core::option::Option<f64> {
@@ -454,6 +870,50 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream>
             }
         },
         None => quote! {},
+    };
+    let head_style_fn = match head_style.as_ref() {
+        Some(style) => {
+            let tokens = style.expand();
+            quote! {
+                fn excel_head_style() -> ::core::option::Option<::easy_excel::ExcelStyle> {
+                    ::core::option::Option::Some(#tokens)
+                }
+            }
+        }
+        None => quote! {},
+    };
+    let content_style_fn = match content_style.as_ref() {
+        Some(style) => {
+            let tokens = style.expand();
+            quote! {
+                fn excel_content_style() -> ::core::option::Option<::easy_excel::ExcelStyle> {
+                    ::core::option::Option::Some(#tokens)
+                }
+            }
+        }
+        None => quote! {},
+    };
+    let freeze_fn = match freeze_pane {
+        Some((row, col)) => quote! {
+            fn excel_freeze_pane() -> ::core::option::Option<(u32, u32)> {
+                ::core::option::Option::Some((#row, #col))
+            }
+        },
+        None => quote! {},
+    };
+    let merged_regions_fn = if merged_regions.is_empty() {
+        quote! {}
+    } else {
+        let regions = merged_regions.iter().map(|(first_row, last_row, first_col, last_col)| {
+            quote! {
+                ::easy_excel::MergeRegion::new(#first_row, #last_row, #first_col, #last_col)
+            }
+        });
+        quote! {
+            fn excel_merged_regions() -> ::std::vec::Vec<::easy_excel::MergeRegion> {
+                vec![#( #regions ),*]
+            }
+        }
     };
 
     let expanded = quote! {
@@ -464,6 +924,10 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream>
 
             #head_height_fn
             #content_height_fn
+            #head_style_fn
+            #content_style_fn
+            #freeze_fn
+            #merged_regions_fn
 
             fn to_excel_row(
                 &self,

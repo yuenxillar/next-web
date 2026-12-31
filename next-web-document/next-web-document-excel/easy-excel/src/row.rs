@@ -2,7 +2,10 @@ use std::collections::HashSet;
 use std::fmt::Display;
 use std::sync::Arc;
 
+use crate::cell_data::RichCell;
+use crate::date::{self, DateTimeKind};
 use crate::error::ExcelError;
+use crate::style::{ExcelStyle, MergeRegion};
 
 /// A single spreadsheet cell value.
 #[derive(Debug, Clone, PartialEq)]
@@ -11,11 +14,28 @@ pub enum CellValue {
     String(String),
     Number(f64),
     Bool(bool),
+    /// Excel date/time cell: `serial` is the Excel 1900-system serial number and `kind` says
+    /// whether it represents a date, a time or both (decided from the cell's number format).
+    DateTime {
+        serial: f64,
+        kind: DateTimeKind,
+    },
+    /// A cell with attachments (formula / hyperlink / note / image), see [`crate::WriteCellData`].
+    Rich(Box<RichCell>),
 }
 
 impl CellValue {
     pub fn is_empty(&self) -> bool {
-        matches!(self, CellValue::Empty)
+        matches!(self.plain(), CellValue::Empty)
+    }
+
+    /// Underlying plain value of a cell (unwraps [`CellValue::Rich`] wrappers).
+    pub fn plain(&self) -> &CellValue {
+        let mut current = self;
+        while let CellValue::Rich(rich) = current {
+            current = &rich.value;
+        }
+        current
     }
 }
 
@@ -66,7 +86,7 @@ impl<T: Into<CellValue>> From<Option<T>> for CellValue {
 /// column `index`, sort `order`, cell `format`, and column `width`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExcelColumn {
-    /// Header chain from outer to inner, e.g. `["基本信息", "姓名"]`. The last entry is the leaf
+    /// Header chain from outer to inner, e.g. `["Basic Info", "Name"]`. The last entry is the leaf
     /// name used for header-name based matching.
     pub headers: Vec<String>,
     /// Explicit zero-based column index (`@ExcelProperty(index = ..)`). `None` means automatic.
@@ -79,6 +99,10 @@ pub struct ExcelColumn {
     pub format: Option<String>,
     /// Optional column width (`@ColumnWidth`).
     pub width: Option<f64>,
+    /// Optional content loop merge (`@ContentLoopMerge`): `(each_row, column_extend)` — merge
+    /// every `each_row` data rows starting at this column, extending `column_extend` columns to
+    /// the right.
+    pub loop_merge: Option<(u32, u32)>,
 }
 
 impl ExcelColumn {
@@ -89,6 +113,7 @@ impl ExcelColumn {
             order: i32::MAX,
             format: None,
             width: None,
+            loop_merge: None,
         }
     }
 
@@ -195,6 +220,27 @@ pub trait ExcelRow: Sized {
         None
     }
 
+    /// Style applied to the header cells (`#[head_style(..)]`).
+    fn excel_head_style() -> Option<ExcelStyle> {
+        None
+    }
+
+    /// Style applied to the data cells (`#[content_style(..)]`).
+    fn excel_content_style() -> Option<ExcelStyle> {
+        None
+    }
+
+    /// Frozen pane as `(row_split, col_split)` (`#[freeze_pane(row = 1, col = 0)]`).
+    fn excel_freeze_pane() -> Option<(u32, u32)> {
+        None
+    }
+
+    /// Absolute merged regions (`#[once_absolute_merge(first_row = .., last_row = ..,
+    /// first_col = .., last_col = ..)]`).
+    fn excel_merged_regions() -> Vec<MergeRegion> {
+        Vec::new()
+    }
+
     /// Number of header rows written for this row type (at least 1).
     fn excel_header_depth() -> u32 {
         Self::excel_columns()
@@ -252,6 +298,22 @@ pub trait ExcelRow: Sized {
         Self: Sized,
     {
         None
+    }
+}
+
+/// Custom field converter, equivalent to Fesod's `Converter<T>` and selected with
+/// `#[excel_property(converter = MyConverter)]`.
+///
+/// Implementing [`IntoCellValue`] / [`FromCellValue`] directly on the field type is the simpler
+/// route; this trait exists for cases where the same type is written differently per column (for
+/// example a string that is a hyperlink in one column and plain text in another).
+pub trait ExcelConverter<T> {
+    fn to_cell(value: &T) -> Result<CellValue, ExcelError>;
+    fn from_cell(value: &CellValue) -> Result<T, ExcelError>;
+
+    /// Owned read path (defaults to borrowing via [`ExcelConverter::from_cell`]).
+    fn from_cell_owned(value: CellValue) -> Result<T, ExcelError> {
+        Self::from_cell(&value)
     }
 }
 
@@ -359,22 +421,26 @@ fn format_number(value: f64) -> String {
 fn conversion_error<T>(value: &CellValue, expected: &str) -> Result<T, ExcelError> {
     Err(ExcelError::DataConvertError(format!(
         "cannot convert `{}` into {expected}",
-        match value {
+        match value.plain() {
             CellValue::Empty => "<empty>".to_owned(),
             CellValue::String(value) => value.clone(),
             CellValue::Number(value) => value.to_string(),
             CellValue::Bool(value) => value.to_string(),
+            CellValue::DateTime { serial, kind } => date::format_serial(*serial, *kind),
+            CellValue::Rich(_) => unreachable!("plain() unwraps rich cells"),
         }
     )))
 }
 
 impl FromCellValue for String {
     fn from_cell_value(value: &CellValue) -> Result<Self, ExcelError> {
-        match value {
+        match value.plain() {
             CellValue::Empty => Ok(String::new()),
             CellValue::String(value) => Ok(value.clone()),
             CellValue::Number(value) => Ok(format_number(*value)),
             CellValue::Bool(value) => Ok(value.to_string()),
+            CellValue::DateTime { serial, kind } => Ok(date::format_serial(*serial, *kind)),
+            CellValue::Rich(_) => unreachable!("plain() unwraps rich cells"),
         }
     }
 
@@ -389,7 +455,7 @@ impl FromCellValue for String {
 
 impl FromCellValue for bool {
     fn from_cell_value(value: &CellValue) -> Result<Self, ExcelError> {
-        match value {
+        match value.plain() {
             CellValue::Bool(value) => Ok(*value),
             CellValue::Number(value) if *value == 0.0 => Ok(false),
             CellValue::Number(value) if *value == 1.0 => Ok(true),
@@ -410,7 +476,7 @@ macro_rules! impl_from_cell_signed {
         $(
             impl FromCellValue for $ty {
                 fn from_cell_value(value: &CellValue) -> Result<Self, ExcelError> {
-                    match value {
+                    match value.plain() {
                         CellValue::Number(number)
                             if number.is_finite()
                                 && number.fract() == 0.0
@@ -438,7 +504,7 @@ macro_rules! impl_from_cell_unsigned {
         $(
             impl FromCellValue for $ty {
                 fn from_cell_value(value: &CellValue) -> Result<Self, ExcelError> {
-                    match value {
+                    match value.plain() {
                         CellValue::Number(number)
                             if number.is_finite()
                                 && number.fract() == 0.0
@@ -466,7 +532,7 @@ macro_rules! impl_from_cell_float {
         $(
             impl FromCellValue for $ty {
                 fn from_cell_value(value: &CellValue) -> Result<Self, ExcelError> {
-                    match value {
+                    match value.plain() {
                         CellValue::Number(number) => Ok(*number as $ty),
                         CellValue::String(text) => text.trim().parse::<$ty>().map_err(|_| {
                             ExcelError::DataConvertError(format!(
@@ -488,7 +554,7 @@ impl_from_cell_float!(f32, f64);
 
 impl<T: FromCellValue> FromCellValue for Option<T> {
     fn from_cell_value(value: &CellValue) -> Result<Self, ExcelError> {
-        match value {
+        match value.plain() {
             CellValue::Empty => Ok(None),
             other => Ok(Some(T::from_cell_value(other)?)),
         }
@@ -661,6 +727,10 @@ impl Display for CellValue {
             CellValue::String(value) => f.write_str(value),
             CellValue::Number(value) => f.write_str(&format_number(*value)),
             CellValue::Bool(value) => write!(f, "{value}"),
+            CellValue::DateTime { serial, kind } => {
+                f.write_str(&date::format_serial(*serial, *kind))
+            }
+            CellValue::Rich(rich) => write!(f, "{}", rich.value),
         }
     }
 }

@@ -6,6 +6,7 @@ use quick_xml::events::{BytesRef, BytesStart, Event};
 use quick_xml::Reader as XmlReader;
 use zip::ZipArchive;
 
+use crate::date::{DateTimeKind, builtin_date_format_kind, classify_format_code};
 use crate::error::ExcelError;
 use crate::row::CellValue;
 
@@ -26,6 +27,8 @@ pub(crate) struct XlsxStreamReader<R: Read + Seek> {
     archive: ZipArchive<R>,
     sheets: Vec<(String, String)>,
     shared_strings: Vec<String>,
+    /// For each `cellXfs` index, whether the style is a date / time / date-time format.
+    style_date_kinds: Vec<Option<DateTimeKind>>,
 }
 
 impl<R: Read + Seek> XlsxStreamReader<R> {
@@ -58,10 +61,22 @@ impl<R: Read + Seek> XlsxStreamReader<R> {
             Vec::new()
         };
 
+        let style_date_kinds = if archive.index_for_name("xl/styles.xml").is_some() {
+            let mut file = archive
+                .by_name("xl/styles.xml")
+                .map_err(|e| zip_error("xl/styles.xml", e))?;
+            let mut xml = String::new();
+            file.read_to_string(&mut xml)?;
+            parse_style_date_kinds(&xml)
+        } else {
+            Vec::new()
+        };
+
         Ok(Self {
             archive,
             sheets,
             shared_strings,
+            style_date_kinds,
         })
     }
 
@@ -90,7 +105,7 @@ impl<R: Read + Seek> XlsxStreamReader<R> {
             .archive
             .by_name(sheet_path)
             .map_err(|e| zip_error(sheet_path, e))?;
-        stream_sheet_xml(file, &self.shared_strings, callback)
+        stream_sheet_xml(file, &self.shared_strings, &self.style_date_kinds, callback)
     }
 }
 
@@ -163,28 +178,84 @@ fn find_attr<'e>(element: &'e BytesStart<'_>, name: &str) -> Option<Cow<'e, str>
     None
 }
 
-/// Single pass over a `<c>` tag's attributes returning `(r, t)`.
+/// Single pass over a `<c>` tag's attributes returning `(r, t, s)`.
 fn cell_attrs<'e>(
     element: &'e BytesStart<'_>,
-) -> (Option<Cow<'e, str>>, Option<Cow<'e, str>>) {
+) -> (Option<Cow<'e, str>>, Option<Cow<'e, str>>, Option<u32>) {
     let mut reference = None;
     let mut kind = None;
+    let mut style = None;
     let mut attributes = element.attributes();
     attributes.with_checks(false);
     for attr in attributes {
         let Ok(attr) = attr else { break };
-        let is_reference = local_name(attr.key.as_ref()) == "r";
-        let is_kind = !is_reference && local_name(attr.key.as_ref()) == "t";
-        if is_reference {
-            reference = attr_value(attr);
-        } else if is_kind {
-            kind = attr_value(attr);
+        match local_name(attr.key.as_ref()) {
+            "r" => reference = attr_value(attr),
+            "t" => kind = attr_value(attr),
+            "s" => style = attr_value(attr).and_then(|value| value.parse::<u32>().ok()),
+            _ => {}
         }
-        if reference.is_some() && kind.is_some() {
+        if reference.is_some() && kind.is_some() && style.is_some() {
             break;
         }
     }
-    (reference, kind)
+    (reference, kind, style)
+}
+
+fn parse_num_fmt(element: &BytesStart<'_>, custom: &mut HashMap<u32, DateTimeKind>) {
+    let id = find_attr(element, "numFmtId").and_then(|value| value.parse::<u32>().ok());
+    let code = find_attr(element, "formatCode");
+    if let (Some(id), Some(code)) = (id, code) {
+        if let Some(kind) = classify_format_code(code.as_ref()) {
+            custom.insert(id, kind);
+        }
+    }
+}
+
+fn xf_date_kind(element: &BytesStart<'_>, custom: &HashMap<u32, DateTimeKind>) -> Option<DateTimeKind> {
+    let id = find_attr(element, "numFmtId").and_then(|value| value.parse::<u32>().ok())?;
+    if let Some(kind) = custom.get(&id) {
+        Some(*kind)
+    } else {
+        builtin_date_format_kind(id)
+    }
+}
+
+/// Parse `xl/styles.xml` into the date/time kind of each `cellXfs` entry.
+fn parse_style_date_kinds(xml: &str) -> Vec<Option<DateTimeKind>> {
+    let mut reader = XmlReader::from_str(xml);
+    let mut custom_formats: HashMap<u32, DateTimeKind> = HashMap::new();
+    let mut kinds: Vec<Option<DateTimeKind>> = Vec::new();
+    let mut in_cell_xfs = false;
+
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(element)) => match element.local_name().as_ref() {
+                "numFmt" => parse_num_fmt(&element, &mut custom_formats),
+                "cellXfs" => in_cell_xfs = true,
+                "xf" if in_cell_xfs => {
+                    kinds.push(xf_date_kind(&element, &custom_formats));
+                }
+                _ => {}
+            },
+            Ok(Event::Empty(element)) => match element.local_name().as_ref() {
+                "numFmt" => parse_num_fmt(&element, &mut custom_formats),
+                "xf" if in_cell_xfs => {
+                    kinds.push(xf_date_kind(&element, &custom_formats));
+                }
+                _ => {}
+            },
+            Ok(Event::End(element)) => {
+                if element.local_name().as_ref() == "cellXfs" {
+                    in_cell_xfs = false;
+                }
+            }
+            Ok(Event::Eof) => break,
+            Err(_) => break,
+            _ => {}
+        }
+    }
+    kinds
 }
 
 fn parse_sheet_list(workbook_xml: &str) -> Result<Vec<(String, String)>, ExcelError> {
@@ -361,6 +432,7 @@ impl CellKind {
 struct CellBuilder {
     column: u32,
     kind: CellKind,
+    style: Option<u32>,
 }
 
 fn start_cell(
@@ -370,7 +442,7 @@ fn start_cell(
     cell_text: &mut String,
     cell_string: &mut Option<String>,
 ) {
-    let (reference, kind_attr) = cell_attrs(element);
+    let (reference, kind_attr, style) = cell_attrs(element);
     let column = reference
         .as_deref()
         .and_then(cell_reference_column)
@@ -389,7 +461,11 @@ fn start_cell(
 
     cell_text.clear();
     *cell_string = None;
-    *cell = Some(CellBuilder { column, kind });
+    *cell = Some(CellBuilder {
+        column,
+        kind,
+        style,
+    });
 }
 
 /// Append a text chunk to the current cell's buffer (scratch buffer for numeric/shared cells,
@@ -416,6 +492,7 @@ fn finish_cell(
     text: &str,
     owned_text: Option<String>,
     shared_strings: &[String],
+    style_date_kinds: &[Option<DateTimeKind>],
 ) -> Result<Option<CellValue>, ExcelError> {
     match state.kind {
         CellKind::Number => {
@@ -424,7 +501,21 @@ fn finish_cell(
                 return Ok(None);
             }
             match trimmed.parse::<f64>() {
-                Ok(number) => Ok(Some(CellValue::Number(number))),
+                Ok(number) => {
+                    if let Some(kind) = state
+                        .style
+                        .and_then(|index| style_date_kinds.get(index as usize))
+                        .copied()
+                        .flatten()
+                    {
+                        Ok(Some(CellValue::DateTime {
+                            serial: number,
+                            kind,
+                        }))
+                    } else {
+                        Ok(Some(CellValue::Number(number)))
+                    }
+                }
                 Err(_) => Ok(Some(CellValue::String(trimmed.to_owned()))),
             }
         }
@@ -460,6 +551,7 @@ fn finish_cell(
 fn stream_sheet_xml<R: Read, F>(
     file: R,
     shared_strings: &[String],
+    style_date_kinds: &[Option<DateTimeKind>],
     callback: &mut F,
 ) -> Result<(), ExcelError>
 where
@@ -541,6 +633,7 @@ where
                             &cell_text,
                             cell_string.take(),
                             shared_strings,
+                            style_date_kinds,
                         )? {
                             if !value.is_empty() {
                                 if let Some(previous) = last_column {

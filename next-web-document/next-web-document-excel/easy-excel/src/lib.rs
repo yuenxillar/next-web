@@ -5,23 +5,29 @@
 //! * reading streams `.xlsx` zip + XML row by row (constant memory per row, plus the shared string
 //!   table), supports row ranges via `start_row` / `num_rows`; `.xls` uses `calamine`, `.csv`
 //!   streams record by record
-//! * rows are mapped with `#[derive(ExcelRow)]` and EasyExcel-style attributes
-//!   (`#[excel_property]`, `#[excel_ignore]`, `#[column_width]`, ...)
+//! * rows are mapped with `#[derive(ExcelRow)]` and EasyExcel/Fesod-style attributes
+//!   (`#[excel_property]`, `#[excel_ignore]`, `#[column_width]`, `#[head_style]`, `#[freeze_pane]`,
+//!   `#[once_absolute_merge]`, `#[content_loop_merge]`, `converter = ...`)
+//! * cell styles, freeze panes, merged cells, rich cells (`WriteCellData` with formula / hyperlink /
+//!   note / image), custom converters and `chrono` date/time types are supported
+//! * `.csv` can be written (row by row) and read; `.xls` is read-only via `calamine`
+//! * template filling: `.with_template(path)` + `fill_variables` / `fill_list` (Fesod `fill`,
+//!   placeholders `{var}`, `{.field}`, `{prefix.field}`)
 //!
 //! ```ignore
 //! use easy_excel::{ExcelRow, EasyExcel, EasyExcelFactory};
 //!
 //! #[derive(ExcelRow)]
 //! struct User {
-//!     #[excel_property("姓名")]
+//!     #[excel_property("Name")]
 //!     name: String,
-//!     #[excel_property("年龄")]
+//!     #[excel_property("Age")]
 //!     age: i64,
 //! }
 //!
 //! // write
 //! EasyExcel::write_with_path("users.xlsx").await?
-//!     .sheet_with_name("用户")?
+//!     .sheet_with_name("Users")?
 //!     .do_write(&users)?;
 //!
 //! // read
@@ -31,12 +37,18 @@
 //!     .do_read()?;
 //! ```
 
+mod cell_data;
+mod date;
 mod enums;
 mod error;
 mod row;
+mod style;
+mod template;
 pub mod read;
 pub mod write;
 
+pub use cell_data::{HyperlinkData, ImageData, ImageSource, RichCell, WriteCellData};
+pub use date::DateTimeKind;
 pub use enums::ExcelType;
 pub use error::ExcelError;
 pub use easy_excel_macro::ExcelRow;
@@ -45,8 +57,11 @@ pub use read::{
     ReadSheet, ReadWorkbook,
 };
 pub use row::{
-    CellValue, ExcelColumn, ExcelRow, ExcelRowData, ExcelRowMap, FromCellValue, IntoCellValue,
+    CellValue, ExcelColumn, ExcelConverter, ExcelRow, ExcelRowData, ExcelRowMap, FromCellValue,
+    IntoCellValue,
 };
+pub use style::{BorderStyle, ExcelStyle, HorizontalAlign, MergeRegion, VerticalAlign};
+pub use template::{FillConfig, FillDirection};
 pub use write::{
     ExcelWriter, ExcelWriterBuilder, ExcelWriterSheetBuilder, WriteSheet, WriteWorkbook,
 };
