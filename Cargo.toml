@@ -16,6 +16,7 @@ members = [
     "next-web-core",
     "next-web-ai",
     "next-web-document",
+    "next-web-document/next-web-document-excel",
     "next-web-document/next-web-document-excel/easy-excel",
     "next-web-document/next-web-document-excel/easy-excel-macro",
     "next-web-gateway",

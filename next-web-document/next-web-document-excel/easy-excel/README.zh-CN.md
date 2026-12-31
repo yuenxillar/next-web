@@ -51,14 +51,19 @@ easy-excel/
 
 ```toml
 [dependencies]
-easy-excel = { path = "../easy-excel", version = "0.1.0" }
+next-web-easy-excel = "0.1.0"
+# 或使用 Next Web 门面包（API 相同，库名同样是 `easy_excel`）：
+# next-web-document-excel = "0.1.0"
 ```
+
+Cargo 包名为 `next-web-easy-excel`，库（lib）名为 `easy_excel`，所以代码里的 `use easy_excel::...`
+保持不变；`next-web-document-excel` 是薄门面包，以同样的库名重新导出同一套 API。
 
 默认开启 `async` feature：`EasyExcel::write_with_path` / `read_with_path*` 是 `async fn`。
 如果不需要 async 版本，关闭默认 feature 即得到同名的同步方法：
 
 ```toml
-easy-excel = { path = "../easy-excel", version = "0.1.0", default-features = false }
+next-web-easy-excel = { version = "0.1.0", default-features = false }
 ```
 
 > 注意：启用 `async` 只是提供了 `async` 形式的入口，底层读写本身是同步阻塞的（写文件、读文件、解析都在调用线程完成）。在 Web 服务器里请放到 `tokio::task::spawn_blocking` 中执行，详见[与 Web 服务器适配](#与-web-服务器适配)。
@@ -549,7 +554,7 @@ impl ExcelConverter<Money> for MoneyConverter {
 `tests/large_file.rs` 是一个默认忽略的基准测试：流式写出 **1,000,000 行 × 3 列**（`id: i64` / `name: String` / `amount: f64`，每行姓名都不同）到文件，再用 `ReadListener` 逐行读回并校验，同时用全局计数分配器统计堆内存峰值，最后与 `calamine` 全量读取同一文件对比：
 
 ```bash
-cargo test -p easy-excel --release --test large_file -- --ignored --nocapture
+cargo test -p next-web-easy-excel --release --test large_file -- --ignored --nocapture
 ```
 
 本机（release）实测结果（读取部分交替跑 5 轮、取最快一轮；耗时随机器波动约 ±10%）：
@@ -583,7 +588,7 @@ cargo test -p easy-excel --release --test large_file -- --ignored --nocapture
 `tests/benchmark_20col.rs` 复刻了 Apache Fesod `fesod-benchmark` 的 20 列 `BenchmarkData` 形状（9 个字符串、7 个数值、1 个布尔、2 个日期字符串、1 个保留两位小数的金额，固定 seed 42、日期锚点 2024-01-01），统计平均 ms/op、每次操作分配的字节数（对应 JMH `-prof gc` 的 `gc.alloc.rate.norm`）与堆峰值增量：
 
 ```bash
-cargo test -p easy-excel --release --test benchmark_20col -- --ignored --nocapture
+cargo test -p next-web-easy-excel --release --test benchmark_20col -- --ignored --nocapture
 ```
 
 本机（AMD Ryzen 9 7945HX / Windows / release）实测（同机多次运行耗时波动约 ±8%，取代表值）：
@@ -890,13 +895,13 @@ let result = tokio::task::spawn_blocking(move || {
 
 ```bash
 # 运行集成测试（35 个用例：roundtrip 21 + features 8 + template 6）
-cargo test -p easy-excel
+cargo test -p next-web-easy-excel
 
 # 百万行性能/内存基准（默认 #[ignore]）
-cargo test -p easy-excel --release --test large_file -- --ignored --nocapture
+cargo test -p next-web-easy-excel --release --test large_file -- --ignored --nocapture
 
 # 同步版本（关闭 async feature）编译检查
-cargo check -p easy-excel --no-default-features --lib
+cargo check -p next-web-easy-excel --no-default-features --lib
 ```
 
 ## 已知限制 / 后续计划

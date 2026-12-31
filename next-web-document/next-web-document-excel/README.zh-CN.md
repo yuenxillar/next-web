@@ -1,0 +1,47 @@
+# next-web-document-excel
+
+[English](README.md) | 简体中文
+
+Next Web 工作空间的 Excel 读写模块，是对
+[`next-web-easy-excel`](https://crates.io/crates/next-web-easy-excel) 的薄门面包，完整重新导出其 API。
+
+库（lib）名同样是 `easy_excel`，因此无论依赖哪个包，业务代码都保持一致：
+
+```toml
+[dependencies]
+next-web-document-excel = "0.1.0"
+# 等价写法：
+# next-web-easy-excel = "0.1.0"
+```
+
+```rust
+use easy_excel::{EasyExcel, EasyExcelFactory, ExcelRow};
+
+#[derive(ExcelRow)]
+struct User {
+    #[excel_property("Name")]
+    name: String,
+    #[excel_property("Age")]
+    age: i64,
+}
+
+EasyExcel::write_with_path("users.xlsx")
+    .await?
+    .sheet_with_name("Users")?
+    .do_write(&users)?;
+```
+
+功能（完整文档见
+[`next-web-easy-excel` README](https://crates.io/crates/next-web-easy-excel)）：
+
+- 流式 `.xlsx` 读取（`zip` + `quick-xml`，单行常量内存）与流式写出（`rust_xlsxwriter`，可直接写任意
+  `Write + Send` 目标 / HTTP 响应）
+- 范围读取（`start_row` / `num_rows`）、`.xls` 通过 `calamine` 读取、`.csv` 读写
+- `#[derive(ExcelRow)]` + EasyExcel/Fesod 风格注解（不依赖 `serde`）、动态行 `ExcelRowMap`
+- 样式、冻结窗格、合并单元格、富单元格（`WriteCellData`：公式 / 超链接 / 批注 / 图片）、自定义转换器、
+  `chrono` 日期时间类型
+- 模板填充（`with_template` + `fill_variables` / `fill_list`）
+
+## 许可协议
+
+MIT OR Apache-2.0

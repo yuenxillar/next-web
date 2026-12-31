@@ -1,0 +1,47 @@
+# next-web-document-excel
+
+English | [简体中文](README.zh-CN.md)
+
+Excel reader/writer for the Next Web workspace. This is a thin facade over
+[`next-web-easy-excel`](https://crates.io/crates/next-web-easy-excel) and re-exports its full API.
+
+The library target is named `easy_excel`, so source code is identical whichever package you pick:
+
+```toml
+[dependencies]
+next-web-document-excel = "0.1.0"
+# equivalent alternative:
+# next-web-easy-excel = "0.1.0"
+```
+
+```rust
+use easy_excel::{EasyExcel, EasyExcelFactory, ExcelRow};
+
+#[derive(ExcelRow)]
+struct User {
+    #[excel_property("Name")]
+    name: String,
+    #[excel_property("Age")]
+    age: i64,
+}
+
+EasyExcel::write_with_path("users.xlsx")
+    .await?
+    .sheet_with_name("Users")?
+    .do_write(&users)?;
+```
+
+Features (full documentation lives in the
+[`next-web-easy-excel` README](https://crates.io/crates/next-web-easy-excel)):
+
+- Streaming `.xlsx` read (`zip` + `quick-xml`, constant memory per row) and streaming write
+  (`rust_xlsxwriter`, directly to any `Write + Send` target / HTTP response)
+- Range reads (`start_row` / `num_rows`), `.xls` read via `calamine`, `.csv` read/write
+- `#[derive(ExcelRow)]` with EasyExcel/Fesod-style annotations (no `serde`), dynamic `ExcelRowMap`
+- Styles, freeze panes, merged cells, rich cells (`WriteCellData`: formula / hyperlink / note /
+  image), custom converters, `chrono` date/time types
+- Template filling (`with_template` + `fill_variables` / `fill_list`)
+
+## License
+
+MIT OR Apache-2.0

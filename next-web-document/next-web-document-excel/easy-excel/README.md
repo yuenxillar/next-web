@@ -52,13 +52,19 @@ Add it to `Cargo.toml`:
 
 ```toml
 [dependencies]
-easy-excel = { path = "../easy-excel", version = "0.1.0" }
+next-web-easy-excel = "0.1.0"
+# or the Next Web facade (same API, library name is still `easy_excel`):
+# next-web-document-excel = "0.1.0"
 ```
+
+The Cargo package is `next-web-easy-excel`; its library target is named `easy_excel`, so imports
+are still `use easy_excel::...`. The `next-web-document-excel` package is a thin facade that
+re-exports the same API under the same library name.
 
 The default `async` feature makes `EasyExcel::write_with_path` / `read_with_path*` `async fn`. If you do not need the async entry points, disable default features to get the same methods synchronously:
 
 ```toml
-easy-excel = { path = "../easy-excel", version = "0.1.0", default-features = false }
+next-web-easy-excel = { version = "0.1.0", default-features = false }
 ```
 
 > Note: the `async` feature only changes the entry point shape. All I/O and parsing are still synchronous and blocking on the calling thread, so in a web server run them inside `tokio::task::spawn_blocking` (see [Web server integration](#web-server-integration)).
@@ -550,7 +556,7 @@ Read memory model per format:
 `tests/large_file.rs` is an ignored benchmark: it streams **1,000,000 rows x 3 columns** (`id: i64` / `name: String` / `amount: f64`, unique names per row) to a file, reads it back row by row with a `ReadListener`, verifies the values, tracks peak heap usage with a counting global allocator, and compares against a full `calamine` read of the same file:
 
 ```bash
-cargo test -p easy-excel --release --test large_file -- --ignored --nocapture
+cargo test -p next-web-easy-excel --release --test large_file -- --ignored --nocapture
 ```
 
 Local results (release; read stages alternate 5 rounds and report the best round; timings vary about ±10% by machine):
@@ -584,7 +590,7 @@ Numbers come from a development machine and vary with hardware/compression. Conc
 `tests/benchmark_20col.rs` reproduces the 20-column `BenchmarkData` shape of Apache Fesod's `fesod-benchmark` (9 strings, 7 numbers, 1 bool, 2 date strings, 1 two-decimal amount; fixed seed 42 and date anchor 2024-01-01). It reports average ms/op, allocated bytes per op (equivalent to JMH `-prof gc` `gc.alloc.rate.norm`) and peak heap delta:
 
 ```bash
-cargo test -p easy-excel --release --test benchmark_20col -- --ignored --nocapture
+cargo test -p next-web-easy-excel --release --test benchmark_20col -- --ignored --nocapture
 ```
 
 Local results (AMD Ryzen 9 7945HX / Windows / release; multiple runs vary about ±8%, representative values shown):
@@ -889,13 +895,13 @@ A single error type `ExcelError`:
 
 ```bash
 # Integration tests (35 cases: roundtrip 21 + features 8 + template 6)
-cargo test -p easy-excel
+cargo test -p next-web-easy-excel
 
 # 1M-row performance / memory benchmark (ignored by default)
-cargo test -p easy-excel --release --test large_file -- --ignored --nocapture
+cargo test -p next-web-easy-excel --release --test large_file -- --ignored --nocapture
 
 # Sync build check (async feature disabled)
-cargo check -p easy-excel --no-default-features --lib
+cargo check -p next-web-easy-excel --no-default-features --lib
 ```
 
 ## Known limitations / roadmap
