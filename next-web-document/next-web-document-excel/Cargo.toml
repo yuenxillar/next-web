@@ -4,5 +4,5 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-fast-excel ={  path = "./fast-excel", version = "*" }
-fast-excel-macro ={  path = "./fast-excel-macro", version = "*" }
+easy-excel ={  path = "./easy-excel", version = "*" }
+easy-excel-macro ={  path = "./easy-excel-macro", version = "*" }

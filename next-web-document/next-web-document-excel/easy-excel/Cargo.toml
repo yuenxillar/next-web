@@ -1,0 +1,20 @@
+[package]
+name = "easy-excel"
+version = "0.1.0"
+edition = "2024"
+readme = "README.md"
+
+[dependencies]
+easy-excel-macro = { path = "../easy-excel-macro", version = "0.1.0" }
+csv = { workspace = true }
+calamine = "0.41"
+rust_xlsxwriter = { version = "0.107", features = ["streaming"] }
+zip = { version = "9.0", default-features = false, features = ["deflate"] }
+quick-xml = "0.42"
+
+[dev-dependencies]
+tokio = { workspace = true }
+
+[features]
+default = ["async"]
+async = []
