@@ -22,20 +22,49 @@ pub enum CellValue {
     },
     /// A cell with attachments (formula / hyperlink / note / image), see [`crate::WriteCellData`].
     Rich(Box<RichCell>),
+    /// A formula cell read from a workbook: `formula` is the formula text (normalized to start
+    /// with `=`) and `value` is the cached result Excel stored alongside it.
+    Formula {
+        formula: String,
+        value: Box<CellValue>,
+    },
 }
 
 impl CellValue {
     pub fn is_empty(&self) -> bool {
-        matches!(self.plain(), CellValue::Empty)
+        match self {
+            CellValue::Empty => true,
+            CellValue::Rich(rich) => rich.value.is_empty(),
+            // A formula cell is content even when its cached result is blank.
+            CellValue::Formula { .. } => false,
+            _ => false,
+        }
     }
 
-    /// Underlying plain value of a cell (unwraps [`CellValue::Rich`] wrappers).
+    /// Underlying plain value of a cell (unwraps [`CellValue::Rich`] and formula wrappers).
     pub fn plain(&self) -> &CellValue {
         let mut current = self;
-        while let CellValue::Rich(rich) = current {
-            current = &rich.value;
+        loop {
+            match current {
+                CellValue::Rich(rich) => current = &rich.value,
+                CellValue::Formula { value, .. } => current = value,
+                _ => return current,
+            }
         }
-        current
+    }
+
+    /// Formula text attached to the cell (`Some("=SUM(A1:A2)")`), if any.
+    pub fn formula(&self) -> Option<&str> {
+        match self {
+            CellValue::Formula { formula, .. } => Some(formula.as_str()),
+            CellValue::Rich(rich) => rich.formula.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// Cached result of a formula cell (or the cell value itself when it is not a formula).
+    pub fn cached(&self) -> &CellValue {
+        self.plain()
     }
 }
 
@@ -103,6 +132,10 @@ pub struct ExcelColumn {
     /// every `each_row` data rows starting at this column, extending `column_extend` columns to
     /// the right.
     pub loop_merge: Option<(u32, u32)>,
+    /// Field level header style (`#[head_style]` / `#[head_font_style]` on the field).
+    pub head_style: Option<ExcelStyle>,
+    /// Field level data style (`#[content_style]` / `#[content_font_style]` on the field).
+    pub content_style: Option<ExcelStyle>,
 }
 
 impl ExcelColumn {
@@ -114,6 +147,8 @@ impl ExcelColumn {
             format: None,
             width: None,
             loop_merge: None,
+            head_style: None,
+            content_style: None,
         }
     }
 
@@ -427,7 +462,9 @@ fn conversion_error<T>(value: &CellValue, expected: &str) -> Result<T, ExcelErro
             CellValue::Number(value) => value.to_string(),
             CellValue::Bool(value) => value.to_string(),
             CellValue::DateTime { serial, kind } => date::format_serial(*serial, *kind),
-            CellValue::Rich(_) => unreachable!("plain() unwraps rich cells"),
+            CellValue::Rich(_) | CellValue::Formula { .. } => {
+                unreachable!("plain() unwraps rich and formula cells")
+            }
         }
     )))
 }
@@ -440,7 +477,9 @@ impl FromCellValue for String {
             CellValue::Number(value) => Ok(format_number(*value)),
             CellValue::Bool(value) => Ok(value.to_string()),
             CellValue::DateTime { serial, kind } => Ok(date::format_serial(*serial, *kind)),
-            CellValue::Rich(_) => unreachable!("plain() unwraps rich cells"),
+            CellValue::Rich(_) | CellValue::Formula { .. } => {
+                unreachable!("plain() unwraps rich and formula cells")
+            }
         }
     }
 
@@ -552,6 +591,50 @@ impl_from_cell_signed!(i8, i16, i32, i64, isize);
 impl_from_cell_unsigned!(u8, u16, u32, u64, usize);
 impl_from_cell_float!(f32, f64);
 
+impl IntoCellValue for rust_decimal::Decimal {
+    fn into_cell_value(&self) -> Result<CellValue, ExcelError> {
+        use rust_decimal::prelude::ToPrimitive;
+
+        let number = self.to_f64().filter(|value| value.is_finite()).ok_or_else(|| {
+            ExcelError::DataConvertError(format!(
+                "Decimal `{self}` cannot be represented as an Excel number"
+            ))
+        })?;
+        Ok(CellValue::Number(number))
+    }
+}
+
+impl FromCellValue for rust_decimal::Decimal {
+    fn from_cell_value(value: &CellValue) -> Result<Self, ExcelError> {
+        match value.plain() {
+            // Go through the shortest decimal representation so `0.01` stays `0.01` instead of
+            // the exact binary expansion of the `f64`.
+            CellValue::Number(number) => {
+                let text = format_number(*number);
+                parse_decimal(&text).map_err(|_| {
+                    ExcelError::DataConvertError(format!("cannot convert `{number}` into Decimal"))
+                })
+            }
+            CellValue::String(text) => parse_decimal(text),
+            CellValue::Bool(flag) => Ok(rust_decimal::Decimal::from(i32::from(*flag))),
+            other => conversion_error(other, "Decimal"),
+        }
+    }
+
+    fn from_cell_value_owned(value: CellValue) -> Result<Self, ExcelError> {
+        match value {
+            CellValue::String(text) => parse_decimal(&text),
+            other => Self::from_cell_value(&other),
+        }
+    }
+}
+
+fn parse_decimal(text: &str) -> Result<rust_decimal::Decimal, ExcelError> {
+    text.trim()
+        .parse()
+        .map_err(|_| ExcelError::DataConvertError(format!("cannot parse `{text}` as Decimal")))
+}
+
 impl<T: FromCellValue> FromCellValue for Option<T> {
     fn from_cell_value(value: &CellValue) -> Result<Self, ExcelError> {
         match value.plain() {
@@ -621,6 +704,16 @@ impl ExcelRowMap {
             Some(cell) if !cell.is_empty() => Ok(Some(T::from_cell_value(cell)?)),
             _ => Ok(None),
         }
+    }
+
+    /// Formula text of a cell selected by header name (`Some("=SUM(A1:A2)")`).
+    pub fn formula(&self, header: &str) -> Option<&str> {
+        self.cell(header).and_then(CellValue::formula)
+    }
+
+    /// Formula text of a cell selected by column position.
+    pub fn formula_at(&self, index: usize) -> Option<&str> {
+        self.cells.get(index).and_then(CellValue::formula)
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&str, &CellValue)> {
@@ -731,6 +824,7 @@ impl Display for CellValue {
                 f.write_str(&date::format_serial(*serial, *kind))
             }
             CellValue::Rich(rich) => write!(f, "{}", rich.value),
+            CellValue::Formula { value, .. } => write!(f, "{value}"),
         }
     }
 }

@@ -954,6 +954,11 @@ fn fill_vertical(
         let base = state.start_row;
         let generated = build_vertical_rows(&state.template_rows, items, prefix, config, base);
         let delta = generated_count - height;
+        if delta > 0 {
+            // Rows after the template block move down by `delta`: shift merged ranges, filters,
+            // validation ranges and formula references that point into the moved region.
+            shift_sheet_references(model, base + height, delta);
+        }
 
         let mut below = model.rows.split_off(&base);
         for row_index in base..base + height {
@@ -974,6 +979,9 @@ fn fill_vertical(
     } else {
         let base = state.next_row;
         let generated = build_vertical_rows(&state.template_rows, items, prefix, config, base);
+        if generated_count > 0 {
+            shift_sheet_references(model, base, generated_count);
+        }
         let below = model.rows.split_off(&base);
         for (row_index, row) in below {
             model.rows.insert(row_index + generated_count, row);
@@ -1091,6 +1099,36 @@ fn set_cell_value(cell: &mut Cell, value: &CellValue, auto_style: bool) {
         }
         CellValue::DateTime { serial, .. } => {
             cell.inner = format!("<v>{}</v>", format_number(*serial));
+            cell.text = None;
+        }
+        CellValue::Formula { formula, value } => {
+            let expression = formula.strip_prefix('=').unwrap_or(formula);
+            remove_attr(&mut cell.attrs, "t");
+            let cached = match value.plain() {
+                CellValue::Empty => String::new(),
+                CellValue::String(text) => {
+                    set_attr(&mut cell.attrs, "t", "str");
+                    format!("<v>{}</v>", escape_xml(text))
+                }
+                CellValue::Number(number) if number.is_finite() => {
+                    format!("<v>{}</v>", format_number(*number))
+                }
+                CellValue::Number(number) => {
+                    set_attr(&mut cell.attrs, "t", "str");
+                    format!("<v>{}</v>", escape_xml(&number.to_string()))
+                }
+                CellValue::Bool(flag) => {
+                    set_attr(&mut cell.attrs, "t", "b");
+                    format!("<v>{}</v>", if *flag { 1 } else { 0 })
+                }
+                CellValue::DateTime { serial, .. } => {
+                    format!("<v>{}</v>", format_number(*serial))
+                }
+                CellValue::Rich(_) | CellValue::Formula { .. } => {
+                    unreachable!("plain() unwraps rich and formula cells")
+                }
+            };
+            cell.inner = format!("<f>{}</f>{}", escape_xml(expression), cached);
             cell.text = None;
         }
         CellValue::Rich(_) => unreachable!("unwrapped above"),
@@ -1449,4 +1487,378 @@ fn update_dimension(prefix: &mut String, rows: &BTreeMap<u32, Row>) {
         _ => "A1".to_owned(),
     };
     prefix.replace_range(value_start..value_end, &reference);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Row shift reference maintenance
+// ---------------------------------------------------------------------------------------------
+
+/// Shift merged ranges, filter/validation ranges and formula references after `delta` rows are
+/// inserted at zero-based row `first_row` (all rows `>= first_row` moved down by `delta`).
+fn shift_sheet_references(model: &mut SheetModel, first_row: u32, delta: u32) {
+    if delta == 0 {
+        return;
+    }
+    model.prefix = shift_range_refs_in_xml(&model.prefix, first_row, delta);
+    model.suffix = shift_range_refs_in_xml(&model.suffix, first_row, delta);
+    for row in model.rows.values_mut() {
+        for cell in &mut row.cells {
+            if cell.inner.contains("<f") {
+                cell.inner = shift_formulas_in_inner(&cell.inner, first_row, delta);
+            }
+        }
+    }
+}
+
+/// Rewrite `ref` / `sqref` attributes of sheet level elements (`mergeCell`, `conditionalFormatting`,
+/// `dataValidation`, `hyperlink`, `autoFilter`, ...) whose rows fall at or after `first_row`.
+fn shift_range_refs_in_xml(xml: &str, first_row: u32, delta: u32) -> String {
+    let mut out = String::with_capacity(xml.len() + 32);
+    let mut rest = xml;
+    while let Some(lt) = rest.find('<') {
+        out.push_str(&rest[..lt]);
+        let after = &rest[lt..];
+        if let Some(end) = special_markup_len(after) {
+            out.push_str(&after[..end]);
+            rest = &after[end..];
+            continue;
+        }
+        let Some(tag_end) = find_tag_end(after) else {
+            out.push_str(after);
+            rest = "";
+            break;
+        };
+        let tag = &after[..tag_end];
+        if !tag.starts_with("</") && !tag.starts_with("<!") && !tag.starts_with("<?") {
+            let content = &tag[1..];
+            let name_len = content
+                .find(|c: char| c.is_whitespace() || c == '/' || c == '>')
+                .unwrap_or(content.len());
+            let local = local_name(&content[..name_len]);
+            let attr = match local {
+                "mergeCell" | "hyperlink" | "autoFilter" => Some("ref"),
+                "conditionalFormatting" | "dataValidation" | "protectedRange" | "ignoredError" => {
+                    Some("sqref")
+                }
+                _ => None,
+            };
+            match attr {
+                Some(attr) => out.push_str(&rewrite_attr_value(tag, attr, |value| {
+                    shift_ref_list(value, first_row, delta)
+                })),
+                None => out.push_str(tag),
+            }
+        } else {
+            out.push_str(tag);
+        }
+        rest = &after[tag_end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Length of a comment / CDATA / processing instruction block starting at `s`.
+fn special_markup_len(s: &str) -> Option<usize> {
+    if s.starts_with("<!--") {
+        return s.find("-->").map(|end| end + 3);
+    }
+    if s.starts_with("<![CDATA[") {
+        return s.find("]]>").map(|end| end + 3);
+    }
+    if s.starts_with("<?") {
+        return s.find("?>").map(|end| end + 2);
+    }
+    if s.starts_with("<!") {
+        return find_tag_end(s);
+    }
+    None
+}
+
+/// Find the closing `>` of a tag, ignoring `>` inside quoted attribute values.
+fn find_tag_end(s: &str) -> Option<usize> {
+    let mut quote: Option<u8> = None;
+    for (index, byte) in s.bytes().enumerate() {
+        match quote {
+            Some(active) if byte == active => quote = None,
+            Some(_) => {}
+            None if byte == b'"' || byte == b'\'' => quote = Some(byte),
+            None if byte == b'>' => return Some(index + 1),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Replace the value of `attr_name="..."` inside a single start/empty tag.
+fn rewrite_attr_value(tag: &str, attr_name: &str, map: impl Fn(&str) -> String) -> String {
+    let needle = format!("{attr_name}=\"");
+    let mut out = String::with_capacity(tag.len() + 16);
+    let mut rest = tag;
+    while let Some(pos) = rest.find(&needle) {
+        let boundary = rest[..pos]
+            .chars()
+            .next_back()
+            .is_some_and(|ch| ch.is_whitespace());
+        if !boundary {
+            let end = pos + needle.len();
+            out.push_str(&rest[..end]);
+            rest = &rest[end..];
+            continue;
+        }
+        out.push_str(&rest[..pos + needle.len()]);
+        let after = &rest[pos + needle.len()..];
+        match after.find('"') {
+            Some(end) => {
+                out.push_str(&map(&after[..end]));
+                out.push('"');
+                rest = &after[end + 1..];
+            }
+            None => {
+                out.push_str(after);
+                rest = "";
+                break;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn shift_ref_list(value: &str, first_row: u32, delta: u32) -> String {
+    let parts: Vec<String> = value
+        .split_whitespace()
+        .map(|token| {
+            if token.contains('!') {
+                return token.to_owned();
+            }
+            match token.split_once(':') {
+                Some((start, end)) => format!(
+                    "{}:{}",
+                    shift_a1_endpoint(start, first_row, delta),
+                    shift_a1_endpoint(end, first_row, delta)
+                ),
+                None => shift_a1_endpoint(token, first_row, delta),
+            }
+        })
+        .collect();
+    if parts.is_empty() {
+        value.to_owned()
+    } else {
+        parts.join(" ")
+    }
+}
+
+fn shift_a1_endpoint(text: &str, first_row: u32, delta: u32) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut index = 0;
+    let mut prefix = String::new();
+    if chars.first() == Some(&'$') {
+        prefix.push('$');
+        index += 1;
+    }
+    let letters_start = index;
+    while index < chars.len() && chars[index].is_ascii_alphabetic() {
+        index += 1;
+    }
+    if index == letters_start {
+        return text.to_owned();
+    }
+    prefix.extend(&chars[letters_start..index]);
+    if chars.get(index) == Some(&'$') {
+        prefix.push('$');
+        index += 1;
+    }
+    let digits_start = index;
+    while index < chars.len() && chars[index].is_ascii_digit() {
+        index += 1;
+    }
+    if index == digits_start || index != chars.len() {
+        return text.to_owned();
+    }
+    let Ok(row) = chars[digits_start..index]
+        .iter()
+        .collect::<String>()
+        .parse::<u32>()
+    else {
+        return text.to_owned();
+    };
+    if row == 0 {
+        return text.to_owned();
+    }
+    let new_row = if row - 1 >= first_row {
+        row.saturating_add(delta)
+    } else {
+        row
+    };
+    format!("{prefix}{new_row}")
+}
+
+/// Shift references inside every `<f>` formula element contained in a cell's raw XML.
+fn shift_formulas_in_inner(inner: &str, first_row: u32, delta: u32) -> String {
+    let mut out = String::with_capacity(inner.len() + 16);
+    let mut pos = 0;
+    while let Some(rel) = inner[pos..].find("<f") {
+        let start = pos + rel;
+        let after_name = &inner[start + 2..];
+        let tag_like = after_name.starts_with('>')
+            || after_name.starts_with('/')
+            || after_name.starts_with(|ch: char| ch.is_whitespace());
+        if !tag_like {
+            out.push_str(&inner[pos..start + 2]);
+            pos = start + 2;
+            continue;
+        }
+        let Some(open_end_rel) = inner[start..].find('>') else {
+            break;
+        };
+        let open_end = start + open_end_rel + 1;
+        let open_tag = &inner[start..open_end];
+        out.push_str(&inner[pos..open_end]);
+        if open_tag.ends_with("/>") {
+            pos = open_end;
+            continue;
+        }
+        let Some(close_rel) = inner[open_end..].find("</f>") else {
+            pos = open_end;
+            continue;
+        };
+        let close_start = open_end + close_rel;
+        let content = &inner[open_end..close_start];
+        out.push_str(&shift_formula_text(content, first_row, delta));
+        out.push_str("</f>");
+        pos = close_start + 4;
+    }
+    out.push_str(&inner[pos..]);
+    out
+}
+
+/// Shift A1 references in formula text whose row is at or after `first_row`.
+///
+/// String literals and quoted sheet names are skipped; function names such as `LOG10(` and
+/// identifiers are left untouched. Absolute/mixed `$` markers are preserved.
+fn shift_formula_text(formula: &str, first_row: u32, delta: u32) -> String {
+    let chars: Vec<char> = formula.chars().collect();
+    let mut out = String::with_capacity(formula.len() + 16);
+    let mut index = 0;
+    while index < chars.len() {
+        let ch = chars[index];
+        if ch == '"' {
+            out.push(ch);
+            index += 1;
+            while index < chars.len() {
+                let current = chars[index];
+                out.push(current);
+                index += 1;
+                if current == '"' {
+                    if chars.get(index) == Some(&'"') {
+                        out.push('"');
+                        index += 1;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        if ch == '\'' {
+            out.push(ch);
+            index += 1;
+            while index < chars.len() {
+                let current = chars[index];
+                out.push(current);
+                index += 1;
+                if current == '\'' {
+                    if chars.get(index) == Some(&'\'') {
+                        out.push('\'');
+                        index += 1;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        if (ch == '$' || ch.is_ascii_alphabetic()) && ref_start_boundary(&chars, index) {
+            if let Some((end, text)) = parse_formula_ref(&chars, index, first_row, delta) {
+                out.push_str(&text);
+                index = end;
+                continue;
+            }
+        }
+        out.push(ch);
+        index += 1;
+    }
+    out
+}
+
+fn ref_start_boundary(chars: &[char], index: usize) -> bool {
+    match index.checked_sub(1).and_then(|prev| chars.get(prev)) {
+        Some(prev) => !(prev.is_ascii_alphanumeric() || matches!(prev, '_' | '.' | '$')),
+        None => true,
+    }
+}
+
+/// Parse an A1 reference starting at `start`; returns the end index and shifted text when it is
+/// a valid reference.
+fn parse_formula_ref(
+    chars: &[char],
+    start: usize,
+    first_row: u32,
+    delta: u32,
+) -> Option<(usize, String)> {
+    let mut index = start;
+    let mut prefix = String::new();
+    if chars.get(index) == Some(&'$') {
+        prefix.push('$');
+        index += 1;
+    }
+    let letters_start = index;
+    while index < chars.len() && chars[index].is_ascii_alphabetic() {
+        index += 1;
+    }
+    let letter_count = index - letters_start;
+    if letter_count == 0 || letter_count > 3 {
+        return None;
+    }
+    let mut column: u32 = 0;
+    for ch in &chars[letters_start..index] {
+        column = column
+            .checked_mul(26)?
+            .checked_add((ch.to_ascii_uppercase() as u32) - ('A' as u32) + 1)?;
+    }
+    if column == 0 || column > 16_384 {
+        return None;
+    }
+    prefix.extend(&chars[letters_start..index]);
+    if chars.get(index) == Some(&'$') {
+        prefix.push('$');
+        index += 1;
+    }
+    let digits_start = index;
+    while index < chars.len() && chars[index].is_ascii_digit() {
+        index += 1;
+    }
+    if index == digits_start {
+        return None;
+    }
+    if let Some(next) = chars.get(index) {
+        if next.is_ascii_alphanumeric() || matches!(next, '_' | '.' | '!' | '(') {
+            return None;
+        }
+    }
+    let row_text: String = chars[digits_start..index].iter().collect();
+    let row: u64 = row_text.parse().ok()?;
+    if row == 0 || row > 1_048_576 {
+        return None;
+    }
+    let original: String = chars[start..index].iter().collect();
+    if (row - 1) as u32 >= first_row {
+        let new_row = row.checked_add(delta as u64)?;
+        if new_row > 1_048_576 {
+            return Some((index, original));
+        }
+        Some((index, format!("{prefix}{new_row}")))
+    } else {
+        Some((index, original))
+    }
 }

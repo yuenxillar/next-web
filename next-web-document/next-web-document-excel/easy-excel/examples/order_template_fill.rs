@@ -75,8 +75,7 @@ struct OrderLine {
     amount: f64,
 }
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../target/tmp/order-demo");
     std::fs::create_dir_all(&out_dir)?;
     let template_path = out_dir.join("order_template.xlsx");
@@ -103,9 +102,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             amount: "{total}".into(),
         },
     ];
-    let mut writer = EasyExcel::write_with_path(&template_path)
-        .await?
-        .build()?;
+    let mut writer = EasyExcel::write_with_path(&template_path)?.build()?;
     writer.write_data(&template_rows, WriteSheet::default())?;
     writer.finish()?;
     println!("template -> {}", template_path.display());
@@ -135,8 +132,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let total: f64 = lines.iter().map(|line| line.amount).sum();
 
     // 3) Fill the template: list rows first (summary row shifts down), then the total variable.
-    let mut writer = EasyExcel::write_with_path(&filled_path)
-        .await?
+    let mut writer = EasyExcel::write_with_path(&filled_path)?
         .with_template(&template_path)
         .build()?;
     writer.fill_list(&lines, FillConfig::default())?;
@@ -152,7 +148,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .path(&filled_path)
         .head_row_number(2) // two header rows (order info / product details)
         .sheet()?
-        .do_read_sync()?;
+        .do_read()?;
 
     println!("\n{:<16} {:<20} {:<26} {:>4} {:>10} {:>12}", "订单号", "客户", "商品", "数量", "单价", "金额");
     println!("{}", "-".repeat(96));

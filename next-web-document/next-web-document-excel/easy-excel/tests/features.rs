@@ -71,8 +71,8 @@ struct DateTimeAsText {
     text_date: String,
 }
 
-#[tokio::test]
-async fn date_time_types_roundtrip() {
+#[test]
+fn date_time_types_roundtrip() {
     let path = temp_file("dates", "xlsx");
     let rows = vec![
         DateTimeRow {
@@ -110,7 +110,6 @@ async fn date_time_types_roundtrip() {
     ];
 
     let mut writer = EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .streaming(true)
         .build()
@@ -123,7 +122,7 @@ async fn date_time_types_roundtrip() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(read, rows);
 
@@ -133,7 +132,7 @@ async fn date_time_types_roundtrip() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(as_text[0].date, "2024-01-15");
     assert_eq!(as_text[0].time, "09:30:15");
@@ -223,13 +222,12 @@ fn styled_rows() -> Vec<StyledRow> {
     ]
 }
 
-#[tokio::test]
-async fn styles_freeze_and_loop_merge_xml() {
+#[test]
+fn styles_freeze_and_loop_merge_xml() {
     for streaming in [false, true] {
         let path = temp_file(if streaming { "styled_s" } else { "styled" }, "xlsx");
         let rows = styled_rows();
         let mut writer = EasyExcel::write_with_path(&path)
-            .await
             .unwrap()
             .streaming(streaming)
             .build()
@@ -261,7 +259,7 @@ async fn styles_freeze_and_loop_merge_xml() {
             .path(&path)
             .sheet()
             .unwrap()
-            .do_read_sync()
+            .do_read()
             .unwrap();
         assert_eq!(read.len(), 4);
         assert_eq!(read[0].group, "G1");
@@ -282,8 +280,8 @@ struct AbsoluteMergeRow {
     third: String,
 }
 
-#[tokio::test]
-async fn absolute_merge_xml() {
+#[test]
+fn absolute_merge_xml() {
     for streaming in [false, true] {
         let path = temp_file(if streaming { "absmerge_s" } else { "absmerge" }, "xlsx");
         let rows = vec![
@@ -299,7 +297,6 @@ async fn absolute_merge_xml() {
             },
         ];
         let mut writer = EasyExcel::write_with_path(&path)
-            .await
             .unwrap()
             .streaming(streaming)
             .build()
@@ -314,7 +311,7 @@ async fn absolute_merge_xml() {
             .path(&path)
             .sheet()
             .unwrap()
-            .do_read_sync()
+            .do_read()
             .unwrap();
         assert_eq!(read.len(), 2);
         assert_eq!(read[0].third, "c1");
@@ -344,8 +341,8 @@ struct RichRow {
     picture: WriteCellData<String>,
 }
 
-#[tokio::test]
-async fn formula_hyperlink_note_and_image() {
+#[test]
+fn formula_hyperlink_note_and_image() {
     let path = temp_file("rich", "xlsx");
     let rows = vec![RichRow {
         name: WriteCellData::new("张三".to_owned()).set_note("班长（备注）"),
@@ -354,7 +351,6 @@ async fn formula_hyperlink_note_and_image() {
         picture: WriteCellData::empty().set_image(ImageData::from_bytes(TINY_PNG.to_vec())),
     }];
     let mut writer = EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .build()
         .unwrap();
@@ -390,7 +386,7 @@ async fn formula_hyperlink_note_and_image() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(read.len(), 1);
     assert_eq!(read[0].name.value.as_deref(), Some("张三"));
@@ -414,8 +410,8 @@ struct CsvRow {
     date: NaiveDate,
 }
 
-#[tokio::test]
-async fn csv_write_and_read_back() {
+#[test]
+fn csv_write_and_read_back() {
     let path = temp_file("csv_out", "csv");
     let rows = vec![
         CsvRow {
@@ -434,7 +430,6 @@ async fn csv_write_and_read_back() {
 
     // CSV selected automatically from the `.csv` extension.
     let mut writer = EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .build()
         .unwrap();
@@ -450,7 +445,7 @@ async fn csv_write_and_read_back() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(read, rows);
 
@@ -466,8 +461,8 @@ async fn csv_write_and_read_back() {
     assert!(text.contains("李四,5,,2024-05-02"));
 }
 
-#[tokio::test]
-async fn csv_write_dynamic_rows() {
+#[test]
+fn csv_write_dynamic_rows() {
     let path = temp_file("csv_dynamic", "csv");
     let mut first = easy_excel::ExcelRowMap::new();
     first.insert("编号", 1i64);
@@ -477,7 +472,6 @@ async fn csv_write_dynamic_rows() {
     second.insert("姓名", "赵六");
 
     let mut writer = EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .excel_type(ExcelType::Csv)
         .build()
@@ -523,8 +517,8 @@ struct InvoiceRow {
     amount: Money,
 }
 
-#[tokio::test]
-async fn custom_converter_roundtrip() {
+#[test]
+fn custom_converter_roundtrip() {
     let path = temp_file("converter", "xlsx");
     let rows = vec![
         InvoiceRow {
@@ -537,7 +531,6 @@ async fn custom_converter_roundtrip() {
         },
     ];
     let mut writer = EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .build()
         .unwrap();
@@ -553,7 +546,7 @@ async fn custom_converter_roundtrip() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(read, rows);
 }

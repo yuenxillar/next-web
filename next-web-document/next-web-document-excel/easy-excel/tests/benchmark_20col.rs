@@ -381,7 +381,7 @@ fn benchmark_dataset(file_name: &str, rows_count: usize) {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(checked.len(), rows_count);
     assert_eq!(checked[0].id, 1);
@@ -419,7 +419,7 @@ fn benchmark_dataset(file_name: &str, rows_count: usize) {
             rows: 0,
             checksum: 0,
         });
-        builder.sheet().unwrap().do_read().unwrap();
+        builder.sheet().unwrap().do_read_with_listener().unwrap();
     });
 
     println!(

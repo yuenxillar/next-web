@@ -4,17 +4,18 @@
 
 一个 Rust 的 Excel 读写工具箱，API 风格参考 [Alibaba EasyExcel](https://github.com/alibaba/easyexcel)（链式写法 + 注解式行映射）：
 
-- **写**：基于 [`rust_xlsxwriter`](https://crates.io/crates/rust_xlsxwriter) 输出 `.xlsx`，支持 streaming 逐行写出到任意 `Write + Send`（可直接接 HTTP 响应流）
+- **写**：基于 [`rust_xlsxwriter`](https://crates.io/crates/rust_xlsxwriter) 输出 `.xlsx`，支持 streaming 逐行写出到任意 `Write + Send`（可直接接 HTTP 响应流）；`.xls`（BIFF8）通过可选 feature `xls` 启用 `easyexcel-xls` 写出；`.csv` 支持编码与格式配置
 - **读**：`.xlsx` 使用自带的流式解析器（`zip` + `quick-xml`）逐行读取，不会整表载入内存；`.xls` 通过 [`calamine`](https://crates.io/crates/calamine) 读取；`.csv` 逐条流式读取
 - **范围读取**：`start_row` / `num_rows` / `head_row_number` 控制读取区间与表头，超出范围的行不会分配内存
 - **行映射**：`#[derive(ExcelRow)]` + EasyExcel 风格属性（`#[excel_property]`、`#[excel_ignore]`、`#[column_width]` ...），不依赖 serde
 - **动态行**：不定义结构体时用 `ExcelRowMap` 按表头读写
-- **样式与布局**：`#[head_style]` / `#[content_style]`（字体、颜色、填充、边框、对齐、换行）、`#[freeze_pane]`、`#[once_absolute_merge]`、`#[content_loop_merge]`
-- **富单元格**：`WriteCellData<T>` 支持公式、超链接、批注、图片
+- **样式与布局**：结构体级与字段级 `#[head_style]` / `#[content_style]`（字体、颜色、填充、边框、对齐、换行）、`#[freeze_pane]`、`#[once_absolute_merge]`、`#[content_loop_merge]`
+- **Sheet 选项**：`WriteSheet::autofilter`、`conditional_format`、`data_validation`（在写数据前应用，streaming 模式同样可用）
+- **富单元格与公式**：`WriteCellData<T>` 支持公式、超链接、批注、图片；读取时公式文本回填到 `CellValue::Formula` / `ExcelRowMap::formula` / `WriteCellData.formula`
 - **日期时间**：`chrono` 的 `NaiveDate` / `NaiveTime` / `NaiveDateTime` / `DateTime<Utc>` 与 Excel 日期序列号互转（读取时解析 `styles.xml` 识别日期样式）
-- **转换器**：`#[excel_property(converter = ...)]` 自定义 `ExcelConverter<T>`
-- **CSV 写入**：按行流式写出 `.csv`（也可写 xlsx 之外的唯一格式）
-- **模板填充（fill）**：打开已有 `.xlsx` 模板，替换 `{变量}` 占位符并展开 `{.字段}` / `{前缀.字段}` 列表 placeholder，保留模板样式与其它部分
+- **转换器**：`#[excel_property(converter = ...)]` 自定义 `ExcelConverter<T>`；内置 `rust_decimal::Decimal` 转换（与 `rust_xlsxwriter` 自身的 `rust_decimal` 支持一致）
+- **CSV**：读写 `.csv`，支持 `charset(...)`（GBK、gb18030、UTF-16 读等）、BOM 与 `CsvFormat`（分隔符、引号、转义、记录分隔符、引号策略）
+- **模板填充（fill）**：打开已有 `.xlsx` 模板，替换 `{变量}` 占位符并展开 `{.字段}` / `{前缀.字段}` 列表 placeholder，保留模板样式与其它部分；列表下移行时同步平移合并区域与公式引用
 
 > 当前版本：`0.1.0`（开发中，接口仍可能调整）
 
@@ -32,13 +33,16 @@ easy-excel/
 │   ├── date.rs       # chrono 日期类型 ↔ Excel 日期序列号、日期格式识别
 │   ├── style.rs      # ExcelStyle / MergeRegion / BorderStyle / 对齐枚举
 │   ├── cell_data.rs  # WriteCellData / HyperlinkData / ImageData（公式/超链接/批注/图片）
+│   ├── csv_format.rs # CSV 编码转码 + CsvFormat / CsvQuoteStyle
+│   ├── sheet_options.rs # 自动筛选 / 条件格式 / 数据验证配置
 │   ├── template.rs   # 模板填充（fill）：读取模板、替换变量、展开列表、回写 xlsx
-│   ├── write/        # 写路径：builder / writer（含 streaming 模式）/ sheet 配置
+│   ├── write/        # 写路径：builder / writer（xlsx、xls、csv）/ sheet 配置
 │   └── read/         # 读路径：builder / 流式 xlsx 解析器 / reader
 └── tests/
     ├── roundtrip.rs     # 集成测试（常规功能）
     ├── features.rs      # 日期、样式、合并、冻结、富单元格、转换器、CSV 写入测试
     ├── template.rs      # 模板填充测试（变量、列表、方向、样式、重复填充）
+    ├── requirements.rs  # 功能补齐测试：Decimal、CSV 编码/格式、字段级样式、公式读取、sheet 选项、模板平移、xls 写出
     ├── large_file.rs    # 百万行性能/内存基准（#[ignore]，默认不跑）
     └── benchmark_20col.rs # 20 列 × 1 万/10 万行基准，对齐 Fesod 口径（#[ignore]）
 ```
@@ -59,14 +63,22 @@ next-web-easy-excel = "0.1.0"
 Cargo 包名为 `next-web-easy-excel`，库（lib）名为 `easy_excel`，所以代码里的 `use easy_excel::...`
 保持不变；`next-web-document-excel` 是薄门面包，以同样的库名重新导出同一套 API。
 
-默认开启 `async` feature：`EasyExcel::write_with_path` / `read_with_path*` 是 `async fn`。
-如果不需要 async 版本，关闭默认 feature 即得到同名的同步方法：
+### Feature
+
+默认构建不带任何可选依赖，目前只有一个可选 feature：
+
+| Feature | 默认 | 作用 |
+|---|---|---|
+| `xls` | 关闭 | 通过 `easyexcel-xls` / `easyexcel-model` 支持 `.xls`（BIFF8）**写出**（会引入这套依赖树） |
 
 ```toml
-next-web-easy-excel = { version = "0.1.0", default-features = false }
+next-web-easy-excel = { version = "0.1.0", features = ["xls"] }
 ```
 
-> 注意：启用 `async` 只是提供了 `async` 形式的入口，底层读写本身是同步阻塞的（写文件、读文件、解析都在调用线程完成）。在 Web 服务器里请放到 `tokio::task::spawn_blocking` 中执行，详见[与 Web 服务器适配](#与-web-服务器适配)。
+`.xls` 读取（经 `calamine`）始终可用，不需要该 feature。未启用 `xls` 时写 `.xls`（`.xls` 路径或
+`ExcelType::Xls`）会返回 `ExcelError::Unsupported`，错误信息里会提示需要开启的 feature。
+
+所有 API 都是同步阻塞的。在 async 运行时（tokio、async-std 等）中请把读写操作放进 `tokio::task::spawn_blocking`（或对应运行时的阻塞线程池），详见[与 Web 服务器适配](#与-web-服务器适配)。
 
 ## 写入
 
@@ -102,16 +114,6 @@ let users = vec![
     },
 ];
 
-// async 版本（默认 feature）
-EasyExcel::write_with_path("users.xlsx")
-    .await?
-    .sheet_with_name("用户")?
-    .do_write(&users)?;
-```
-
-同步版本（`default-features = false`）：
-
-```rust
 EasyExcel::write_with_path("users.xlsx")?
     .sheet_with_name("用户")?
     .do_write(&users)?;
@@ -122,7 +124,7 @@ EasyExcel::write_with_path("users.xlsx")?
 ### 2. 多个 sheet / 多次追加
 
 ```rust
-let mut writer = EasyExcel::write_with_path("multi.xlsx").await?.build()?;
+let mut writer = EasyExcel::write_with_path("multi.xlsx")?.build()?;
 
 let mut sheet_a = WriteSheet::default();
 sheet_a.set_sheet_name("A");
@@ -160,8 +162,7 @@ writer.finish()?;
 开启 `.streaming(true)` 后使用 `rust_xlsxwriter` 的 streaming 模式：每一行数据直接写入目标流，不在内存里攒整本工作簿，也不使用临时文件：
 
 ```rust
-let mut writer = EasyExcel::write_with_path("big.xlsx")
-    .await?
+let mut writer = EasyExcel::write_with_path("big.xlsx")?
     .streaming(true)
     .build()?;
 
@@ -199,7 +200,7 @@ for i in 0..3 {
     rows.push(row);
 }
 
-EasyExcel::write_with_path("dynamic.xlsx").await?
+EasyExcel::write_with_path("dynamic.xlsx")?
     .sheet()?
     .do_write(&rows)?;
 ```
@@ -226,8 +227,7 @@ EasyExcel::write_with_path("dynamic.xlsx").await?
 //   A3: {.name}  B3: {.qty}
 //   A4: 合计  B4: 100
 
-let mut writer = EasyExcel::write_with_path("orders.xlsx")
-    .await?
+let mut writer = EasyExcel::write_with_path("orders.xlsx")?
     .with_template("order_template.xlsx")   // 也可用 .with_template_bytes(bytes)
     .build()?;
 
@@ -269,9 +269,116 @@ writer.finish()?; // 把修改后的模板写成 xlsx
 - **缺失变量**：变量在 `ExcelRowMap` 中不存在时，单元格写成空（`fill_variables` 单占位符单元格会清空值）。
 - **类型**：数值、布尔、日期等 `CellValue` 会按原始类型写入；字符串使用 inline string 写入（不新增 `sharedStrings` 条目，模板原有的 `sharedStrings` 不变）。占位符单元格原来的公式 / 批注会被新值覆盖。
 - **目标文件**：输出始终是 xlsx（模板必须是 xlsx；与 `.csv` / `.xls` 同时使用会报错）。支持写文件、`Write + Send`、内存 buffer（`finish_to_bytes`）。
-- **重算**：本库只改写单元格值与行号，不调整模板中引用了被下移行的公式，也不移动合并区域 / 条件格式 / 数据验证区域的坐标；模板中列表区域下方的合并单元格需要在模板设计时避开或手工处理。
+- **引用平移**：行下移时，落在下移区间的 `<mergeCell>`、`conditionalFormatting` / `dataValidation` 的 `sqref`、`hyperlink` / `autoFilter` 的 `ref`，以及 `<f>` 公式中指向被下移行的 A1 引用会按相同偏移平移（保留 `$` 绝对引用；跳过字符串字面量、带引号的 sheet 名与函数名）。生成行里的公式按模板原样复制，需要逐行变化时请在模板公式中自行处理或填充为值。
 - **只改写目标 sheet**：按 `WriteSheet`（默认第一个 sheet，可用 `write_sheet` 的 `sheet_no` / `sheet_name` 选择）；模板中其它 zip 部件按原字节复制。
 - 模板必须使用标准默认命名空间（`<worksheet xmlns="...spreadsheetml...">`、`<sheetData>`），即 Excel / WPS / 本库 / POI 生成的常规 xlsx。
+
+### 7. Sheet 选项（自动筛选、条件格式、数据验证）
+
+`WriteSheet` 上提供声明式配置，对应 Fesod 的 `WriteHandler` 使用场景；配置在 sheet 开始写表头/数据之前应用，因此在 streaming 模式下也可用：
+
+```rust
+use easy_excel::{
+    ComparisonOperator, ConditionalFormatRule, ConditionalFormatSpec, DataValidationRuleSpec,
+    DataValidationSpec, ExcelStyle, TextOperator,
+};
+
+let highlight = ExcelStyle {
+    bold: Some(true),
+    background_color: Some(0xFFC7CE),
+    ..Default::default()
+};
+
+let sheet = WriteSheet::default()
+    .autofilter("A1:D100")
+    .conditional_format(ConditionalFormatSpec::new(
+        "B2:B100",
+        ConditionalFormatRule::CellValue {
+            operator: ComparisonOperator::GreaterThan,
+            value: 80.0,
+            second: None,
+        },
+        highlight.clone(),
+    ))
+    .conditional_format(ConditionalFormatSpec::new(
+        "C2:C100",
+        ConditionalFormatRule::Text {
+            operator: TextOperator::Contains,
+            text: "urgent".to_owned(),
+        },
+        highlight,
+    ))
+    .data_validation(
+        DataValidationSpec::new("D2:D100", DataValidationRuleSpec::list(["启用", "停用"]))
+            .input_title("状态")
+            .input_message("请选择启用或停用")
+            .error_title("状态无效")
+            .error_message("只能填写 启用/停用"),
+    );
+
+writer.write_data(&rows, sheet)?;
+```
+
+- **条件格式规则**：`CellValue`（`ComparisonOperator`，`Between` / `NotBetween` 需给 `second`）、`Formula("=LEN(C2)>3")`、`Text`（`Contains` / `NotContains` / `BeginsWith` / `EndsWith`）、`Duplicate { unique }`；可选 `.stop_if_true(true)`。
+- **数据验证规则**：`list([...])`、`ListFormula("=$A$1:$A$5")`、`Whole` / `Decimal` / `TextLength`（配合比较操作符）、`Custom("=...")`、`Any`；可链式设置 `.error_style(DataValidationErrorStyle::Warning)`、`.error_title`、`.error_message`、`.input_title`、`.input_message`、`.ignore_blank`、`.show_dropdown`、`.show_error_message`。
+- 范围写显式 A1 区域（`"A1"` 或 `"A1:D100"`，可带 `$`）；非法范围或缺少上下界返回 `ExcelError::GenerateError`。
+- `.xls` 与 `.csv` 输出不支持这些选项，会返回 `ExcelError::Unsupported`。
+
+### 8. CSV 编码与格式
+
+`charset(...)` 与 `csv_format(CsvFormat)` 在 `ExcelReaderBuilder` 和 `ExcelWriterBuilder` 上都可用：
+
+```rust
+let format = CsvFormat::default()
+    .delimiter(b';')
+    .quote(b'"')
+    .quote_style(CsvQuoteStyle::All)
+    .record_separator("\r\n")
+    .with_bom(true);
+
+// 写出 GBK 编码、带 BOM、分号分隔的 CSV
+let mut writer = EasyExcel::write_with_path("out.csv")?
+    .charset("GBK")
+    .csv_format(format.clone())
+    .build()?;
+writer.write_data(&rows, WriteSheet::default())?;
+writer.finish()?;
+
+// 按同样的编码/格式读回
+let rows: Vec<Row> = ExcelReaderBuilder::<Row>::new()
+    .path("out.csv")
+    .charset("GBK")
+    .csv_format(format)
+    .sheet()?
+    .do_read()?;
+```
+
+- 编码名使用 `encoding_rs` 标签（`gbk`、`gb18030`、`big5`、`shift_jis`、`euc-kr`、`windows-1252`、`utf-8` 等）。读取额外支持 `utf-16le` / `utf-16be`；写入不支持的编码（UTF-16）会返回 `ExcelError::GenerateError`。
+- 默认 UTF-8（不做转码）；`with_bom` 写出 UTF-8 BOM，读取时会自动跳过开头的 UTF-8 BOM。
+- `CsvFormat` 字段：`delimiter`、`quote`、`escape`（会关闭双引号转义）、`record_separator`（写出默认 `"\n"`，支持 `"\r\n"`、`"\r"`）、`quote_style`（`CsvQuoteStyle::Necessary` / `All` / `NonNumeric` / `None`）、`with_bom`。
+- 读取时默认自动识别 LF / CRLF / CR 换行，显式设置 `record_separator("\r")` 时只按 CR 切分；非法格式配置返回 `ExcelError::GenerateError`。
+
+### 9. `.xls` 写出（BIFF8）
+
+通过 `.xls` 扩展名或 `.excel_type(ExcelType::Xls)` 选择：
+
+```rust
+EasyExcel::write_with_path("out.xls")?
+    .sheet_with_name("数据")?
+    .do_write(&rows)?;
+
+let mut writer = EasyExcel::write()
+    .excel_type(ExcelType::Xls)
+    .build()?;
+writer.write_data(&rows, WriteSheet::default())?;
+let bytes = writer.finish_to_bytes()?; // 标准 BIFF8/OLE2 字节
+```
+
+`.xls` 支持：各类单元格值（字符串、数字、布尔、日期、带缓存值的公式）、多 sheet、结构体与动态行、字体、填充、边框、对齐、换行、数字格式、列宽、行高、冻结窗格、绝对合并与循环合并。后端为 `easyexcel-model` + `easyexcel-xls`（BIFF8），整表模型保存在内存中，在 `finish` 时一次序列化。
+
+写出 `.xls` 需要可选 feature `xls`（`features = ["xls"]`）；未启用时 `.xls` 输出返回 `ExcelError::Unsupported`。读取 `.xls` 不需要该 feature。
+
+限制：不支持 streaming（`streaming(true)` 会报错）；不支持模板填充；批注/图片/超链接返回 `ExcelError::Unsupported`；自动筛选/条件格式/数据验证仅支持 xlsx；BIFF8 不具备的样式（旋转、缩小字体填充）会被忽略。
 
 ## 读取
 
@@ -304,10 +411,9 @@ impl ReadListener<User> for UserListener {
     }
 }
 
-EasyExcel::read_with_path_head_and_listener::<User, _, _>("users.xlsx", UserListener::default())
-    .await?
+EasyExcel::read_with_path_head_and_listener::<User, _, _>("users.xlsx", UserListener::default())?
     .sheet_by_name("用户")?
-    .do_read()?;
+    .do_read_with_listener()?;
 ```
 
 - `invoke`：每读出一行调用一次；返回 `Err` 会中止读取
@@ -324,17 +430,16 @@ let users: Vec<User> = ExcelReaderBuilder::<User>::new()
     .path("users.xlsx")
     .sheet()
     .unwrap()
-    .do_read_sync()
+    .do_read()
     .unwrap();
 ```
 
 也可以直接不加类型读取为动态行 `ExcelRowMap`：
 
 ```rust
-let rows: Vec<ExcelRowMap> = EasyExcel::read_with_path("users.xlsx")
-    .await?
+let rows: Vec<ExcelRowMap> = EasyExcel::read_with_path("users.xlsx")?
     .sheet()?
-    .do_read_sync()?;
+    .do_read()?;
 ```
 
 ### 3. 读取选项
@@ -347,7 +452,7 @@ let rows: Vec<User> = ExcelReaderBuilder::<User>::new()
     .num_rows(100)           // 从 start_row 开始最多读多少行数据
     .ignore_empty_row(true)  // 跳过全空行（默认 true）
     .sheet_by_number(0)      // 按序号选 sheet
-    .do_read_sync()?;
+    .do_read()?;
 ```
 
 Builder 上还可以：
@@ -358,8 +463,8 @@ Builder 上还可以：
 - `.excel_type(ExcelType::Xlsx)`：手动指定格式（默认按文件头魔数自动识别）
 - `.path(P)` / `.file(File)` / `.seekable(R: Read + Seek)`：以可寻址方式流式读取，**不会把整个文件读入内存**
 - `.bytes(Vec<u8>)` / `.reader(R: Read)`：从内存字节或普通流读取（普通流不可回退，会被整体缓冲进内存后再解析）
-- `.register_read_listener(listener)`：注册 listener
-- `.do_read_all()` / `.do_read_all_sync()`：读取所有 sheet
+- `.register_read_listener(listener)`：注册 listener（由 `do_read_with_listener` 消费）
+- `.do_read_all()`：读取全部 sheet 并收集为 `Vec<T>`；`.do_read_all_with_listener()`：对全部 sheet 逐行回调已注册的 listener
 - `ExcelReader::read(&mut self, Vec<ReadSheet<T>>)` / `read_all()`：更底层的多 sheet 读取
 
 > 大文件（尤其是 Web 上传）请优先使用 `.path(...)`、`.file(...)` 或 `.seekable(...)`；非 seek 的 `.reader(...)` 会先把整个输入流读进 `Vec<u8>`，大文件可能 OOM。
@@ -394,8 +499,8 @@ let all = reader.take_results();
 | `@DateTimeFormat("yyyy-MM-dd")` | `#[date_time_format("yyyy-MM-dd")]`（字段） |
 | `@NumberFormat("0.00")` | `#[number_format("0.00")]`（字段） |
 | `@ExcelProperty(converter = MyConverter)` | `#[excel_property("金额", converter = MoneyConverter)]` |
-| `@HeadStyle` / `@HeadFontStyle` | `#[head_style(font = "Arial", font_size = 12, bold, font_color = "#FFFFFF", background = "#4472C4", border = "thin", border_color = "#000000", align = "center", vertical = "center", wrap)]` |
-| `@ContentStyle` / `@ContentFontStyle` | `#[content_style(font = "Calibri", italic, border_left = "thin", ...)]` |
+| `@HeadStyle` / `@HeadFontStyle` | `#[head_style(font = "Arial", font_size = 12, bold, font_color = "#FFFFFF", background = "#4472C4", border = "thin", border_color = "#000000", align = "center", vertical = "center", wrap)]`（结构体或字段）；`#[head_font_style(...)]` / `#[content_font_style(...)]` 为字体别名，合并进同一样式 |
+| `@ContentStyle` / `@ContentFontStyle` | `#[content_style(font = "Calibri", italic, border_left = "thin", ...)]`（结构体或字段） |
 | `@FreezePane(rowSplit = 1, colSplit = 0)` | `#[freeze_pane(row = 1, col = 0)]` |
 | `@OnceAbsoluteMerge(firstRowIndex = 0, lastRowIndex = 0, firstColumnIndex = 0, lastColumnIndex = 1)` | `#[once_absolute_merge(first_row = 0, last_row = 0, first_col = 0, last_col = 1)]` |
 | `@ContentLoopMerge(eachRow = 2, columnExtend = 0)` | `#[content_loop_merge(each_row = 2, column_extend = 0)]`（字段上） |
@@ -431,7 +536,7 @@ struct Row {
 - **`#[excel_ignore]`**：字段不写出；读取时用 `Default::default()` 填充。
 - **`#[column_width(20)]`**：写在结构体上作为所有列默认宽度，写在字段上覆盖该列宽度。
 - **`#[head_row_height(..)]` / `#[content_row_height(..)]`**：表头行 / 数据行行高（磅）。
-- **`#[head_style(...)]` / `#[content_style(...)]`**：表头 / 数据单元格样式。支持 `font`、`font_size`、`bold`、`italic`、`underline`、`font_color`、`background`、`border` / `border_left` / `border_right` / `border_top` / `border_bottom`、`border_color`、`align`（`left`/`center`/`right`/`fill`/`justify`/`distributed`）、`vertical`（`top`/`center`/`bottom`/`justify`/`distributed`）、`wrap`、`shrink`、`rotation`、`num_format`。颜色可写 `#RRGGBB`、`RRGGBB` 或 `black`/`white`/`red`/`green`/`blue`/`yellow`/`orange`/`gray`；边框写 `thin`/`medium`/`dashed`/`dotted`/`double`/`thick`/`hair`/`none` 等。
+- **`#[head_style(...)]` / `#[content_style(...)]`**：表头 / 数据单元格样式，可写在结构体（作用于所有列）或字段上（覆盖该列；字段属性优先，未设置属性沿用结构体级样式）。`#[head_font_style(...)]` / `#[content_font_style(...)]` 为别名（例如 `#[content_font_style(italic)]`）。支持 `font`、`font_size`、`bold`、`italic`、`underline`、`font_color`、`background`、`border` / `border_left` / `border_right` / `border_top` / `border_bottom`、`border_color`、`align`（`left`/`center`/`right`/`fill`/`justify`/`distributed`）、`vertical`（`top`/`center`/`bottom`/`justify`/`distributed`）、`wrap`、`shrink`、`rotation`、`num_format`。颜色可写 `#RRGGBB`、`RRGGBB` 或 `black`/`white`/`red`/`green`/`blue`/`yellow`/`orange`/`gray`；边框写 `thin`/`medium`/`dashed`/`dotted`/`double`/`thick`/`hair`/`none` 等。
 - **`#[freeze_pane(row = 1, col = 0)]`**：冻结窗格（冻结前 `row` 行、前 `col` 列）。
 - **`#[once_absolute_merge(first_row = .., last_row = .., first_col = .., last_col = ..)]`**：整个 sheet 只合并一次的区域（在表头/数据写入前合并，表头与数据仍写入左上角单元格）。
 - **`#[content_loop_merge(each_row = n, column_extend = m)]`**：字段级注解，每 `n` 行把该单元格纵向合并为一块，`column_extend` 还可向右扩展 `m` 列（合并区域只有左上角单元格保留值，被覆盖的单元格不再写出值）。
@@ -459,7 +564,7 @@ WriteCellData::new("示例站点".to_owned()).set_hyperlink("https://example.com
 WriteCellData::empty().set_image(ImageData::from_bytes(png_bytes))
 ```
 
-- `WriteCellData<T>` 也可以读回：读取时取单元格的值（`value: Option<T>`），批注/图片/超链接/公式这些附件只写不读（与 Fesod 的 `WriteCellData` 一致）。
+- `WriteCellData<T>` 也可以读回：读取时 `value` 为单元格值（公式取缓存结果），`formula` 为公式文本（`Some("=1+2")`）；批注、图片、超链接只写不读。
 - 超链接可以用 `HyperlinkData` 指定显示文本；图片支持 `ImageData::from_path` / `from_bytes`，可选 `set_width` / `set_height`。
 - 公式写入的是公式文本（`=1+2` / `SUM(A1:A3)`），单元格缓存值写 `WriteCellData` 里携带的 `value`（没有则写 0）。
 
@@ -516,12 +621,15 @@ impl ExcelConverter<Money> for MoneyConverter {
 | `bool` | 布尔 | 布尔、`0/1` 或 `"true"/"false"` |
 | `char` | 字符串 | 未实现 `FromCellValue`（读回用 `String`） |
 | `NaiveDate` / `NaiveTime` / `NaiveDateTime` / `DateTime<Utc>` | Excel 日期序列号 + 日期格式 | 从日期样式的单元格转换；文本日期尝试按常见格式解析 |
-| `WriteCellData<T>` | 值 + 批注 / 超链接 / 图片 / 公式 | 只读回值（`value: Option<T>`） |
+| `rust_decimal::Decimal` | 数字（经 `f64`，与 `rust_xlsxwriter` 一致） | 数字（按其十进制文本转换）或可解析文本；布尔 → `1`/`0` |
+| `WriteCellData<T>` | 值 + 批注 / 超链接 / 图片 / 公式 | 值（公式为缓存值）+ `formula: Option<String>` |
 | `Option<T>` | `None` → 空单元格 | 空单元格 → `None`，否则 `Some(T)` |
 | `CellValue` | 直接写出 | 保持原始值 |
 | `ExcelRowMap` / `Vec<CellValue>` | 动态行 | 动态行 |
 
-超过 `2^53` 的整数会因 Excel 数字是 `f64` 而丢失精度；需要超大整数请前缀 `'` 或使用字符串字段。
+超过 `2^53` 的整数会因 Excel 数字是 `f64` 而丢失精度；需要超大整数请前缀 `'` 或使用字符串字段。`Decimal` 写出同样经 `f64`（Excel 数值本身的限制，也是 `rust_xlsxwriter` 的处理方式）；读回的数值来自缓存数字或文本，文本形式保留 Excel 存储的十进制精度。
+
+公式单元格读取后表示为 `CellValue::Formula { formula, value }`：`formula` 统一带前导 `=`，`value` 为 Excel 缓存的结果 `<v>`；`plain()` 与所有 `FromCellValue` 转换都使用缓存值。`ExcelRowMap::formula(header)` / `formula_at(index)` 与 `CellValue::formula()` 可取得公式文本。本库不做公式计算。
 
 ## 读取匹配规则
 
@@ -535,8 +643,8 @@ impl ExcelConverter<Money> for MoneyConverter {
 | 格式 | 写 | 读 | 说明 |
 |---|---|---|---|
 | `.xlsx` | ✅ | ✅ | 写基于 `rust_xlsxwriter`（支持 streaming）；读使用自带的流式 zip + XML 解析器，逐行读取 |
-| `.xls` | ❌ | ✅ | 写入返回 `ExcelError::Unsupported`；读取通过 `calamine`（会把所选 sheet 读入内存） |
-| `.csv` | ✅ | ✅ | 写时逐行流式输出（表头 + 每行记录，支持 `.csv` 扩展名自动识别或 `.excel_type(ExcelType::Csv)`，只支持单个 sheet）；读时逐条记录流式解析，非空单元格作为文本再由 `FromCellValue` 转成目标类型 |
+| `.xls` | ✅ | ⚙️ `xls` feature | 写通过可选 feature `xls` 启用 `easyexcel-xls` 输出 BIFF8（内存模型；支持值、样式、列宽、行高、合并、冻结；不支持 streaming/模板/sheet 选项/批注/图片/超链接；未启用 feature 时返回 `ExcelError::Unsupported`）；读通过 `calamine`（会把所选 sheet 读入内存） |
+| `.csv` | ✅ | ✅ | 写时逐行流式输出（表头 + 每行记录，支持 `.csv` 扩展名自动识别或 `.excel_type(ExcelType::Csv)`，只支持单个 sheet），支持 `charset` / `CsvFormat`；读时逐条记录流式解析，非空单元格作为文本再由 `FromCellValue` 转成目标类型，同样支持 `charset` / `CsvFormat` |
 
 格式自动识别依据文件魔数（`PK\x03\x04` → xlsx，OLE2 头 → xls，其余按 csv），也可以用 `.excel_type(ExcelType::...)` 强制指定。
 
@@ -688,7 +796,7 @@ async fn import(mut multipart: Multipart) -> Result<String, (StatusCode, String)
             .start_row(0)
             .num_rows(10_000)       // 限制最多处理的行数，避免超大文件拖垮服务
             .sheet()?
-            .do_read_sync()?;
+            .do_read()?;
         Ok(rows.len())
     })
     .await
@@ -721,7 +829,7 @@ async fn import(mut multipart: Multipart) -> Result<String, (StatusCode, String)
 | 可寻址流式读取 | `.path(p)` / `.file(f)` / `.seekable(r)` | `.xlsx` 用 zip + SAX 逐行解析，只保留 `sharedStrings` + 单行；**不要**用 `.reader(非 seek 流)` 读大文件，它会先整体缓冲进内存 |
 | 只映射需要的列 | 为读取单独定义一个字段更少的 `ExcelRow` 结构体 | 静态列映射只复制用到的列；其余列解析时直接丢弃 |
 | 范围读取 | `.start_row(n).num_rows(m)` | 跳过前 `n` 行数据、最多读取 `m` 行；`m` 读够立即停止解析 zip/XML |
-| 逐行处理 | `ReadListener::invoke` 里写库/校验，不要 `do_read_sync` 收集 `Vec<T>` | `do_read_sync` 会把所有行留在内存里，只适合结果集较小的场景 |
+| 逐行处理 | `ReadListener::invoke` 里写库/校验，不要 `do_read` 收集 `Vec<T>` | `do_read` 会把所有行留在内存里，只适合结果集较小的场景 |
 | 提前终止 | listener 的 `invoke` 返回 `Err` | 读取立即结束（可用于配额/取消检查）；`on_error` 可决定是否继续向外抛错 |
 | 限制并发 | Semaphore / `tower::limit::ConcurrencyLimitLayer` | 每个解析任务占一个 `spawn_blocking` 线程，并发导入数要有上限 |
 
@@ -749,7 +857,7 @@ let rows = ExcelReaderBuilder::<UserBrief>::new()
     .start_row(1000)
     .num_rows(1000)
     .sheet()?
-    .do_read_sync()?;
+    .do_read()?;
 ```
 
 ### 3. 流式导出到 HTTP 响应
@@ -851,16 +959,16 @@ async fn export() -> Response {
 - **超时/代理**：不要给长耗时导出套很短的请求超时中间件；Nginx 等反向代理建议关闭响应缓冲（如 `X-Accel-Buffering: no`）。
 - **文件体积取舍**：streaming 模式用 inline string，重复文本多时文件比 sharedString 模式略大；这是换取常量内存的代价。
 
-### 4. 同步 API 与 async 运行时
+### 4. 阻塞调用与 async 运行时
 
-`async` feature 下的 `write_with_path(...).await` / `read_with_path(...).await` 只是入口形式，内部仍是同步阻塞实现（包括写入目标时的 `std::io` 调用）。在 Web handler 中请统一：
+所有 API 都是同步阻塞的（文件 I/O，以及 XML 解析、deflate 压缩等 CPU 工作）。在 async Web handler 中请统一把整个操作放进 `spawn_blocking`：
 
 ```rust
 let result = tokio::task::spawn_blocking(move || {
     ExcelReaderBuilder::<User>::new()
         .path(&path)
         .sheet()?
-        .do_read_sync()
+        .do_read()
 })
 .await??;
 ```
@@ -874,7 +982,7 @@ let result = tokio::task::spawn_blocking(move || {
 - **文件大小上限**：入口处限制字节数（见上传示例 + `DefaultBodyLimit` + 网关限制）。
 - **错误处理**：区分 `400`（文件损坏/类型不匹配，`Calamine`/`Csv`/`DataConvertError`/`CommonError`）、`413`（过大）、`415`（格式不支持）、`500`（磁盘/内部 IO）；不要把内部错误详情直接暴露给客户端。
 - **临时文件**：使用受控目录 + 随机文件名 + RAII 清理；限制磁盘配额；读取完成/失败/超时都需清理。
-- **CSV 编码**：目前按 UTF-8 读取；其它编码请在上传后转码（`.charset()` 目前仅保留接口，尚未参与解码）。
+- **CSV 编码**：`.charset("GBK")` 与 `CsvFormat` 已通过 `encoding_rs` 在流式读取/写出中生效；未知字符集返回 `ExcelError::GenerateError`。
 
 ## 错误处理
 
@@ -889,34 +997,34 @@ let result = tokio::task::spawn_blocking(move || {
 | `GenerateError` | builder/writer 用法错误、列下标重复或越界 |
 | `CommonError` | sheet 不存在等通用错误 |
 | `DataConvertError` | 单元格值无法转换为目标字段类型 |
-| `Unsupported` | 不支持的特性（如写 xls） |
+| `Unsupported` | 不支持的特性（如未启用 `xls` feature 时写 `.xls`） |
 
 ## 开发的测试
 
 ```bash
-# 运行集成测试（35 个用例：roundtrip 21 + features 8 + template 6）
+# 运行集成测试（默认 49 个用例，启用 `--features xls` 为 50 个）：
+# roundtrip 21 + features 8 + template 6 + requirements 13/14
 cargo test -p next-web-easy-excel
+cargo test -p next-web-easy-excel --features xls
 
 # 百万行性能/内存基准（默认 #[ignore]）
 cargo test -p next-web-easy-excel --release --test large_file -- --ignored --nocapture
 
-# 同步版本（关闭 async feature）编译检查
-cargo check -p next-web-easy-excel --no-default-features --lib
 ```
 
 ## 已知限制 / 后续计划
 
-尚未实现 / 与 Fesod 的差距（后续按需要补）：
+与 Fesod 之间仍存在的差距：
 
-- **`.xls` 写入**：写入仍然只支持 xlsx（返回 `ExcelError::Unsupported`），读取正常
-- **条件格式、数据验证、自动筛选**：Fesod 没有内置注解（只能通过自定义 `WriteHandler` 调 POI），本库暂未提供对应 API；如需要可后续加注解或 builder 方法
-- `@HeadStyle`/`@ContentStyle` 目前覆盖字体、颜色、填充、边框、对齐、换行、旋转、数字格式；单元格级（逐字段）样式覆盖尚未提供，只有结构体级表头/内容两套样式
-- `BigDecimal` 没有内置类型（用 `f64` 或自定义 `ExcelConverter`）；`@DateTimeFormat` 之外的日期格式别名（如 `yyyy/m/d` 等 `DateTimeFormatter` 风格）没有做完整映射
-- 读取时公式只读缓存结果 `<v>`，不重新计算公式；公式写入也不带计算引擎，由 Excel 打开后重算
-- 模板填充的限制见上文「6. 模板填充（fill）」：不调整跨行公式引用、不移动合并/条件格式/数据验证区域，只支持标准 `<sheetData>` 的 xlsx 模板
+- **`.xls` 写出**（可选 feature `xls`）：不支持 streaming、模板填充、批注/图片/超链接（带这些附件会返回 `ExcelError::Unsupported`）、sheet 选项，以及 BIFF8 无法表达的样式（旋转、缩小字体填充）；列宽/行高会写入 BIFF8 记录，但测试使用的 `easyexcel-xls` 读取模型不还原这两项。
+- **公式计算**：公式单元格读取 `<f>` 文本与缓存值 `<v>`，库内不做重算；写出的公式同样由 Excel 打开后计算。共享公式从属单元格（`<f t="shared" si=".."/>` 且无文本）没有可提供的公式文本。
+- **Decimal 精度**：内置 `rust_decimal::Decimal` 转换，但 Excel 数值为 `f64`（与 `rust_xlsxwriter` 的 `rust_decimal` 支持一致），写出会经 `f64` 转换；其它十进制类型需自定义转换器或实现 `IntoCellValue`/`FromCellValue`。
+- **CSV**：UTF-16LE/BE 只支持读取、不支持写出；CSV 输出仅支持单个 sheet，记录分隔符只接受 `\n` / `\r\n` / `\r`。
+- **模板填充**：合并区域、sheet 选项范围与指向被下移行的公式引用会平移，但生成行内的公式按模板原样复制（不做逐行相对引用转换），跨 sheet 引用也不改写。
+- **Sheet 选项**：只覆盖常用声明式能力（不含图标集/数据条/色阶/日期与时间验证，可用 `Custom` 公式代替）；没有 Fesod 那样的 `WriteHandler` 扩展点。
+- **`.xls` 样式**：BIFF8 模型支持字体、填充、边框（点划线等映射为虚线）、对齐、换行与数字格式；旋转与缩小字体填充仅 xlsx 支持。
 - `.xls` 读取仍由 `calamine` 整表载入；`.xlsx` 解析的 sharedStrings 表需要常驻内存（见上文说明）
 - 非 seek 输入流（`.reader(R)`) 不支持常量内存解析；Web 上传请先流式落盘到临时文件再用 `.path`
-- 目前 `async` feature 只改变入口函数的形态，读写与解析仍是同步阻塞调用；Web 场景请配合 `spawn_blocking`
 - streaming 写出限制了 sheet 顺序写入、行号递增与"布局配置先于数据"（库已按此调用），且使用 inline string，重复文本多时文件略大
 
 ## 许可协议

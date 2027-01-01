@@ -25,8 +25,7 @@ struct User {
     age: i64,
 }
 
-EasyExcel::write_with_path("users.xlsx")
-    .await?
+EasyExcel::write_with_path("users.xlsx")?
     .sheet_with_name("Users")?
     .do_write(&users)?;
 ```
@@ -36,11 +35,14 @@ EasyExcel::write_with_path("users.xlsx")
 
 - 流式 `.xlsx` 读取（`zip` + `quick-xml`，单行常量内存）与流式写出（`rust_xlsxwriter`，可直接写任意
   `Write + Send` 目标 / HTTP 响应）
-- 范围读取（`start_row` / `num_rows`）、`.xls` 通过 `calamine` 读取、`.csv` 读写
+- 范围读取（`start_row` / `num_rows`）、`.xls` 通过 `calamine` 读取并支持 BIFF8 写出、`.csv` 读写及
+  `charset` 与 `CsvFormat`（分隔符 / 引号 / 转义 / 记录分隔符 / BOM）
 - `#[derive(ExcelRow)]` + EasyExcel/Fesod 风格注解（不依赖 `serde`）、动态行 `ExcelRowMap`
-- 样式、冻结窗格、合并单元格、富单元格（`WriteCellData`：公式 / 超链接 / 批注 / 图片）、自定义转换器、
-  `chrono` 日期时间类型
-- 模板填充（`with_template` + `fill_variables` / `fill_list`）
+- 样式（结构体级与字段级）、冻结窗格、合并单元格、富单元格（`WriteCellData`：公式 / 超链接 / 批注 /
+  图片）、自定义转换器、`chrono` 日期时间类型、内置 `rust_decimal::Decimal`
+- 公式文本读取（`CellValue::Formula`、`ExcelRowMap::formula`、`WriteCellData.formula`）
+- `WriteSheet` 声明式选项：`autofilter`、`conditional_format`、`data_validation`
+- 模板填充（`with_template` + `fill_variables` / `fill_list`）；行下移时同步平移合并区域与公式引用
 
 ## 许可协议
 

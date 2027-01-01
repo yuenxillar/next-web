@@ -78,13 +78,12 @@ impl ReadListener<User> for CollectingListener {
     }
 }
 
-#[tokio::test]
-async fn write_then_read_back_with_listener() {
+#[test]
+fn write_then_read_back_with_listener() {
     let path = temp_xlsx("listener");
     let users = sample_users();
 
     EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .sheet_with_name("用户")
         .unwrap()
@@ -95,11 +94,10 @@ async fn write_then_read_back_with_listener() {
 
     let listener = CollectingListener::default();
     EasyExcel::read_with_path_head_and_listener::<User, _, _>(&path, listener.clone())
-        .await
         .unwrap()
         .sheet()
         .unwrap()
-        .do_read()
+        .do_read_with_listener()
         .unwrap();
 
     assert_eq!(*listener.rows.lock().unwrap(), users);
@@ -116,13 +114,12 @@ async fn write_then_read_back_with_listener() {
     );
 }
 
-#[tokio::test]
-async fn write_then_read_sync_and_numbers_keep_their_types() {
+#[test]
+fn write_then_read_and_numbers_keep_their_types() {
     let path = temp_xlsx("sync");
     let users = sample_users();
 
     EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .sheet()
         .unwrap()
@@ -133,18 +130,17 @@ async fn write_then_read_sync_and_numbers_keep_their_types() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(rows, users);
 }
 
-#[tokio::test]
-async fn read_without_head_class_returns_dynamic_rows() {
+#[test]
+fn read_without_head_class_returns_dynamic_rows() {
     let path = temp_xlsx("dynamic_rows");
     let users = sample_users();
 
     EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .sheet()
         .unwrap()
@@ -152,11 +148,10 @@ async fn read_without_head_class_returns_dynamic_rows() {
         .unwrap();
 
     let rows: Vec<ExcelRowMap> = EasyExcel::read_with_path(&path)
-        .await
         .unwrap()
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
 
     assert_eq!(rows.len(), 3);
@@ -174,8 +169,8 @@ async fn read_without_head_class_returns_dynamic_rows() {
     assert_eq!(rows[1].cell("备注"), Some(&CellValue::Empty));
 }
 
-#[tokio::test]
-async fn multiple_sheets_and_sheet_selection() {
+#[test]
+fn multiple_sheets_and_sheet_selection() {
     let path = temp_xlsx("multi_sheet");
     let first = sample_users();
     let second = vec![User {
@@ -187,7 +182,6 @@ async fn multiple_sheets_and_sheet_selection() {
     }];
 
     let mut writer = EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .build()
         .unwrap();
@@ -207,7 +201,7 @@ async fn multiple_sheets_and_sheet_selection() {
         .path(&path)
         .sheet_by_name("B")
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(rows_b, second);
 
@@ -216,14 +210,14 @@ async fn multiple_sheets_and_sheet_selection() {
         .path(&path)
         .sheet_by_number(0)
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(rows_a, first);
 
     // read all sheets in order
     let all = ExcelReaderBuilder::<User>::new()
         .path(&path)
-        .do_read_all_sync()
+        .do_read_all()
         .unwrap();
     let mut expected = first;
     expected.extend(second);
@@ -234,12 +228,12 @@ async fn multiple_sheets_and_sheet_selection() {
         .path(&path)
         .sheet_by_name("NoSuchSheet")
         .unwrap()
-        .do_read_sync();
+        .do_read();
     assert!(missing.is_err());
 }
 
-#[tokio::test]
-async fn write_maps_in_memory_and_read_from_stream() {
+#[test]
+fn write_maps_in_memory_and_read_from_stream() {
     let mut rows: Vec<ExcelRowMap> = Vec::new();
     for row in 0..3 {
         let mut map = ExcelRowMap::new();
@@ -256,20 +250,19 @@ async fn write_maps_in_memory_and_read_from_stream() {
     let read_rows: Vec<ExcelRowMap> = EasyExcel::read_with_r(Cursor::new(bytes))
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(read_rows.len(), 3);
     assert_eq!(read_rows[2].value::<i64>("a").unwrap(), Some(2));
     assert_eq!(read_rows[2].value::<i64>("b").unwrap(), Some(20));
 }
 
-#[tokio::test]
-async fn empty_data_still_writes_a_valid_workbook() {
+#[test]
+fn empty_data_still_writes_a_valid_workbook() {
     let path = temp_xlsx("empty");
     let users: Vec<User> = Vec::new();
 
     EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .sheet_with_name("空表")
         .unwrap()
@@ -280,18 +273,17 @@ async fn empty_data_still_writes_a_valid_workbook() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert!(rows.is_empty());
 }
 
-#[tokio::test]
-async fn num_rows_limits_the_result() {
+#[test]
+fn num_rows_limits_the_result() {
     let path = temp_xlsx("num_rows");
     let users = sample_users();
 
     EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .sheet()
         .unwrap()
@@ -303,13 +295,13 @@ async fn num_rows_limits_the_result() {
         .num_rows(2)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(rows, users[..2]);
 }
 
-#[tokio::test]
-async fn read_csv_coerces_text_into_typed_fields() {
+#[test]
+fn read_csv_coerces_text_into_typed_fields() {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("easy-excel-tests");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(format!("csv_test_{}.csv", std::process::id()));
@@ -320,7 +312,7 @@ async fn read_csv_coerces_text_into_typed_fields() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
 
     assert_eq!(
@@ -360,8 +352,8 @@ struct Ordered {
     first: String,
 }
 
-#[tokio::test]
-async fn excel_property_index_and_order_control_column_positions() {
+#[test]
+fn excel_property_index_and_order_control_column_positions() {
     let path = temp_xlsx("index_order");
     let data = vec![Ordered {
         a: "a1".to_owned(),
@@ -381,7 +373,6 @@ async fn excel_property_index_and_order_control_column_positions() {
     );
 
     EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .sheet()
         .unwrap()
@@ -392,7 +383,7 @@ async fn excel_property_index_and_order_control_column_positions() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(
         dynamic[0].headers(),
@@ -410,7 +401,7 @@ async fn excel_property_index_and_order_control_column_positions() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(typed, data);
 }
@@ -435,8 +426,8 @@ struct PartialAnnotated {
     remark: String,
 }
 
-#[tokio::test]
-async fn excel_ignore_skips_fields_and_unannotated_uses_field_name() {
+#[test]
+fn excel_ignore_skips_fields_and_unannotated_uses_field_name() {
     let path = temp_xlsx("ignore");
 
     let data = vec![WithIgnore {
@@ -445,7 +436,6 @@ async fn excel_ignore_skips_fields_and_unannotated_uses_field_name() {
         age: 20,
     }];
     EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .sheet()
         .unwrap()
@@ -456,7 +446,7 @@ async fn excel_ignore_skips_fields_and_unannotated_uses_field_name() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(rows[0].headers(), &["名称".to_owned(), "年龄".to_owned()]);
 
@@ -464,7 +454,7 @@ async fn excel_ignore_skips_fields_and_unannotated_uses_field_name() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     // ignored fields are not written and come back as Default on read
     assert_eq!(
@@ -484,7 +474,6 @@ async fn excel_ignore_skips_fields_and_unannotated_uses_field_name() {
         remark: "remark".to_owned(),
     }];
     EasyExcel::write_with_path(&path2)
-        .await
         .unwrap()
         .sheet()
         .unwrap()
@@ -495,7 +484,7 @@ async fn excel_ignore_skips_fields_and_unannotated_uses_field_name() {
         .path(&path2)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(
         rows2[0].headers(),
@@ -506,7 +495,7 @@ async fn excel_ignore_skips_fields_and_unannotated_uses_field_name() {
         .path(&path2)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(typed2, data2);
 }
@@ -521,8 +510,8 @@ struct MultiHeader {
     note: String,
 }
 
-#[tokio::test]
-async fn multi_level_headers() {
+#[test]
+fn multi_level_headers() {
     let path = temp_xlsx("multi_header");
     let data = vec![MultiHeader {
         name: "张三".to_owned(),
@@ -531,7 +520,6 @@ async fn multi_level_headers() {
     }];
 
     EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .sheet()
         .unwrap()
@@ -544,7 +532,7 @@ async fn multi_level_headers() {
         .head_row_number(2)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(
         dynamic[0].headers(),
@@ -556,7 +544,7 @@ async fn multi_level_headers() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(typed, data);
 }
@@ -578,8 +566,8 @@ struct Styled {
     note: String,
 }
 
-#[tokio::test]
-async fn width_height_and_format_attributes_are_accepted() {
+#[test]
+fn width_height_and_format_attributes_are_accepted() {
     let path = temp_xlsx("styled");
     let data = vec![Styled {
         name: "张三".to_owned(),
@@ -589,7 +577,6 @@ async fn width_height_and_format_attributes_are_accepted() {
     }];
 
     EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .sheet()
         .unwrap()
@@ -600,7 +587,7 @@ async fn width_height_and_format_attributes_are_accepted() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(typed, data);
 }
@@ -613,8 +600,8 @@ struct Simple {
     name: String,
 }
 
-#[tokio::test]
-async fn typed_read_matches_file_columns_by_header_name() {
+#[test]
+fn typed_read_matches_file_columns_by_header_name() {
     let path = temp_xlsx("header_matching");
     let mut row = ExcelRowMap::new();
     // reversed order compared to the struct definition
@@ -622,7 +609,6 @@ async fn typed_read_matches_file_columns_by_header_name() {
     row.insert("编号", 7);
 
     EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .sheet()
         .unwrap()
@@ -633,7 +619,7 @@ async fn typed_read_matches_file_columns_by_header_name() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(
         typed,
@@ -648,14 +634,13 @@ async fn typed_read_matches_file_columns_by_header_name() {
 // Web-server oriented features: streaming write / range read
 // ---------------------------------------------------------------------------
 
-#[tokio::test]
-async fn streaming_write_roundtrip_to_file_and_buffer() {
+#[test]
+fn streaming_write_roundtrip_to_file_and_buffer() {
     let path = temp_xlsx("streaming_write");
     let users = sample_users();
 
     // streaming to a file
     let mut writer = EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .streaming(true)
         .build()
@@ -670,7 +655,7 @@ async fn streaming_write_roundtrip_to_file_and_buffer() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(rows, users);
 
@@ -683,7 +668,7 @@ async fn streaming_write_roundtrip_to_file_and_buffer() {
     let rows: Vec<ExcelRowMap> = EasyExcel::read_with_r(Cursor::new(bytes))
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(rows.len(), users.len());
     assert_eq!(
@@ -692,13 +677,12 @@ async fn streaming_write_roundtrip_to_file_and_buffer() {
     );
 }
 
-#[tokio::test]
-async fn streaming_write_sheets_are_sequential() {
+#[test]
+fn streaming_write_sheets_are_sequential() {
     let path = temp_xlsx("streaming_sheets");
     let users = sample_users();
 
     let mut writer = EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .streaming(true)
         .build()
@@ -721,19 +705,19 @@ async fn streaming_write_sheets_are_sequential() {
         .path(&path)
         .sheet_by_name("B")
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(rows_b, users[..1]);
 
     let all = ExcelReaderBuilder::<User>::new()
         .path(&path)
-        .do_read_all_sync()
+        .do_read_all()
         .unwrap();
     assert_eq!(all.len(), 4);
 }
 
-#[tokio::test]
-async fn streaming_write_large_dataset_roundtrip() {
+#[test]
+fn streaming_write_large_dataset_roundtrip() {
     let path = temp_xlsx("streaming_large");
     let data: Vec<Simple> = (0..5000)
         .map(|i| Simple {
@@ -743,7 +727,6 @@ async fn streaming_write_large_dataset_roundtrip() {
         .collect();
 
     let mut writer = EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .streaming(true)
         .build()
@@ -755,15 +738,15 @@ async fn streaming_write_large_dataset_roundtrip() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(rows.len(), data.len());
     assert_eq!(rows[0], data[0]);
     assert_eq!(rows[4999], data[4999]);
 }
 
-#[tokio::test]
-async fn range_read_with_start_row_and_num_rows() {
+#[test]
+fn range_read_with_start_row_and_num_rows() {
     let path = temp_xlsx("range_read");
     let data: Vec<Simple> = (0..10)
         .map(|i| Simple {
@@ -773,7 +756,6 @@ async fn range_read_with_start_row_and_num_rows() {
         .collect();
 
     EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .sheet()
         .unwrap()
@@ -787,7 +769,7 @@ async fn range_read_with_start_row_and_num_rows() {
         .unwrap()
         .start_row(2)
         .num_rows(3)
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(rows, data[2..5]);
 
@@ -798,7 +780,7 @@ async fn range_read_with_start_row_and_num_rows() {
         .num_rows(10)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(rows, data[8..]);
 
@@ -808,16 +790,15 @@ async fn range_read_with_start_row_and_num_rows() {
         .sheet()
         .unwrap()
         .start_row(100)
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert!(rows.is_empty());
 }
 
-#[tokio::test]
-async fn streaming_write_multiple_batches_appends_rows() {
+#[test]
+fn streaming_write_multiple_batches_appends_rows() {
     let path = temp_xlsx("streaming_batches");
     let mut writer = EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .streaming(true)
         .build()
@@ -831,13 +812,13 @@ async fn streaming_write_multiple_batches_appends_rows() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(rows.len(), 9);
 }
 
-#[tokio::test]
-async fn streaming_write_to_write_only_sink() {
+#[test]
+fn streaming_write_to_write_only_sink() {
     use std::io::Write;
     use std::sync::{Arc, Mutex};
 
@@ -871,7 +852,7 @@ async fn streaming_write_to_write_only_sink() {
         .bytes(bytes)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(rows, users);
 }
@@ -888,8 +869,8 @@ struct OwnedRow {
     internal: String,
 }
 
-#[tokio::test]
-async fn owned_write_moves_strings_and_roundtrips() {
+#[test]
+fn owned_write_moves_strings_and_roundtrips() {
     let path = temp_xlsx("owned_write");
     let rows = vec![
         OwnedRow {
@@ -907,7 +888,6 @@ async fn owned_write_moves_strings_and_roundtrips() {
     ];
 
     let mut writer = EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .streaming(true)
         .build()
@@ -921,7 +901,7 @@ async fn owned_write_moves_strings_and_roundtrips() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(
         read,
@@ -950,7 +930,6 @@ async fn owned_write_moves_strings_and_roundtrips() {
     map2.insert("编号", 11i64);
     map2.insert("名称", "丁");
     let mut writer = EasyExcel::write_with_path(&path2)
-        .await
         .unwrap()
         .streaming(true)
         .build()
@@ -963,7 +942,7 @@ async fn owned_write_moves_strings_and_roundtrips() {
         .path(&path2)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(maps.len(), 2);
     assert_eq!(maps[0].value::<i64>("编号").unwrap(), Some(10));
@@ -971,12 +950,11 @@ async fn owned_write_moves_strings_and_roundtrips() {
     assert_eq!(maps[1].value::<String>("名称").unwrap().as_deref(), Some("丁"));
 }
 
-#[tokio::test]
-async fn compression_level_option_roundtrips_and_validates() {
+#[test]
+fn compression_level_option_roundtrips_and_validates() {
     let path = temp_xlsx("compression_level");
     let users = sample_users();
     let mut writer = EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .compression_level(1)
         .build()
@@ -988,12 +966,11 @@ async fn compression_level_option_roundtrips_and_validates() {
         .path(&path)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap();
     assert_eq!(read, users);
 
     let invalid = EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .compression_level(0)
         .build();

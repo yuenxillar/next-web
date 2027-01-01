@@ -5,14 +5,21 @@ use std::sync::{Arc, Mutex};
 use rust_xlsxwriter::{Format, Image, Note, Url, Worksheet};
 
 use crate::cell_data::{ImageSource, RichCell};
+use crate::csv_format::{EncodingWriter, UTF8_BOM, resolve_charset};
 use crate::date::DateTimeKind;
 use crate::error::ExcelError;
 use crate::row::{
     CellValue, ExcelRow, ExcelRowData, ExcelRowMap, ResolvedColumn, resolve_columns,
 };
-use crate::style::MergeRegion;
+use crate::sheet_options::{
+    ConditionalFormatSpec, DataValidationSpec, apply_conditional_format, apply_data_validation,
+    parse_a1_range,
+};
+use crate::style::{ExcelStyle, MergeRegion};
 use crate::template::{FillConfig, TemplateWorkbook};
 
+#[cfg(feature = "xls")]
+use super::xls::XlsState;
 use super::{WriteSheet, WriteTarget, WriteWorkbook};
 
 const MAX_COLUMNS: usize = 16_384;
@@ -56,32 +63,41 @@ struct SheetState {
     dynamic_headers: Option<Arc<Vec<String>>>,
     content_row_height: Option<f64>,
     loop_merges: Vec<LoopMergeState>,
+    autofilter: Option<String>,
+    conditional_formats: Vec<ConditionalFormatSpec>,
+    data_validations: Vec<DataValidationSpec>,
 }
 
-struct LoopMergeLayout {
-    position: u16,
-    cell_index: usize,
-    column_index: usize,
-    extend: u32,
-    each_row: u32,
+pub(crate) struct LoopMergeLayout {
+    pub(crate) position: u16,
+    pub(crate) cell_index: usize,
+    pub(crate) column_index: usize,
+    pub(crate) extend: u32,
+    pub(crate) each_row: u32,
 }
 
 /// Per row type layout resolved once per `write_data` call (columns, per-column formats and the
 /// sheet-column -> cell-index mapping), so the per-row path does no sorting or allocation for it.
-struct StaticLayout {
-    columns: Option<Vec<ResolvedColumn>>,
-    formats: Option<Vec<Option<Format>>>,
-    head_format: Option<Format>,
-    placements: Option<Vec<(u16, usize)>>,
-    head_height: Option<f64>,
-    content_height: Option<f64>,
-    freeze_pane: Option<(u32, u32)>,
-    merged_regions: Vec<MergeRegion>,
-    loop_merges: Vec<LoopMergeLayout>,
+pub(crate) struct StaticLayout {
+    pub(crate) columns: Option<Vec<ResolvedColumn>>,
+    pub(crate) formats: Option<Vec<Option<Format>>>,
+    pub(crate) head_formats: Option<Vec<Option<Format>>>,
+    pub(crate) placements: Option<Vec<(u16, usize)>>,
+    pub(crate) head_height: Option<f64>,
+    pub(crate) content_height: Option<f64>,
+    pub(crate) freeze_pane: Option<(u32, u32)>,
+    pub(crate) merged_regions: Vec<MergeRegion>,
+    pub(crate) loop_merges: Vec<LoopMergeLayout>,
+    /// Struct level header style (before column overrides); used by the `.xls` backend.
+    #[cfg_attr(not(feature = "xls"), allow(dead_code))]
+    pub(crate) head_style: Option<ExcelStyle>,
+    /// Struct level data style (before column overrides); used by the `.xls` backend.
+    #[cfg_attr(not(feature = "xls"), allow(dead_code))]
+    pub(crate) content_style: Option<ExcelStyle>,
 }
 
 impl StaticLayout {
-    fn new<T: ExcelRow>() -> Result<Self, ExcelError> {
+    pub(crate) fn new<T: ExcelRow>() -> Result<Self, ExcelError> {
         let columns = match T::excel_columns() {
             Some(columns) => Some(resolve_columns(columns)?),
             None => None,
@@ -91,18 +107,32 @@ impl StaticLayout {
         let formats = columns.as_ref().map(|columns| {
             columns
                 .iter()
-                .map(|column| match (&content_style, column.column.format.as_deref()) {
-                    (None, None) => None,
-                    (style, num_format) => Some(
-                        style
-                            .clone()
-                            .unwrap_or_default()
-                            .to_format(num_format),
-                    ),
+                .map(|column| {
+                    let style = merged_column_style(
+                        content_style.as_ref(),
+                        column.column.content_style.as_ref(),
+                    );
+                    match (&style, column.column.format.as_deref()) {
+                        (None, None) => None,
+                        (style, num_format) => Some(
+                            style
+                                .clone()
+                                .unwrap_or_default()
+                                .to_format(num_format),
+                        ),
+                    }
                 })
                 .collect()
         });
-        let head_format = head_style.map(|style| style.to_format(None));
+        let head_formats = columns.as_ref().map(|columns| {
+            columns
+                .iter()
+                .map(|column| {
+                    merged_column_style(head_style.as_ref(), column.column.head_style.as_ref())
+                        .map(|style| style.to_format(None))
+                })
+                .collect()
+        });
         let placements = columns.as_ref().map(|columns| {
             columns
                 .iter()
@@ -131,14 +161,30 @@ impl StaticLayout {
         Ok(Self {
             columns,
             formats,
-            head_format,
+            head_formats,
             placements,
             head_height: T::excel_head_row_height(),
             content_height: T::excel_content_row_height(),
             freeze_pane: T::excel_freeze_pane(),
             merged_regions: T::excel_merged_regions(),
             loop_merges,
+            head_style,
+            content_style,
         })
+    }
+}
+
+/// Merge a struct level style with a field level override: field properties win, unset field
+/// properties keep the struct level value.
+pub(crate) fn merged_column_style(
+    base: Option<&ExcelStyle>,
+    override_style: Option<&ExcelStyle>,
+) -> Option<ExcelStyle> {
+    match (base, override_style) {
+        (None, None) => None,
+        (Some(base), None) => Some(base.clone()),
+        (None, Some(override_style)) => Some(override_style.clone()),
+        (Some(base), Some(override_style)) => Some(base.merged_with(override_style)),
     }
 }
 
@@ -157,6 +203,8 @@ struct CsvState {
 pub struct ExcelWriter {
     workbook: rust_xlsxwriter::Workbook,
     csv: Option<CsvState>,
+    #[cfg(feature = "xls")]
+    xls: Option<XlsState>,
     /// Template filling backend (when built with `.with_template(...)`).
     template: Option<TemplateWorkbook>,
     target: WriteTarget,
@@ -183,12 +231,24 @@ impl ExcelWriter {
                     )));
                 }
             }
+            let path_is_xls = matches!(
+                &write_workbook.target,
+                Some(WriteTarget::Path(path))
+                    if path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("xls"))
+            );
+            if path_is_xls {
+                return Err(ExcelError::Unsupported(
+                    "template filling is only supported for .xlsx output".to_owned(),
+                ));
+            }
             let template = TemplateWorkbook::open(source)?;
             let target = write_workbook.target.unwrap_or(WriteTarget::Buffer);
             let owns_buffer = matches!(target, WriteTarget::Buffer);
             return Ok(Self {
                 workbook: rust_xlsxwriter::Workbook::new(),
                 csv: None,
+                #[cfg(feature = "xls")]
+                xls: None,
                 template: Some(template),
                 target,
                 streaming: false,
@@ -206,28 +266,58 @@ impl ExcelWriter {
             Some(WriteTarget::Path(path))
                 if path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("csv"))
         );
+        let path_is_xls = matches!(
+            &write_workbook.target,
+            Some(WriteTarget::Path(path))
+                if path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("xls"))
+        );
         let is_csv = match write_workbook.excel_type {
-            Some(crate::ExcelType::Xlsx) => false,
+            Some(crate::ExcelType::Xlsx) | Some(crate::ExcelType::Xls) => false,
             Some(crate::ExcelType::Csv) => true,
-            Some(other) => {
-                return Err(ExcelError::Unsupported(format!(
-                    "writing {other:?} is not supported, only xlsx and csv can be written"
-                )));
-            }
             None => path_is_csv,
         };
+        let is_xls = match write_workbook.excel_type {
+            Some(crate::ExcelType::Xls) => true,
+            Some(crate::ExcelType::Xlsx) | Some(crate::ExcelType::Csv) => false,
+            None => path_is_xls,
+        };
+        #[cfg(not(feature = "xls"))]
+        if is_xls {
+            return Err(ExcelError::Unsupported(
+                ".xls writing requires the `xls` feature: enable it in Cargo.toml (next-web-easy-excel = { version = \"0.1.0\", features = [\"xls\"] })"
+                    .to_owned(),
+            ));
+        }
+        #[cfg(feature = "xls")]
+        if is_xls && write_workbook.streaming {
+            return Err(ExcelError::GenerateError(
+                "streaming mode is not supported for .xls output".to_owned(),
+            ));
+        }
 
         let streaming = if is_csv {
             true
         } else {
             write_workbook.streaming
         };
+        let csv_format = write_workbook.csv_format;
+        let charset = write_workbook.charset;
         let mut target = write_workbook.target.unwrap_or(WriteTarget::Buffer);
         let owns_buffer = matches!(target, WriteTarget::Buffer);
 
         if is_csv {
+            csv_format.validate()?;
+            let encoding = resolve_charset(charset.as_deref())?;
+            if let Some(encoding) = encoding {
+                if encoding.output_encoding() != encoding {
+                    return Err(ExcelError::GenerateError(format!(
+                        "charset `{}` cannot be used for CSV output; use UTF-8 or a legacy encoding",
+                        encoding.name()
+                    )));
+                }
+            }
             let mut buffer_sink = None;
-            let sink: Box<dyn Write + Send> = match std::mem::replace(&mut target, WriteTarget::Buffer) {
+            let mut sink: Box<dyn Write + Send> = match std::mem::replace(&mut target, WriteTarget::Buffer) {
                 WriteTarget::Path(path) => {
                     if let Some(parent) = path.parent() {
                         if !parent.as_os_str().is_empty() && !parent.exists() {
@@ -245,9 +335,30 @@ impl ExcelWriter {
                     Box::new(SharedBuffer(sink))
                 }
             };
-            let writer = csv::WriterBuilder::new()
+            match encoding {
+                Some(encoding) => sink = Box::new(EncodingWriter::new(sink, encoding)),
+                None => {
+                    if csv_format.with_bom {
+                        sink.write_all(&UTF8_BOM)?;
+                    }
+                }
+            }
+            let mut builder = csv::WriterBuilder::new();
+            builder
                 .has_headers(false)
-                .from_writer(sink);
+                .delimiter(csv_format.delimiter)
+                .quote(csv_format.quote)
+                .terminator(csv_format.terminator())
+                .quote_style(csv_format.csv_quote_style());
+            match csv_format.escape {
+                Some(escape) => {
+                    builder.double_quote(false).escape(escape);
+                }
+                None => {
+                    builder.double_quote(true);
+                }
+            }
+            let writer = builder.from_writer(sink);
             return Ok(Self {
                 workbook: rust_xlsxwriter::Workbook::new(),
                 csv: Some(CsvState {
@@ -257,9 +368,30 @@ impl ExcelWriter {
                     header_written: false,
                     dynamic_headers: None,
                 }),
+                #[cfg(feature = "xls")]
+                #[cfg(feature = "xls")]
+            xls: None,
                 template: None,
                 target,
                 streaming,
+                buffer_sink: None,
+                owns_buffer,
+                active_streaming_sheet: None,
+                sheets: Vec::new(),
+                finished: false,
+                buffer: None,
+            });
+        }
+
+        #[cfg(feature = "xls")]
+        if is_xls {
+            return Ok(Self {
+                workbook: rust_xlsxwriter::Workbook::new(),
+                csv: None,
+                xls: Some(XlsState::new()),
+                template: None,
+                target,
+                streaming: false,
                 buffer_sink: None,
                 owns_buffer,
                 active_streaming_sheet: None,
@@ -308,6 +440,8 @@ impl ExcelWriter {
         Ok(Self {
             workbook,
             csv: None,
+            #[cfg(feature = "xls")]
+            xls: None,
             template: None,
             target,
             streaming,
@@ -340,6 +474,14 @@ impl ExcelWriter {
                 "write_data is not supported on a template writer: use fill_variables / fill_list"
                     .to_owned(),
             ));
+        }
+        #[cfg(feature = "xls")]
+        if self.xls.is_some() {
+            return self
+                .xls
+                .as_mut()
+                .expect("checked above")
+                .write_data(data, &write_sheet);
         }
         if self.csv.is_some() {
             let layout = StaticLayout::new::<T>()?;
@@ -375,6 +517,14 @@ impl ExcelWriter {
                 "write_data is not supported on a template writer: use fill_variables / fill_list"
                     .to_owned(),
             ));
+        }
+        #[cfg(feature = "xls")]
+        if self.xls.is_some() {
+            return self
+                .xls
+                .as_mut()
+                .expect("checked above")
+                .write_data_owned(data, &write_sheet);
         }
         if self.csv.is_some() {
             let layout = StaticLayout::new::<T>()?;
@@ -556,6 +706,13 @@ impl ExcelWriter {
 
         let sheet_index = self.ensure_sheet(write_sheet)?;
 
+        if !self.sheets[sheet_index].started {
+            let state = &mut self.sheets[sheet_index];
+            state.autofilter = write_sheet.get_autofilter().map(str::to_owned);
+            state.conditional_formats = write_sheet.get_conditional_formats().to_vec();
+            state.data_validations = write_sheet.get_data_validations().to_vec();
+        }
+
         if self.streaming && self.active_streaming_sheet != Some(sheet_index) {
             return Err(ExcelError::GenerateError(
                 "streaming mode writes one sheet at a time in order: finish the current sheet instead of writing back to an earlier one"
@@ -596,6 +753,28 @@ impl ExcelWriter {
         )
     }
 
+    #[cfg_attr(not(feature = "xls"), allow(dead_code))]
+    fn write_finished_bytes(&mut self, bytes: &[u8]) -> Result<(), ExcelError> {
+        match &mut self.target {
+            WriteTarget::Path(path) => {
+                if let Some(parent) = path.parent() {
+                    if !parent.as_os_str().is_empty() && !parent.exists() {
+                        std::fs::create_dir_all(parent)?;
+                    }
+                }
+                std::fs::write(&*path, bytes)?;
+            }
+            WriteTarget::Writer(writer) => {
+                writer.write_all(bytes)?;
+                writer.flush()?;
+            }
+            WriteTarget::Buffer => {
+                self.buffer = Some(bytes.to_vec());
+            }
+        }
+        Ok(())
+    }
+
     /// Save/finish the workbook. Calling it more than once is a no-op.
     pub fn finish(&mut self) -> Result<(), ExcelError> {
         if self.finished {
@@ -622,6 +801,13 @@ impl ExcelWriter {
                     self.buffer = Some(bytes);
                 }
             }
+            return Ok(());
+        }
+
+        #[cfg(feature = "xls")]
+        if let Some(mut xls) = self.xls.take() {
+            let bytes = xls.finish()?;
+            self.write_finished_bytes(&bytes)?;
             return Ok(());
         }
 
@@ -793,6 +979,9 @@ impl ExcelWriter {
                 dynamic_headers: None,
                 content_row_height: None,
                 loop_merges: Vec::new(),
+                autofilter: None,
+                conditional_formats: Vec::new(),
+                data_validations: Vec::new(),
             });
             let index = self.sheets.len() - 1;
             if self.streaming {
@@ -815,6 +1004,9 @@ impl ExcelWriter {
                 dynamic_headers: None,
                 content_row_height: None,
                 loop_merges: Vec::new(),
+                autofilter: None,
+                conditional_formats: Vec::new(),
+                data_validations: Vec::new(),
             });
             if self.streaming {
                 self.active_streaming_sheet = Some(self.sheets.len() - 1);
@@ -852,6 +1044,10 @@ impl ExcelWriter {
             }
         };
 
+        let autofilter = self.sheets[sheet_index].autofilter.clone();
+        let conditional_formats = self.sheets[sheet_index].conditional_formats.clone();
+        let data_validations = self.sheets[sheet_index].data_validations.clone();
+
         {
             let worksheet = self.workbook.worksheet_from_index(sheet_index)?;
 
@@ -871,6 +1067,23 @@ impl ExcelWriter {
 
             if let Some((row, col)) = layout.freeze_pane {
                 worksheet.set_freeze_panes(row, col as u16)?;
+            }
+
+            // Sheet options must be configured before any cell data (streaming mode ordering).
+            if let Some(range) = &autofilter {
+                let (first_row, first_col, last_row, last_col) = parse_a1_range(range)?;
+                worksheet.autofilter(
+                    first_row,
+                    first_col as u16,
+                    last_row,
+                    last_col as u16,
+                )?;
+            }
+            for spec in &conditional_formats {
+                apply_conditional_format(worksheet, spec)?;
+            }
+            for spec in &data_validations {
+                apply_data_validation(worksheet, spec)?;
             }
 
             // Absolute merge regions are pre-merged before data is written, so headers/data
@@ -897,7 +1110,7 @@ impl ExcelWriter {
             if let Some(columns) = static_columns {
                 // Headers are written row-major so streaming row order stays increasing.
                 for row in 0..header_rows {
-                    for col in columns {
+                    for (column_index, col) in columns.iter().enumerate() {
                         let depth = col.column.headers.len().max(1) as u32;
                         let offset = header_rows - depth;
                         if row < offset {
@@ -906,7 +1119,12 @@ impl ExcelWriter {
                         let level = (row - offset) as usize;
                         if let Some(header) = col.column.headers.get(level) {
                             if !header.is_empty() {
-                                match &layout.head_format {
+                                let format = layout
+                                    .head_formats
+                                    .as_ref()
+                                    .and_then(|formats| formats.get(column_index))
+                                    .and_then(|format| format.as_ref());
+                                match format {
                                     Some(format) => {
                                         worksheet.write_string_with_format(
                                             row,
@@ -1168,6 +1386,17 @@ fn write_cell(
             Ok(())
         }
         CellValue::Rich(rich) => write_rich_cell(worksheet, row, col, *rich, format),
+        CellValue::Formula { formula, .. } => {
+            match format {
+                Some(format) => {
+                    worksheet.write_formula_with_format(row, col, formula.as_str(), format)?;
+                }
+                None => {
+                    worksheet.write_formula(row, col, formula.as_str())?;
+                }
+            }
+            Ok(())
+        }
     }
 }
 

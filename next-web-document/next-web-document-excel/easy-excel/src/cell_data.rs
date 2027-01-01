@@ -257,6 +257,7 @@ where
     fn from_cell_value(value: &CellValue) -> Result<Self, ExcelError> {
         Ok(Self {
             value: Some(T::from_cell_value(value)?),
+            formula: value.formula().map(str::to_owned),
             ..Self::default()
         })
     }

@@ -12,8 +12,8 @@
 //! | `@ContentRowHeight(18)` | `#[content_row_height(18)]` on the struct |
 //! | `@DateTimeFormat("yyyy-MM-dd")` | `#[date_time_format("yyyy-MM-dd")]` |
 //! | `@NumberFormat("0.00")` | `#[number_format("0.00")]` |
-//! | `@HeadStyle` / `@HeadFontStyle` | `#[head_style(font = "Arial", font_size = 12, bold, background = "#FFCC00", ...)]` |
-//! | `@ContentStyle` / `@ContentFontStyle` | `#[content_style(...)]` |
+//! | `@HeadStyle` / `@HeadFontStyle` | `#[head_style(font = "Arial", font_size = 12, bold, background = "#FFCC00", ...)]` / `#[head_font_style(bold, font = "Arial")]`, on the struct or a field |
+//! | `@ContentStyle` / `@ContentFontStyle` | `#[content_style(...)]` / `#[content_font_style(...)]`, on the struct or a field |
 //! | `@FreezePane(rowSplit = 1, colSplit = 0)` | `#[freeze_pane(row = 1, col = 0)]` |
 //! | `@OnceAbsoluteMerge(...)` | `#[once_absolute_merge(first_row = 0, last_row = 1, first_col = 0, last_col = 2)]` |
 //! | `@ContentLoopMerge(eachRow = 2, columnExtend = 1)` | `#[content_loop_merge(each_row = 2, column_extend = 1)]` on a field |
@@ -43,7 +43,9 @@ use syn::{
         date_time_format,
         number_format,
         head_style,
+        head_font_style,
         content_style,
+        content_font_style,
         freeze_pane,
         once_absolute_merge,
         content_loop_merge
@@ -456,6 +458,66 @@ fn option_tokens<T>(value: Option<T>, f: impl FnOnce(T) -> TokenStream2) -> Toke
 }
 
 impl StyleSpec {
+    fn merge(&mut self, other: StyleSpec) {
+        if other.font_name.is_some() {
+            self.font_name = other.font_name;
+        }
+        if other.font_size.is_some() {
+            self.font_size = other.font_size;
+        }
+        if other.bold.is_some() {
+            self.bold = other.bold;
+        }
+        if other.italic.is_some() {
+            self.italic = other.italic;
+        }
+        if other.underline.is_some() {
+            self.underline = other.underline;
+        }
+        if other.font_color.is_some() {
+            self.font_color = other.font_color;
+        }
+        if other.background_color.is_some() {
+            self.background_color = other.background_color;
+        }
+        if other.border.is_some() {
+            self.border = other.border;
+        }
+        if other.border_left.is_some() {
+            self.border_left = other.border_left;
+        }
+        if other.border_right.is_some() {
+            self.border_right = other.border_right;
+        }
+        if other.border_top.is_some() {
+            self.border_top = other.border_top;
+        }
+        if other.border_bottom.is_some() {
+            self.border_bottom = other.border_bottom;
+        }
+        if other.border_color.is_some() {
+            self.border_color = other.border_color;
+        }
+        if other.horizontal_align.is_some() {
+            self.horizontal_align = other.horizontal_align;
+        }
+        if other.vertical_align.is_some() {
+            self.vertical_align = other.vertical_align;
+        }
+        if other.wrap_text.is_some() {
+            self.wrap_text = other.wrap_text;
+        }
+        if other.shrink_to_fit.is_some() {
+            self.shrink_to_fit = other.shrink_to_fit;
+        }
+        if other.rotation.is_some() {
+            self.rotation = other.rotation;
+        }
+        if other.num_format.is_some() {
+            self.num_format = other.num_format;
+        }
+    }
+
     fn expand(&self) -> TokenStream2 {
         let font_name = option_tokens(self.font_name.as_ref(), |name| {
             let lit = LitStr::new(name, Span::call_site());
@@ -528,6 +590,8 @@ struct FieldInfo {
     format: Option<String>,
     width: Option<f64>,
     loop_merge: Option<(u32, u32)>,
+    head_style: Option<StyleSpec>,
+    content_style: Option<StyleSpec>,
     converter: Option<Path>,
 }
 
@@ -568,8 +632,20 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
             Some("column_width") => default_width = Some(parse_number_attr(attr)?),
             Some("head_row_height") => head_row_height = Some(parse_number_attr(attr)?),
             Some("content_row_height") => content_row_height = Some(parse_number_attr(attr)?),
-            Some("head_style") => head_style = Some(parse_style_attr(attr)?),
-            Some("content_style") => content_style = Some(parse_style_attr(attr)?),
+            Some("head_style") | Some("head_font_style") => {
+                let spec = parse_style_attr(attr)?;
+                match &mut head_style {
+                    Some(existing) => existing.merge(spec),
+                    None => head_style = Some(spec),
+                }
+            }
+            Some("content_style") | Some("content_font_style") => {
+                let spec = parse_style_attr(attr)?;
+                match &mut content_style {
+                    Some(existing) => existing.merge(spec),
+                    None => content_style = Some(spec),
+                }
+            }
             Some("freeze_pane") => {
                 let mut row = 0u32;
                 let mut col = 0u32;
@@ -627,6 +703,8 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
         let mut number_format: Option<String> = None;
         let mut field_width: Option<f64> = None;
         let mut loop_merge: Option<(u32, u32)> = None;
+        let mut field_head_style: Option<StyleSpec> = None;
+        let mut field_content_style: Option<StyleSpec> = None;
 
         for attr in &field.attrs {
             match attr_name(attr).as_deref() {
@@ -646,6 +724,20 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
                 Some("date_time_format") => date_time_format = Some(parse_string_attr(attr)?),
                 Some("number_format") => number_format = Some(parse_string_attr(attr)?),
                 Some("column_width") => field_width = Some(parse_number_attr(attr)?),
+                Some("head_style") | Some("head_font_style") => {
+                    let spec = parse_style_attr(attr)?;
+                    match &mut field_head_style {
+                        Some(existing) => existing.merge(spec),
+                        None => field_head_style = Some(spec),
+                    }
+                }
+                Some("content_style") | Some("content_font_style") => {
+                    let spec = parse_style_attr(attr)?;
+                    match &mut field_content_style {
+                        Some(existing) => existing.merge(spec),
+                        None => field_content_style = Some(spec),
+                    }
+                }
                 Some("content_loop_merge") => {
                     let mut each_row: Option<u32> = None;
                     let mut column_extend: u32 = 0;
@@ -694,6 +786,8 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
                 format: None,
                 width: None,
                 loop_merge: None,
+                head_style: None,
+                content_style: None,
                 converter: None,
             });
             continue;
@@ -721,6 +815,8 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
             format,
             width: field_width.or(default_width),
             loop_merge,
+            head_style: field_head_style,
+            content_style: field_content_style,
             converter: property.converter,
         });
     }
@@ -769,6 +865,8 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
             }
             None => quote!(::core::option::Option::None),
         };
+        let head_style = option_tokens(field.head_style.as_ref(), |spec| spec.expand());
+        let content_style = option_tokens(field.content_style.as_ref(), |spec| spec.expand());
         quote! {
             ::easy_excel::ExcelColumn {
                 headers: vec![#( ::std::string::String::from(#header_lits) ),*],
@@ -777,6 +875,8 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
                 format: #format,
                 width: #width,
                 loop_merge: #loop_merge,
+                head_style: #head_style,
+                content_style: #content_style,
             }
         }
     });

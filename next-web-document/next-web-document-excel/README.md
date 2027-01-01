@@ -25,8 +25,7 @@ struct User {
     age: i64,
 }
 
-EasyExcel::write_with_path("users.xlsx")
-    .await?
+EasyExcel::write_with_path("users.xlsx")?
     .sheet_with_name("Users")?
     .do_write(&users)?;
 ```
@@ -36,11 +35,15 @@ Features (full documentation lives in the
 
 - Streaming `.xlsx` read (`zip` + `quick-xml`, constant memory per row) and streaming write
   (`rust_xlsxwriter`, directly to any `Write + Send` target / HTTP response)
-- Range reads (`start_row` / `num_rows`), `.xls` read via `calamine`, `.csv` read/write
+- Range reads (`start_row` / `num_rows`), `.xls` read via `calamine` and written as BIFF8, `.csv`
+  read/write with `charset` and `CsvFormat` (delimiter / quote / escape / record separator / BOM)
 - `#[derive(ExcelRow)]` with EasyExcel/Fesod-style annotations (no `serde`), dynamic `ExcelRowMap`
-- Styles, freeze panes, merged cells, rich cells (`WriteCellData`: formula / hyperlink / note /
-  image), custom converters, `chrono` date/time types
-- Template filling (`with_template` + `fill_variables` / `fill_list`)
+- Styles (struct and field level), freeze panes, merged cells, rich cells (`WriteCellData`: formula /
+  hyperlink / note / image), custom converters, `chrono` date/time types, `rust_decimal::Decimal`
+- Formula text read back (`CellValue::Formula`, `ExcelRowMap::formula`, `WriteCellData.formula`)
+- Sheet options on `WriteSheet`: `autofilter`, `conditional_format`, `data_validation`
+- Template filling (`with_template` + `fill_variables` / `fill_list`); moved rows shift merged
+  ranges and formula references
 
 ## License
 

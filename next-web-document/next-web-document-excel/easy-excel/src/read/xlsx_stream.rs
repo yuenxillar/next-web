@@ -493,59 +493,76 @@ fn finish_cell(
     owned_text: Option<String>,
     shared_strings: &[String],
     style_date_kinds: &[Option<DateTimeKind>],
+    formula_text: &str,
 ) -> Result<Option<CellValue>, ExcelError> {
-    match state.kind {
+    let cached = match state.kind {
         CellKind::Number => {
             let trimmed = text.trim();
             if trimmed.is_empty() {
-                return Ok(None);
-            }
-            match trimmed.parse::<f64>() {
-                Ok(number) => {
-                    if let Some(kind) = state
-                        .style
-                        .and_then(|index| style_date_kinds.get(index as usize))
-                        .copied()
-                        .flatten()
-                    {
-                        Ok(Some(CellValue::DateTime {
-                            serial: number,
-                            kind,
-                        }))
-                    } else {
-                        Ok(Some(CellValue::Number(number)))
+                None
+            } else {
+                match trimmed.parse::<f64>() {
+                    Ok(number) => {
+                        if let Some(kind) = state
+                            .style
+                            .and_then(|index| style_date_kinds.get(index as usize))
+                            .copied()
+                            .flatten()
+                        {
+                            Some(CellValue::DateTime {
+                                serial: number,
+                                kind,
+                            })
+                        } else {
+                            Some(CellValue::Number(number))
+                        }
                     }
+                    Err(_) => Some(CellValue::String(trimmed.to_owned())),
                 }
-                Err(_) => Ok(Some(CellValue::String(trimmed.to_owned()))),
             }
         }
         CellKind::SharedString => {
             let trimmed = text.trim();
             if trimmed.is_empty() {
-                return Ok(None);
+                None
+            } else {
+                let index: usize = trimmed.parse().map_err(|_| {
+                    ExcelError::CommonError(format!(
+                        "xlsx: invalid shared string index `{trimmed}`"
+                    ))
+                })?;
+                let value = shared_strings.get(index).cloned().ok_or_else(|| {
+                    ExcelError::CommonError(format!(
+                        "xlsx: shared string index {index} out of range (table has {} entries)",
+                        shared_strings.len()
+                    ))
+                })?;
+                Some(CellValue::String(value))
             }
-            let index: usize = trimmed.parse().map_err(|_| {
-                ExcelError::CommonError(format!("xlsx: invalid shared string index `{trimmed}`"))
-            })?;
-            let value = shared_strings.get(index).cloned().ok_or_else(|| {
-                ExcelError::CommonError(format!(
-                    "xlsx: shared string index {index} out of range (table has {} entries)",
-                    shared_strings.len()
-                ))
-            })?;
-            Ok(Some(CellValue::String(value)))
         }
-        CellKind::InlineString | CellKind::FormulaString => {
-            Ok(Some(CellValue::String(owned_text.unwrap_or_default())))
-        }
-        CellKind::Error | CellKind::IsoDate => {
-            Ok(Some(CellValue::String(owned_text.unwrap_or_default())))
-        }
+        CellKind::InlineString
+        | CellKind::FormulaString
+        | CellKind::Error
+        | CellKind::IsoDate => Some(CellValue::String(owned_text.unwrap_or_default())),
         CellKind::Boolean => {
             let value = matches!(text.trim(), "1" | "true" | "TRUE" | "True");
-            Ok(Some(CellValue::Bool(value)))
+            Some(CellValue::Bool(value))
         }
+    };
+
+    let formula_text = formula_text.trim();
+    if formula_text.is_empty() {
+        return Ok(cached);
     }
+    let formula = if formula_text.starts_with('=') {
+        formula_text.to_owned()
+    } else {
+        format!("={formula_text}")
+    };
+    Ok(Some(CellValue::Formula {
+        formula,
+        value: Box::new(cached.unwrap_or(CellValue::Empty)),
+    }))
 }
 
 fn stream_sheet_xml<R: Read, F>(
@@ -570,8 +587,11 @@ where
     let mut cell_text = String::with_capacity(32);
     // Owned text of the current string cell, built in place (one allocation per string cell).
     let mut cell_string: Option<String> = None;
-    // Text inside `<f>` (formula) and `<rPh>` (phonetic hints) must be ignored.
+    // Text inside `<f>` (formula) and `<rPh>` (phonetic hints) must not leak into the cell value.
     let mut skip_text_depth: u32 = 0;
+    // Formula text of the current cell when it has a `<f>` child.
+    let mut formula_text = String::with_capacity(32);
+    let mut in_formula = false;
     // Track whether cells arrived out of column order so we only sort when necessary.
     let mut last_column: Option<u32> = None;
     let mut needs_sort = false;
@@ -593,15 +613,27 @@ where
                     last_column = None;
                     needs_sort = false;
                     skip_text_depth = 0;
+                    formula_text.clear();
+                    in_formula = false;
                 }
-                "c" => start_cell(
-                    &element,
-                    &mut next_column,
-                    &mut cell,
-                    &mut cell_text,
-                    &mut cell_string,
-                ),
-                "f" | "rPh" => skip_text_depth += 1,
+                "c" => {
+                    start_cell(
+                        &element,
+                        &mut next_column,
+                        &mut cell,
+                        &mut cell_text,
+                        &mut cell_string,
+                    );
+                    formula_text.clear();
+                    in_formula = false;
+                }
+                "f" => {
+                    if cell.is_some() {
+                        in_formula = true;
+                    }
+                    skip_text_depth += 1;
+                }
+                "rPh" => skip_text_depth += 1,
                 _ => {}
             },
             Event::Empty(element) => match element.local_name().as_ref() {
@@ -634,6 +666,7 @@ where
                             cell_string.take(),
                             shared_strings,
                             style_date_kinds,
+                            &formula_text,
                         )? {
                             if !value.is_empty() {
                                 if let Some(previous) = last_column {
@@ -661,11 +694,17 @@ where
                         }
                     }
                 }
-                "f" | "rPh" => skip_text_depth = skip_text_depth.saturating_sub(1),
+                "f" => {
+                    in_formula = false;
+                    skip_text_depth = skip_text_depth.saturating_sub(1);
+                }
+                "rPh" => skip_text_depth = skip_text_depth.saturating_sub(1),
                 _ => {}
             },
             Event::Text(text) => {
-                if skip_text_depth == 0 {
+                if in_formula {
+                    formula_text.push_str(&text.xml10_content());
+                } else if skip_text_depth == 0 {
                     if let Some(state) = cell {
                         append_cell_text(
                             state.kind,
@@ -677,7 +716,9 @@ where
                 }
             }
             Event::CData(text) => {
-                if skip_text_depth == 0 {
+                if in_formula {
+                    formula_text.push_str(&text.xml10_content());
+                } else if skip_text_depth == 0 {
                     if let Some(state) = cell {
                         append_cell_text(
                             state.kind,
@@ -689,7 +730,9 @@ where
                 }
             }
             Event::GeneralRef(reference) => {
-                if skip_text_depth == 0 {
+                if in_formula {
+                    append_entity(&mut formula_text, &reference)?;
+                } else if skip_text_depth == 0 {
                     if let Some(state) = cell {
                         if state.kind.uses_owned_string() {
                             let buffer = cell_string.get_or_insert_with(String::new);

@@ -132,6 +132,43 @@ impl ExcelStyle {
         Self::default()
     }
 
+    /// Merge `override_style` on top of `self`: every property set in the override wins, unset
+    /// properties keep the base value.
+    ///
+    /// Used to combine a struct level style (`#[head_style]` / `#[content_style]` on the
+    /// struct) with a field level style for one column.
+    pub fn merged_with(&self, override_style: &ExcelStyle) -> ExcelStyle {
+        ExcelStyle {
+            font_name: override_style
+                .font_name
+                .clone()
+                .or_else(|| self.font_name.clone()),
+            font_size: override_style.font_size.or(self.font_size),
+            bold: override_style.bold.or(self.bold),
+            italic: override_style.italic.or(self.italic),
+            underline: override_style.underline.or(self.underline),
+            font_color: override_style.font_color.or(self.font_color),
+            background_color: override_style.background_color.or(self.background_color),
+            border: override_style.border.or(self.border),
+            border_left: override_style.border_left.or(self.border_left),
+            border_right: override_style.border_right.or(self.border_right),
+            border_top: override_style.border_top.or(self.border_top),
+            border_bottom: override_style.border_bottom.or(self.border_bottom),
+            border_color: override_style.border_color.or(self.border_color),
+            horizontal_align: override_style
+                .horizontal_align
+                .or(self.horizontal_align),
+            vertical_align: override_style.vertical_align.or(self.vertical_align),
+            wrap_text: override_style.wrap_text.or(self.wrap_text),
+            shrink_to_fit: override_style.shrink_to_fit.or(self.shrink_to_fit),
+            rotation: override_style.rotation.or(self.rotation),
+            num_format: override_style
+                .num_format
+                .clone()
+                .or_else(|| self.num_format.clone()),
+        }
+    }
+
     /// Build a `rust_xlsxwriter` format from this style. `num_format_override` (a column level
     /// `format` / `#[number_format]` / `#[date_time_format]`) wins over `self.num_format`.
     pub(crate) fn to_format(&self, num_format_override: Option<&str>) -> Format {

@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use calamine::{Data, Range, Reader as CalamineReader, Xls};
 
+use crate::csv_format::{CsvFormat, DecodingReader, UTF8_BOM, resolve_charset};
 use crate::date::DateTimeKind;
 use crate::enums::ExcelType;
 use crate::error::ExcelError;
@@ -110,6 +111,8 @@ where
         let num_rows_default = self.read_workbook.num_rows;
         let ignore_empty_row = self.read_workbook.ignore_empty_row;
         let collect_results = self.collect_results;
+        let csv_format = self.read_workbook.csv_format.clone();
+        let charset = self.read_workbook.charset.clone();
 
         // Move state out so the row loop can borrow listeners/results/map concurrently.
         let mut listeners = std::mem::take(&mut self.read_workbook.listeners);
@@ -194,12 +197,12 @@ where
                     }
                 }
                 ExcelType::Csv => {
+                    csv_format.validate()?;
+                    let encoding = resolve_charset(charset.as_deref())?;
                     let sheet_names = vec!["Sheet1".to_owned()];
                     let targets = resolve_targets(&sheet_names, sheets)?;
 
                     for (sheet_index, sheet_name, spec) in &targets {
-                        reader.seek(SeekFrom::Start(0))?;
-
                         context.sheet_index = *sheet_index;
                         context.sheet_name = sheet_name.clone();
                         context.row_index = 0;
@@ -219,26 +222,33 @@ where
                             &mut context,
                         );
 
-                        let mut csv_reader = csv::ReaderBuilder::new()
-                            .has_headers(false)
-                            .flexible(true)
-                            .from_reader(&mut *reader);
-
-                        let mut row_index: u32 = 0;
-                        let mut cells: Vec<(u32, CellValue)> = Vec::with_capacity(16);
-                        for record in csv_reader.records() {
-                            let record = record?;
-                            cells.clear();
-                            for (col, field) in record.iter().enumerate() {
-                                if !field.is_empty() {
-                                    cells.push((col as u32, CellValue::String(field.to_owned())));
-                                }
+                        reader.seek(SeekFrom::Start(0))?;
+                        match encoding {
+                            Some(encoding) => {
+                                let decoding = DecodingReader::new(&mut *reader, encoding);
+                                for_each_csv_row(decoding, &csv_format, |row_index, cells| {
+                                    processor.on_row(row_index, cells)
+                                })?;
                             }
-                            let stop = !cells.is_empty()
-                                && processor.on_row(row_index, &mut cells)? == RowControl::Stop;
-                            row_index += 1;
-                            if stop {
-                                break;
+                            None => {
+                                // Skip a leading UTF-8 BOM when present.
+                                let mut bom = [0u8; 3];
+                                let mut filled = 0;
+                                while filled < bom.len() {
+                                    match reader.read(&mut bom[filled..])? {
+                                        0 => break,
+                                        n => filled += n,
+                                    }
+                                }
+                                let start = if filled == bom.len() && bom == UTF8_BOM {
+                                    bom.len() as u64
+                                } else {
+                                    0
+                                };
+                                reader.seek(SeekFrom::Start(start))?;
+                                for_each_csv_row(&mut *reader, &csv_format, |row_index, cells| {
+                                    processor.on_row(row_index, cells)
+                                })?;
                             }
                         }
                     }
@@ -316,6 +326,46 @@ fn resolve_targets<T>(
             Ok(resolved)
         }
     }
+}
+
+fn for_each_csv_row<R, F>(input: R, format: &CsvFormat, mut callback: F) -> Result<(), ExcelError>
+where
+    R: Read,
+    F: FnMut(u32, &mut Vec<(u32, CellValue)>) -> Result<RowControl, ExcelError>,
+{
+    let mut builder = csv::ReaderBuilder::new();
+    builder
+        .has_headers(false)
+        .flexible(true)
+        .delimiter(format.delimiter)
+        .quote(format.quote)
+        .terminator(format.read_terminator());
+    match format.escape {
+        Some(escape) => {
+            builder.double_quote(false).escape(Some(escape));
+        }
+        None => {
+            builder.double_quote(true);
+        }
+    }
+    let mut csv_reader = builder.from_reader(input);
+    let mut row_index: u32 = 0;
+    let mut cells: Vec<(u32, CellValue)> = Vec::with_capacity(16);
+    for record in csv_reader.records() {
+        let record = record?;
+        cells.clear();
+        for (col, field) in record.iter().enumerate() {
+            if !field.is_empty() {
+                cells.push((col as u32, CellValue::String(field.to_owned())));
+            }
+        }
+        let stop = !cells.is_empty() && callback(row_index, &mut cells)? == RowControl::Stop;
+        row_index += 1;
+        if stop {
+            break;
+        }
+    }
+    Ok(())
 }
 
 fn data_to_cell(data: &Data) -> CellValue {

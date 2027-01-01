@@ -1,4 +1,6 @@
 mod writer;
+#[cfg(feature = "xls")]
+mod xls;
 
 pub use writer::ExcelWriter;
 
@@ -6,9 +8,11 @@ use std::io::Write;
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 
+use crate::csv_format::CsvFormat;
 use crate::enums::ExcelType;
 use crate::error::ExcelError;
 use crate::row::ExcelRow;
+use crate::sheet_options::{ConditionalFormatSpec, DataValidationSpec};
 use crate::template::TemplateSource;
 
 /// Anything that can be written to: `Write + Send` (a file, `Cursor<Vec<u8>>`, an HTTP
@@ -34,6 +38,10 @@ pub struct WriteWorkbook {
     pub(crate) compression_level: Option<u8>,
     /// Existing `.xlsx` template to fill instead of generating a new workbook.
     pub(crate) template: Option<TemplateSource>,
+    /// Text encoding used for CSV output (default: UTF-8).
+    pub(crate) charset: Option<String>,
+    /// CSV dialect used when writing CSV output.
+    pub(crate) csv_format: CsvFormat,
 }
 
 impl WriteWorkbook {
@@ -72,6 +80,22 @@ impl WriteWorkbook {
     pub fn set_compression_level(&mut self, level: u8) {
         self.compression_level = Some(level);
     }
+
+    pub fn get_charset(&self) -> Option<&str> {
+        self.charset.as_deref()
+    }
+
+    pub fn set_charset(&mut self, charset: impl Into<String>) {
+        self.charset = Some(charset.into());
+    }
+
+    pub fn get_csv_format(&self) -> &CsvFormat {
+        &self.csv_format
+    }
+
+    pub fn set_csv_format(&mut self, csv_format: CsvFormat) {
+        self.csv_format = csv_format;
+    }
 }
 
 /// Sheet level options for writing.
@@ -79,6 +103,9 @@ impl WriteWorkbook {
 pub struct WriteSheet {
     sheet_no: Option<u32>,
     sheet_name: Option<String>,
+    autofilter: Option<String>,
+    conditional_formats: Vec<ConditionalFormatSpec>,
+    data_validations: Vec<DataValidationSpec>,
 }
 
 impl WriteSheet {
@@ -86,7 +113,41 @@ impl WriteSheet {
         Self {
             sheet_no: Some(sheet_no),
             sheet_name: Some(sheet_name.into()),
+            ..Self::default()
         }
+    }
+
+    /// Add an auto filter over the given A1 range (for example `"A1:F100"`).
+    ///
+    /// Applied when the sheet starts, before data rows are written, so it also works in
+    /// streaming mode.
+    pub fn autofilter(mut self, range: impl Into<String>) -> Self {
+        self.autofilter = Some(range.into());
+        self
+    }
+
+    pub fn get_autofilter(&self) -> Option<&str> {
+        self.autofilter.as_deref()
+    }
+
+    /// Add a conditional formatting rule.
+    pub fn conditional_format(mut self, spec: ConditionalFormatSpec) -> Self {
+        self.conditional_formats.push(spec);
+        self
+    }
+
+    pub fn get_conditional_formats(&self) -> &[ConditionalFormatSpec] {
+        &self.conditional_formats
+    }
+
+    /// Add a data validation rule.
+    pub fn data_validation(mut self, spec: DataValidationSpec) -> Self {
+        self.data_validations.push(spec);
+        self
+    }
+
+    pub fn get_data_validations(&self) -> &[DataValidationSpec] {
+        &self.data_validations
     }
 
     pub fn get_sheet_no(&self) -> Option<u32> {
@@ -168,6 +229,22 @@ impl ExcelWriterBuilder {
         self
     }
 
+    /// Text encoding for CSV output (for example `"GBK"`, `"gb18030"`, `"utf-8"`).
+    ///
+    /// The default is UTF-8. Unknown names make [`ExcelWriterBuilder::build`] fail with
+    /// [`ExcelError::GenerateError`]. Encodings without an encoder (UTF-16) are rejected for
+    /// output; use them for reading only.
+    pub fn charset<S: ToString>(mut self, charset: S) -> Self {
+        self.write_workbook.set_charset(charset.to_string());
+        self
+    }
+
+    /// CSV dialect options (delimiter, quote, escape, record separator, quote style, BOM).
+    pub fn csv_format(mut self, csv_format: CsvFormat) -> Self {
+        self.write_workbook.set_csv_format(csv_format);
+        self
+    }
+
     /// Write into any `Write + Send` target (for example a `Cursor<Vec<u8>>` or a file).
     pub fn writer<W>(mut self, writer: W) -> Self
     where
@@ -183,12 +260,6 @@ impl ExcelWriterBuilder {
         self
     }
 
-    #[cfg(feature = "async")]
-    pub async fn file_with_path<P: AsRef<Path>>(self, output_path: P) -> Self {
-        self.path(output_path.as_ref().to_path_buf())
-    }
-
-    #[cfg(not(feature = "async"))]
     pub fn file_with_path<P: AsRef<Path>>(self, output_path: P) -> Self {
         self.path(output_path.as_ref().to_path_buf())
     }

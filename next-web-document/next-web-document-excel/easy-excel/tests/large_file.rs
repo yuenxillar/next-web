@@ -127,9 +127,9 @@ impl ReadListener<ExcelRowMap> for MapListener {
     }
 }
 
-#[tokio::test]
+#[test]
 #[ignore = "large benchmark: run with --release --ignored --nocapture"]
-async fn streaming_million_rows_memory_and_speed() {
+fn streaming_million_rows_memory_and_speed() {
     const TOTAL: i64 = 1_000_000;
     const BATCH: i64 = 20_000;
 
@@ -142,7 +142,6 @@ async fn streaming_million_rows_memory_and_speed() {
     let write_base = reset_peak();
     let write_start = Instant::now();
     let mut writer = EasyExcel::write_with_path(&path)
-        .await
         .unwrap()
         .streaming(true)
         .build()
@@ -265,7 +264,7 @@ fn read_as_struct(path: &Path) -> (std::time::Duration, usize, usize) {
     ALLOC_CALLS.store(0, Ordering::Relaxed);
     let base = reset_peak();
     let start = Instant::now();
-    builder.sheet().unwrap().do_read().unwrap();
+    builder.sheet().unwrap().do_read_with_listener().unwrap();
     let elapsed = start.elapsed();
     let peak = peak_delta(base);
     let allocs = ALLOC_CALLS.load(Ordering::Relaxed);
@@ -286,7 +285,7 @@ fn read_as_rowmap(path: &Path) -> (std::time::Duration, usize, usize) {
     ALLOC_CALLS.store(0, Ordering::Relaxed);
     let base = reset_peak();
     let start = Instant::now();
-    builder.sheet().unwrap().do_read().unwrap();
+    builder.sheet().unwrap().do_read_with_listener().unwrap();
     let elapsed = start.elapsed();
     let peak = peak_delta(base);
     let allocs = ALLOC_CALLS.load(Ordering::Relaxed);

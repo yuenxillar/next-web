@@ -4,17 +4,18 @@ English | [简体中文](README.zh-CN.md)
 
 A Rust Excel toolkit whose API follows [Alibaba EasyExcel](https://github.com/alibaba/easyexcel) (fluent builders + annotation-style row mapping):
 
-- **Write**: `.xlsx` via [`rust_xlsxwriter`](https://crates.io/crates/rust_xlsxwriter), with streaming row-by-row output to any `Write + Send` target (can feed an HTTP response directly)
+- **Write**: `.xlsx` via [`rust_xlsxwriter`](https://crates.io/crates/rust_xlsxwriter), with streaming row-by-row output to any `Write + Send` target (can feed an HTTP response directly); `.xls` (BIFF8) via `easyexcel-xls` behind the optional `xls` feature; `.csv` with configurable charset and dialect
 - **Read**: `.xlsx` is streamed row by row with a built-in parser (`zip` + `quick-xml`) instead of loading the whole sheet into memory; `.xls` is read via [`calamine`](https://crates.io/crates/calamine); `.csv` is streamed record by record
 - **Range reads**: `start_row` / `num_rows` / `head_row_number` control headers and the row range; skipped rows allocate no mapped data
 - **Row mapping**: `#[derive(ExcelRow)]` + EasyExcel-style attributes (`#[excel_property]`, `#[excel_ignore]`, `#[column_width]`, ...), no `serde` dependency
 - **Dynamic rows**: use `ExcelRowMap` to read/write header-keyed rows without defining a struct
-- **Styles & layout**: `#[head_style]` / `#[content_style]` (font, color, fill, borders, alignment, wrap), `#[freeze_pane]`, `#[once_absolute_merge]`, `#[content_loop_merge]`
-- **Rich cells**: `WriteCellData<T>` for formulas, hyperlinks, notes and images
+- **Styles & layout**: struct and field level `#[head_style]` / `#[content_style]` (font, color, fill, borders, alignment, wrap), `#[freeze_pane]`, `#[once_absolute_merge]`, `#[content_loop_merge]`
+- **Sheet options**: `WriteSheet::autofilter`, `conditional_format` and `data_validation` (applied before data rows, also in streaming mode)
+- **Rich cells & formulas**: `WriteCellData<T>` for formulas, hyperlinks, notes and images; formula text is read back into `CellValue::Formula` / `ExcelRowMap::formula` / `WriteCellData.formula`
 - **Date & time**: `chrono` `NaiveDate` / `NaiveTime` / `NaiveDateTime` / `DateTime<Utc>` <-> Excel date serials (dates are detected on read by parsing `styles.xml`)
-- **Converters**: `#[excel_property(converter = ...)]` with a custom `ExcelConverter<T>`
-- **CSV writing**: stream `.csv` row by row (the only format besides xlsx that can be written)
-- **Template filling (`fill`)**: open an existing `.xlsx` template, replace `{variable}` placeholders and expand `{.field}` / `{prefix.field}` list placeholders while preserving template styles and all other parts
+- **Converters**: `#[excel_property(converter = ...)]` with a custom `ExcelConverter<T>`; `rust_decimal::Decimal` is built in (aligned with `rust_xlsxwriter`'s own `rust_decimal` support)
+- **CSV**: read/write `.csv` with `charset(...)` (GBK, gb18030, UTF-16 read, ...), BOM and `CsvFormat` (delimiter, quote, escape, record separator, quote style)
+- **Template filling (`fill`)**: open an existing `.xlsx` template, replace `{variable}` placeholders and expand `{.field}` / `{prefix.field}` list placeholders while preserving template styles and all other parts; rows moved down by a list update merged ranges and formula references
 
 > Current version: `0.1.0` (under development, API may still change)
 
@@ -33,13 +34,16 @@ easy-excel/
 │   ├── date.rs       # chrono types <-> Excel date serials, date format detection
 │   ├── style.rs      # ExcelStyle / MergeRegion / BorderStyle / alignment enums
 │   ├── cell_data.rs  # WriteCellData / HyperlinkData / ImageData (formula / link / note / image)
+│   ├── csv_format.rs # CSV charset transcoding + CsvFormat / CsvQuoteStyle
+│   ├── sheet_options.rs # Auto filter / conditional formats / data validations specs
 │   ├── template.rs   # Template filling: parse template, fill variables/lists, write xlsx back
-│   ├── write/        # Write path: builder / writer (streaming mode) / sheet options
+│   ├── write/        # Write path: builder / writer (xlsx, xls, csv) / sheet options
 │   └── read/         # Read path: builder / streaming xlsx parser / reader
 └── tests/
     ├── roundtrip.rs     # Integration tests (core features)
     ├── features.rs      # Dates, styles, merges, freeze, rich cells, converters, CSV writing
     ├── template.rs      # Template fill tests (variables, lists, direction, styles, repeated fills)
+    ├── requirements.rs  # Feature parity tests: Decimal, CSV charset/format, field styles, formulas, sheet options, template shifts, xls write
     ├── large_file.rs    # 1M-row performance / memory benchmark (#[ignore])
     └── benchmark_20col.rs # 20 columns x 10K/100K rows, aligned with the Fesod JMH benchmark (#[ignore])
 ```
@@ -61,13 +65,23 @@ The Cargo package is `next-web-easy-excel`; its library target is named `easy_ex
 are still `use easy_excel::...`. The `next-web-document-excel` package is a thin facade that
 re-exports the same API under the same library name.
 
-The default `async` feature makes `EasyExcel::write_with_path` / `read_with_path*` `async fn`. If you do not need the async entry points, disable default features to get the same methods synchronously:
+### Features
+
+The default build has no optional dependencies. One optional feature is available:
+
+| Feature | Default | Adds |
+|---|---|---|
+| `xls` | off | `.xls` (BIFF8) **output** via `easyexcel-xls` / `easyexcel-model` (pulls in that crate tree) |
 
 ```toml
-next-web-easy-excel = { version = "0.1.0", default-features = false }
+next-web-easy-excel = { version = "0.1.0", features = ["xls"] }
 ```
 
-> Note: the `async` feature only changes the entry point shape. All I/O and parsing are still synchronous and blocking on the calling thread, so in a web server run them inside `tokio::task::spawn_blocking` (see [Web server integration](#web-server-integration)).
+Reading `.xls` (through `calamine`) is always available and does not need the feature. Without
+`xls`, writing to `.xls` (by `.xls` path or `ExcelType::Xls`) fails with
+`ExcelError::Unsupported` explaining which feature to enable.
+
+All APIs are synchronous and blocking. In an async runtime (tokio, async-std, ...) wrap reads and writes in `tokio::task::spawn_blocking` (or your runtime's blocking pool) — see [Web server integration](#web-server-integration).
 
 ## Writing
 
@@ -103,16 +117,6 @@ let users = vec![
     },
 ];
 
-// async version (default feature)
-EasyExcel::write_with_path("users.xlsx")
-    .await?
-    .sheet_with_name("Users")?
-    .do_write(&users)?;
-```
-
-Synchronous version (`default-features = false`):
-
-```rust
 EasyExcel::write_with_path("users.xlsx")?
     .sheet_with_name("Users")?
     .do_write(&users)?;
@@ -123,7 +127,7 @@ EasyExcel::write_with_path("users.xlsx")?
 ### 2. Multiple sheets / appending
 
 ```rust
-let mut writer = EasyExcel::write_with_path("multi.xlsx").await?.build()?;
+let mut writer = EasyExcel::write_with_path("multi.xlsx")?.build()?;
 
 let mut sheet_a = WriteSheet::default();
 sheet_a.set_sheet_name("A");
@@ -161,8 +165,7 @@ writer.finish()?;
 With `.streaming(true)` the writer uses `rust_xlsxwriter` streaming mode: every row is written to the target immediately, without buffering the workbook or creating temporary files:
 
 ```rust
-let mut writer = EasyExcel::write_with_path("big.xlsx")
-    .await?
+let mut writer = EasyExcel::write_with_path("big.xlsx")?
     .streaming(true)
     .build()?;
 
@@ -200,7 +203,7 @@ for i in 0..3 {
     rows.push(row);
 }
 
-EasyExcel::write_with_path("dynamic.xlsx").await?
+EasyExcel::write_with_path("dynamic.xlsx")?
     .sheet()?
     .do_write(&rows)?;
 ```
@@ -227,8 +230,7 @@ Placeholder syntax (written as cell text):
 //   A3: {.name}  B3: {.qty}
 //   A4: Total  B4: 100
 
-let mut writer = EasyExcel::write_with_path("orders.xlsx")
-    .await?
+let mut writer = EasyExcel::write_with_path("orders.xlsx")?
     .with_template("order_template.xlsx")   // or .with_template_bytes(bytes)
     .build()?;
 
@@ -271,9 +273,116 @@ Behaviour and limitations:
 - **Missing variable**: a variable absent from the `ExcelRowMap` produces an empty cell (a single-placeholder cell is cleared).
 - **Types**: numbers, booleans and dates are written with their original type; strings are written as inline strings (no new `sharedStrings` entries, the template's existing `sharedStrings` is untouched). Formula / note attachments on the placeholder cell are overwritten by the value.
 - **Output**: always xlsx (the template must be xlsx; using `fill` with `.csv` / `.xls` returns an error). Supports file paths, `Write + Send` targets and the in-memory buffer (`finish_to_bytes`).
-- **References**: only cell values and row numbers are rewritten. Formulas that referenced shifted rows are not adjusted, and merged regions / conditional formats / data validation ranges are not moved; avoid merges below the list area in the template or fix them manually.
+- **References**: when rows move down, `<mergeCell>` ranges, `conditionalFormatting` / `dataValidation` `sqref`, `hyperlink` / `autoFilter` `ref` and A1 references in `<f>` formulas that point at moved rows are shifted by the same offset (absolute `$` markers preserved; string literals, quoted sheet names and function names are skipped). Formulas inside generated rows are copied verbatim, so relative references that should be per-row need a template formula that behaves accordingly or filling them as values.
 - **Target sheet only**: selected through `WriteSheet` (first sheet by default; use `sheet_no` / `sheet_name`). All other zip parts are copied byte for byte.
 - The template must use the standard default namespace (`<worksheet xmlns="...spreadsheetml...">`, `<sheetData>`), i.e. a regular xlsx produced by Excel / WPS / this library / POI.
+
+### 7. Sheet options (auto filter, conditional formats, data validations)
+
+`WriteSheet` carries declarative options that map to Fesod's `WriteHandler` use cases. They are applied when the sheet starts (before header/data cells), so they work in streaming mode too:
+
+```rust
+use easy_excel::{
+    ComparisonOperator, ConditionalFormatRule, ConditionalFormatSpec, DataValidationRuleSpec,
+    DataValidationSpec, ExcelStyle,
+};
+
+let highlight = ExcelStyle {
+    bold: Some(true),
+    background_color: Some(0xFFC7CE),
+    ..Default::default()
+};
+
+let sheet = WriteSheet::default()
+    .autofilter("A1:D100")
+    .conditional_format(ConditionalFormatSpec::new(
+        "B2:B100",
+        ConditionalFormatRule::CellValue {
+            operator: ComparisonOperator::GreaterThan,
+            value: 80.0,
+            second: None,
+        },
+        highlight.clone(),
+    ))
+    .conditional_format(ConditionalFormatSpec::new(
+        "C2:C100",
+        ConditionalFormatRule::Text {
+            operator: TextOperator::Contains,
+            text: "urgent".to_owned(),
+        },
+        highlight,
+    ))
+    .data_validation(
+        DataValidationSpec::new("D2:D100", DataValidationRuleSpec::list(["Enabled", "Disabled"]))
+            .input_title("Status")
+            .input_message("Pick Enabled or Disabled")
+            .error_title("Invalid status")
+            .error_message("Choose Enabled or Disabled"),
+    );
+
+writer.write_data(&rows, sheet)?;
+```
+
+- **Conditional format rules**: `CellValue` (`ComparisonOperator`, plus `second` for `Between` / `NotBetween`), `Formula("=LEN(C2)>3")`, `Text` (`Contains` / `NotContains` / `BeginsWith` / `EndsWith`), `Duplicate { unique }`; optional `.stop_if_true(true)`.
+- **Data validation rules**: `list([...])`, `ListFormula("=$A$1:$A$5")`, `Whole` / `Decimal` / `TextLength` with a comparison operator, `Custom("=...")`, `Any`. Chain `.error_style(DataValidationErrorStyle::Warning)`, `.error_title`, `.error_message`, `.input_title`, `.input_message`, `.ignore_blank`, `.show_dropdown`, `.show_error_message`.
+- Ranges are explicit A1 ranges (`"A1"` or `"A1:D100"`; `$` are accepted). Invalid ranges or missing bounds fail with `ExcelError::GenerateError`.
+- `.xls` and `.csv` output reject sheet options with `ExcelError::Unsupported`.
+
+### 8. CSV encoding and dialect
+
+`charset(...)` and `csv_format(CsvFormat)` work on both `ExcelReaderBuilder` and `ExcelWriterBuilder`:
+
+```rust
+let format = CsvFormat::default()
+    .delimiter(b';')
+    .quote(b'"')
+    .quote_style(CsvQuoteStyle::All)
+    .record_separator("\r\n")
+    .with_bom(true);
+
+// write GBK-encoded CSV with BOM and ';' delimiter
+let mut writer = EasyExcel::write_with_path("out.csv")?
+    .charset("GBK")
+    .csv_format(format.clone())
+    .build()?;
+writer.write_data(&rows, WriteSheet::default())?;
+writer.finish()?;
+
+// read it back
+let rows: Vec<Row> = ExcelReaderBuilder::<Row>::new()
+    .path("out.csv")
+    .charset("GBK")
+    .csv_format(format)
+    .sheet()?
+    .do_read()?;
+```
+
+- Charsets are `encoding_rs` labels (`gbk`, `gb18030`, `big5`, `shift_jis`, `euc-kr`, `windows-1252`, `utf-8`, ...). Reading also supports `utf-16le` / `utf-16be`; writing rejects encodings without an encoder (UTF-16) with `ExcelError::GenerateError`.
+- UTF-8 output is the default (no transcoding); `with_bom` writes the UTF-8 BOM and the reader strips a leading UTF-8 BOM.
+- `CsvFormat` fields: `delimiter`, `quote`, `escape` (with `double_quote` disabled), `record_separator` (`"\n"` default for writing, `"\r\n"` / `"\r"` also valid), `quote_style` (`CsvQuoteStyle::Necessary` / `All` / `NonNumeric` / `None`), `with_bom`.
+- Reading auto-detects LF / CRLF / CR line endings unless `record_separator("\r")` is set explicitly; invalid format settings fail with `ExcelError::GenerateError`.
+
+### 9. `.xls` output (BIFF8)
+
+`.xls` is selected by the `.xls` extension or `.excel_type(ExcelType::Xls)`:
+
+```rust
+EasyExcel::write_with_path("out.xls")?
+    .sheet_with_name("Data")?
+    .do_write(&rows)?;
+
+let mut writer = EasyExcel::write()
+    .excel_type(ExcelType::Xls)
+    .build()?;
+writer.write_data(&rows, WriteSheet::default())?;
+let bytes = writer.finish_to_bytes()?; // standard BIFF8/OLE2 bytes
+```
+
+Supported in `.xls`: all cell values (strings, numbers, booleans, dates, formulas with cached values), multi-sheet, struct and dynamic rows, fonts, fills, borders, alignment, wrap, number formats, column widths, row heights, frozen panes, absolute and loop merges. It uses `easyexcel-model` + `easyexcel-xls` (BIFF8) and keeps the whole model in memory until `finish`.
+
+Writing `.xls` requires the optional `xls` feature (`features = ["xls"]`); without it `.xls` output returns `ExcelError::Unsupported`. Reading `.xls` needs no feature.
+
+Limits: no streaming mode (`streaming(true)` is rejected), no template fill, unit notes/images/hyperlinks return `ExcelError::Unsupported`, sheet options (auto filter / conditional formats / data validations) are xlsx-only, and style features BIFF8 lacks (rotation, shrink-to-fit) are ignored.
 
 ## Reading
 
@@ -306,10 +415,9 @@ impl ReadListener<User> for UserListener {
     }
 }
 
-EasyExcel::read_with_path_head_and_listener::<User, _, _>("users.xlsx", UserListener::default())
-    .await?
+EasyExcel::read_with_path_head_and_listener::<User, _, _>("users.xlsx", UserListener::default())?
     .sheet_by_name("Users")?
-    .do_read()?;
+    .do_read_with_listener()?;
 ```
 
 - `invoke`: called once per row; returning `Err` aborts the read
@@ -326,17 +434,16 @@ let users: Vec<User> = ExcelReaderBuilder::<User>::new()
     .path("users.xlsx")
     .sheet()
     .unwrap()
-    .do_read_sync()
+    .do_read()
     .unwrap();
 ```
 
 Without a row type, rows are returned as dynamic `ExcelRowMap`s:
 
 ```rust
-let rows: Vec<ExcelRowMap> = EasyExcel::read_with_path("users.xlsx")
-    .await?
+let rows: Vec<ExcelRowMap> = EasyExcel::read_with_path("users.xlsx")?
     .sheet()?
-    .do_read_sync()?;
+    .do_read()?;
 ```
 
 ### 3. Read options
@@ -349,7 +456,7 @@ let rows: Vec<User> = ExcelReaderBuilder::<User>::new()
     .num_rows(100)           // read at most 100 data rows starting at start_row
     .ignore_empty_row(true)  // skip fully empty rows (default true)
     .sheet_by_number(0)      // select a sheet by index
-    .do_read_sync()?;
+    .do_read()?;
 ```
 
 More builder options:
@@ -360,8 +467,8 @@ More builder options:
 - `.excel_type(ExcelType::Xlsx)`: force the format (default is auto-detected from magic bytes)
 - `.path(P)` / `.file(File)` / `.seekable(R: Read + Seek)`: seekable streaming reads that **do not load the entire file into memory**
 - `.bytes(Vec<u8>)` / `.reader(R: Read)`: read from memory or a plain stream (non-seekable streams are buffered into memory first)
-- `.register_read_listener(listener)`: register a listener
-- `.do_read_all()` / `.do_read_all_sync()`: read all sheets
+- `.register_read_listener(listener)`: register a listener (consumed by `do_read_with_listener`)
+- `.do_read_all()`: read all sheets and collect into `Vec<T>`; `.do_read_all_with_listener()`: invoke registered listeners for all sheets
 - `ExcelReader::read(&mut self, Vec<ReadSheet<T>>)` / `read_all()`: lower-level multi-sheet reads
 
 > For large files (especially web uploads) always prefer `.path(...)`, `.file(...)` or `.seekable(...)`. A non-seekable `.reader(...)` first reads the whole stream into `Vec<u8>` and can OOM on large inputs.
@@ -396,8 +503,8 @@ The attributes mirror Java EasyExcel annotations instead of using `serde`:
 | `@DateTimeFormat("yyyy-MM-dd")` | `#[date_time_format("yyyy-MM-dd")]` (field) |
 | `@NumberFormat("0.00")` | `#[number_format("0.00")]` (field) |
 | `@ExcelProperty(converter = MyConverter)` | `#[excel_property("Amount", converter = MoneyConverter)]` |
-| `@HeadStyle` / `@HeadFontStyle` | `#[head_style(font = "Arial", font_size = 12, bold, font_color = "#FFFFFF", background = "#4472C4", border = "thin", border_color = "#000000", align = "center", vertical = "center", wrap)]` |
-| `@ContentStyle` / `@ContentFontStyle` | `#[content_style(font = "Calibri", italic, border_left = "thin", ...)]` |
+| `@HeadStyle` / `@HeadFontStyle` | `#[head_style(font = "Arial", font_size = 12, bold, font_color = "#FFFFFF", background = "#4472C4", border = "thin", border_color = "#000000", align = "center", vertical = "center", wrap)]` (struct or field); `#[head_font_style(...)]` / `#[content_font_style(...)]` are font-only aliases merged into the same style |
+| `@ContentStyle` / `@ContentFontStyle` | `#[content_style(font = "Calibri", italic, border_left = "thin", ...)]` (struct or field) |
 | `@FreezePane(rowSplit = 1, colSplit = 0)` | `#[freeze_pane(row = 1, col = 0)]` |
 | `@OnceAbsoluteMerge(firstRowIndex = 0, lastRowIndex = 0, firstColumnIndex = 0, lastColumnIndex = 1)` | `#[once_absolute_merge(first_row = 0, last_row = 0, first_col = 0, last_col = 1)]` |
 | `@ContentLoopMerge(eachRow = 2, columnExtend = 0)` | `#[content_loop_merge(each_row = 2, column_extend = 0)]` (on a field) |
@@ -433,7 +540,7 @@ struct Row {
 - **`#[excel_ignore]`**: field is not exported; on read it is filled with `Default::default()`.
 - **`#[column_width(20)]`**: on the struct sets the default width for all columns; on a field overrides that column's width.
 - **`#[head_row_height(..)]` / `#[content_row_height(..)]`**: header / data row heights in points.
-- **`#[head_style(...)]` / `#[content_style(...)]`**: header / data cell styles. Supported keys: `font`, `font_size`, `bold`, `italic`, `underline`, `font_color`, `background`, `border` / `border_left` / `border_right` / `border_top` / `border_bottom`, `border_color`, `align` (`left`/`center`/`right`/`fill`/`justify`/`distributed`), `vertical` (`top`/`center`/`bottom`/`justify`/`distributed`), `wrap`, `shrink`, `rotation`, `num_format`. Colors accept `#RRGGBB`, `RRGGBB` or `black`/`white`/`red`/`green`/`blue`/`yellow`/`orange`/`gray`; border styles accept `thin`/`medium`/`dashed`/`dotted`/`double`/`thick`/`hair`/`none` etc.
+- **`#[head_style(...)]` / `#[content_style(...)]`**: header / data cell styles, usable on the struct (all columns) or on a field (overrides that column; field properties win and unset properties keep the struct level style). `#[head_font_style(...)]` / `#[content_font_style(...)]` are aliases (e.g. `#[content_font_style(italic)]`). Supported keys: `font`, `font_size`, `bold`, `italic`, `underline`, `font_color`, `background`, `border` / `border_left` / `border_right` / `border_top` / `border_bottom`, `border_color`, `align` (`left`/`center`/`right`/`fill`/`justify`/`distributed`), `vertical` (`top`/`center`/`bottom`/`justify`/`distributed`), `wrap`, `shrink`, `rotation`, `num_format`. Colors accept `#RRGGBB`, `RRGGBB` or `black`/`white`/`red`/`green`/`blue`/`yellow`/`orange`/`gray`; border styles accept `thin`/`medium`/`dashed`/`dotted`/`double`/`thick`/`hair`/`none` etc.
 - **`#[freeze_pane(row = 1, col = 0)]`**: freeze panes (freeze the first `row` rows and first `col` columns).
 - **`#[once_absolute_merge(first_row = .., last_row = .., first_col = .., last_col = ..)]`**: a region merged once for the whole sheet (merged before headers/data are written; headers and data still go into the top-left cell).
 - **`#[content_loop_merge(each_row = n, column_extend = m)]`**: field-level annotation that vertically merges every `n` rows into one block, optionally extending `m` columns to the right. Only the top-left cell of a merged block keeps its value; covered cells are not written.
@@ -461,7 +568,7 @@ WriteCellData::new("Example".to_owned()).set_hyperlink("https://example.com/")
 WriteCellData::empty().set_image(ImageData::from_bytes(png_bytes))
 ```
 
-- `WriteCellData<T>` can also be read back: reading yields the cell value (`value: Option<T>`); notes, images, hyperlinks and formulas are write-only (same as Fesod's `WriteCellData`).
+- `WriteCellData<T>` can also be read back: reading fills `value` with the cell value (the cached result for formulas) and `formula` with the formula text (`Some("=1+2")`); notes, images and hyperlinks are write-only.
 - Hyperlinks can use `HyperlinkData` to specify display text; images support `ImageData::from_path` / `from_bytes` with optional `set_width` / `set_height`.
 - Formulas are written as formula text (`=1+2` / `SUM(A1:A3)`); the cached value written to the cell is the `value` carried by `WriteCellData` (0 if absent).
 
@@ -518,12 +625,15 @@ Field types convert through `IntoCellValue` / `FromCellValue`, with these built-
 | `bool` | Boolean | Boolean, `0/1` or `"true"/"false"` |
 | `char` | String | No `FromCellValue` implementation (read back as `String`) |
 | `NaiveDate` / `NaiveTime` / `NaiveDateTime` / `DateTime<Utc>` | Excel date serial + date format | Converted from date-styled cells; text dates are parsed with common formats |
-| `WriteCellData<T>` | Value + note / hyperlink / image / formula | Value only (`value: Option<T>`) |
+| `rust_decimal::Decimal` | Number (via `f64`, same as `rust_xlsxwriter`) | Number (from its decimal text) or parseable string; bool -> `1`/`0` |
+| `WriteCellData<T>` | Value + note / hyperlink / image / formula | Value (cached value for formulas) + `formula: Option<String>` |
 | `Option<T>` | `None` -> empty cell | Empty cell -> `None`, otherwise `Some(T)` |
 | `CellValue` | Written as-is | Keeps the original value |
 | `ExcelRowMap` / `Vec<CellValue>` | Dynamic rows | Dynamic rows |
 
-Integers beyond `2^53` lose precision because Excel numbers are `f64`; for very large integers use a string field (or prefix with `'`).
+Integers beyond `2^53` lose precision because Excel numbers are `f64`; for very large integers use a string field (or prefix with `'`). `Decimal` values are written through `f64` as well (Excel's own numeric limit); read values come from the cached cell number or text and are exact for the decimal text Excel stored.
+
+Formula cells read from a workbook are represented as `CellValue::Formula { formula, value }` where `formula` is normalized with a leading `=` and `value` is Excel's cached `<v>` result; `plain()` / all `FromCellValue` conversions use the cached value. `ExcelRowMap::formula(header)` / `formula_at(index)` and `CellValue::formula()` expose the text. Formulas are not recalculated by the library.
 
 ## Read matching rules
 
@@ -537,8 +647,8 @@ Integers beyond `2^53` lose precision because Excel numbers are `f64`; for very 
 | Format | Write | Read | Notes |
 |---|---|---|---|
 | `.xlsx` | ✅ | ✅ | Write via `rust_xlsxwriter` (with streaming); read via the built-in streaming zip + XML parser row by row |
-| `.xls` | ❌ | ✅ | Writes return `ExcelError::Unsupported`; reads use `calamine` (loads the selected sheet into memory) |
-| `.csv` | ✅ | ✅ | Write streams row by row (header + records; auto-detected from the `.csv` extension or `.excel_type(ExcelType::Csv)`, single sheet only). Read streams record by record, treating non-empty cells as text and converting via `FromCellValue` |
+| `.xls` | ✅ | ⚙️ `xls` feature | Write BIFF8 via `easyexcel-xls` behind the optional `xls` feature (in-memory model; values, styles, widths, heights, merges, freeze; no streaming/template/sheet options/notes/images/hyperlinks; without the feature `.xls` output returns `ExcelError::Unsupported`). Read via `calamine` (loads the selected sheet into memory) |
+| `.csv` | ✅ | ✅ | Write streams row by row (header + records; auto-detected from the `.csv` extension or `.excel_type(ExcelType::Csv)`, single sheet only) with optional `charset` / `CsvFormat`. Read streams record by record, treating non-empty cells as text and converting via `FromCellValue`; supports `charset` / `CsvFormat` |
 
 Format auto-detection uses magic bytes (`PK\x03\x04` -> xlsx, OLE2 header -> xls, otherwise csv); you can force it with `.excel_type(ExcelType::...)`.
 
@@ -688,7 +798,7 @@ async fn import(mut multipart: Multipart) -> Result<String, (StatusCode, String)
             .start_row(0)
             .num_rows(10_000)       // cap rows processed so huge files cannot take the service down
             .sheet()?
-            .do_read_sync()?;
+            .do_read()?;
         Ok(rows.len())
     })
     .await
@@ -721,7 +831,7 @@ Key points:
 | Seekable streaming reads | `.path(p)` / `.file(f)` / `.seekable(r)` | `.xlsx` is parsed row by row with zip + SAX, keeping only `sharedStrings` + one row; **do not** use `.reader(non-seekable)` for large files, it buffers everything first |
 | Project only needed columns | Define a smaller `ExcelRow` struct for reading | Static column mapping copies only used columns; other columns are dropped during parsing |
 | Range reads | `.start_row(n).num_rows(m)` | Skip the first `n` data rows and read at most `m`; stops parsing zip/XML as soon as `m` rows are read |
-| Row-by-row handling | Write/validate inside `ReadListener::invoke` instead of collecting with `do_read_sync` | `do_read_sync` keeps all rows in memory and is only for small result sets |
+| Row-by-row handling | Write/validate inside `ReadListener::invoke` instead of collecting with `do_read` | `do_read` keeps all rows in memory and is only for small result sets |
 | Early stop | Return `Err` from listener `invoke` | Reading stops immediately (can implement quotas/cancellation); `on_error` decides whether to rethrow |
 | Limit concurrency | `Semaphore` / `tower::limit::ConcurrencyLimitLayer` | Each parse holds one `spawn_blocking` thread; cap concurrent imports |
 
@@ -749,7 +859,7 @@ let rows = ExcelReaderBuilder::<UserBrief>::new()
     .start_row(1000)
     .num_rows(1000)
     .sheet()?
-    .do_read_sync()?;
+    .do_read()?;
 ```
 
 ### 3. Streaming export to an HTTP response
@@ -851,16 +961,16 @@ Key points:
 - **Timeouts/proxies**: do not apply short request timeouts to long exports; disable response buffering on Nginx etc. (`X-Accel-Buffering: no`).
 - **File size trade-off**: streaming mode uses inline strings, so files with many repeated strings are slightly larger than shared-string workbooks; that is the price of constant memory.
 
-### 4. Sync API and the async runtime
+### 4. Blocking calls and the async runtime
 
-With the `async` feature, `write_with_path(...).await` / `read_with_path(...).await` are only async-shaped entry points; internally they are synchronous and blocking (including `std::io` writes). In web handlers always wrap them:
+All APIs are synchronous and blocking (file I/O plus CPU work for XML parsing and deflate compression). In async web handlers always wrap the whole operation in `spawn_blocking`:
 
 ```rust
 let result = tokio::task::spawn_blocking(move || {
     ExcelReaderBuilder::<User>::new()
         .path(&path)
         .sheet()?
-        .do_read_sync()
+        .do_read()
 })
 .await??;
 ```
@@ -874,7 +984,7 @@ Do not call large synchronous reads/writes directly in an async handler or you w
 - **File size cap**: limit bytes at the entry point (see the upload example + `DefaultBodyLimit` + gateway limits).
 - **Error handling**: distinguish `400` (bad file/type mismatch: `Calamine`/`Csv`/`DataConvertError`/`CommonError`), `413` (too large), `415` (unsupported format), `500` (disk/internal IO); never expose internal error details to clients.
 - **Temp files**: controlled directory + random names + RAII cleanup; enforce disk quotas; clean up after success, failure and timeout.
-- **CSV encoding**: read as UTF-8 only for now; transcode other encodings after upload (`.charset()` is a reserved API and does not affect decoding yet).
+- **CSV encoding**: `.charset("GBK")` and `CsvFormat` are decoded/encoded in streaming mode with `encoding_rs`; unknown charsets return `ExcelError::GenerateError`.
 
 ## Error handling
 
@@ -889,34 +999,34 @@ A single error type `ExcelError`:
 | `GenerateError` | Builder/writer misuse, duplicate or out-of-range column index |
 | `CommonError` | General errors such as a missing sheet |
 | `DataConvertError` | Cell value cannot be converted to the target field type |
-| `Unsupported` | Unsupported feature (e.g. writing xls) |
+| `Unsupported` | Unsupported feature (e.g. writing `.xls` when the `xls` feature is disabled) |
 
 ## Tests
 
 ```bash
-# Integration tests (35 cases: roundtrip 21 + features 8 + template 6)
+# Integration tests (49 cases by default; 50 with `--features xls`):
+# roundtrip 21 + features 8 + template 6 + requirements 13/14
 cargo test -p next-web-easy-excel
+cargo test -p next-web-easy-excel --features xls
 
 # 1M-row performance / memory benchmark (ignored by default)
 cargo test -p next-web-easy-excel --release --test large_file -- --ignored --nocapture
 
-# Sync build check (async feature disabled)
-cargo check -p next-web-easy-excel --no-default-features --lib
 ```
 
 ## Known limitations / roadmap
 
-Not yet implemented / gaps vs. Fesod (to fill as needed):
+Remaining gaps vs. Fesod:
 
-- **`.xls` writing**: writes still support xlsx only (returning `ExcelError::Unsupported`); reading works
-- **Conditional formatting, data validation, auto-filter**: Fesod has no built-in annotations either (only custom `WriteHandler` calling POI); this library does not provide APIs for them yet — annotations or builder methods can be added later if needed
-- `@HeadStyle` / `@ContentStyle` cover font, color, fill, borders, alignment, wrap, rotation and number format; per-field style overrides are not supported (only struct-level header/content styles)
-- No built-in `BigDecimal` type (use `f64` or a custom `ExcelConverter`); only common date format aliases beyond `@DateTimeFormat` are mapped (not every `DateTimeFormatter` pattern)
-- Formulas are read from cached `<v>` values without recalculation; written formulas have no calculation engine either and recalc when opened in Excel
-- Template fill limits (see "6. Template filling" above): formulas referencing shifted rows are not adjusted, merged regions / conditional formats / data validations are not moved, and only standard `<sheetData>` xlsx templates are supported
+- **`.xls` output** (opt-in `xls` feature): no streaming mode, template fill, notes/images/hyperlinks (returns `ExcelError::Unsupported` for those attachments), sheet options, or style features BIFF8 does not represent (rotation, shrink-to-fit); column widths / row heights are written to BIFF8 records but the `easyexcel-xls` reader used in tests does not expose them.
+- **Formula calculation**: formula cells carry cached `<v>` values and `<f>` text, but the library never recalculates; written formulas have no calculation engine either and recalc when opened in Excel. Shared-formula follower cells (`<f t="shared" si=".."/>` without text) have no formula text to expose.
+- **Decimal precision**: `rust_decimal::Decimal` is built in, but Excel stores numbers as `f64` (the same conversion `rust_xlsxwriter` uses for its `rust_decimal` support), so values are rounded to `f64` on write; other decimal types need a custom converter or the `IntoCellValue`/`FromCellValue` traits.
+- **CSV**: UTF-16LE/BE are read-only (no encoder); CSV output is a single sheet and only accepts `\n` / `\r\n` / `\r` record separators.
+- **Template fill**: merged ranges, sheet option ranges and formula references pointing at moved rows are shifted, but formulas inside generated rows are copied verbatim (no per-row relative reference translation) and cross-sheet references are not rewritten.
+- **Sheet options**: declarative common cases only (no icon sets / data bars / color scales / date or time validations — use `Custom` formulas for those); Fesod's `WriteHandler` escape hatch does not exist.
+- **Styles in `.xls`**: BIFF8 model supports font, fill, borders (dash-dot variants map to dashed), alignment, wrap and number format; rotation and shrink-to-fit are xlsx-only.
 - `.xls` reads still load the whole sheet via `calamine`; `.xlsx` reading keeps the `sharedStrings` table in memory (see above)
 - Non-seekable input streams (`.reader(R)`) cannot be parsed in constant memory; for web uploads stream to a temp file first and use `.path`
-- The `async` feature only changes entry point shape: reads, writes and parsing are still blocking; use `spawn_blocking` in web scenarios
 - Streaming writes require sequential sheet order, increasing row numbers and layout configuration before data (which the library already follows), and use inline strings so files with many repeated strings are slightly larger
 
 ## License

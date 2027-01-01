@@ -25,7 +25,7 @@ fn read_zip_entry(path: &Path, name: &str) -> String {
 }
 
 /// Write a template with no header row (every row is written exactly as given).
-async fn write_template(path: &Path, rows: &[&[&str]], streaming: bool) {
+fn write_template(path: &Path, rows: &[&[&str]], streaming: bool) {
     let data: Vec<Vec<CellValue>> = rows
         .iter()
         .map(|row| {
@@ -35,7 +35,6 @@ async fn write_template(path: &Path, rows: &[&[&str]], streaming: bool) {
         })
         .collect();
     let mut writer = EasyExcel::write_with_path(path)
-        .await
         .unwrap()
         .streaming(streaming)
         .build()
@@ -57,12 +56,12 @@ fn read_all(path: &Path) -> Vec<ExcelRowMap> {
         .head_row_number(0)
         .sheet()
         .unwrap()
-        .do_read_sync()
+        .do_read()
         .unwrap()
 }
 
-#[tokio::test]
-async fn template_variables_and_list_fill_with_shift() {
+#[test]
+fn template_variables_and_list_fill_with_shift() {
     let template = temp_file("order_tpl", "xlsx");
     let output = temp_file("order_out", "xlsx");
     write_template(
@@ -75,11 +74,10 @@ async fn template_variables_and_list_fill_with_shift() {
         ],
         false,
     )
-    .await;
+    ;
 
     // Replace the variable, then fill the list twice (second call appends rows).
     let mut writer = EasyExcel::write_with_path(&output)
-        .await
         .unwrap()
         .with_template(&template)
         .build()
@@ -122,8 +120,8 @@ async fn template_variables_and_list_fill_with_shift() {
     assert_eq!(rows[5].value::<String>("2").unwrap().as_deref(), Some("footer"));
 }
 
-#[tokio::test]
-async fn template_variable_typed_and_mixed_text() {
+#[test]
+fn template_variable_typed_and_mixed_text() {
     let template = temp_file("vars_tpl", "xlsx");
     let output = temp_file("vars_out", "xlsx");
     // Inline strings (streaming template) exercise the inlineStr parsing path.
@@ -132,14 +130,13 @@ async fn template_variable_typed_and_mixed_text() {
         &[&["{num}", "共 {count} 件", "{flag}"]],
         true,
     )
-    .await;
+    ;
 
     let mut vars = ExcelRowMap::new();
     vars.insert("num", 42i64);
     vars.insert("count", 3i64);
     vars.insert("flag", true);
     let mut writer = EasyExcel::write_with_path(&output)
-        .await
         .unwrap()
         .with_template(&template)
         .build()
@@ -159,8 +156,8 @@ async fn template_variable_typed_and_mixed_text() {
     assert_eq!(rows[0].value::<bool>("2").unwrap(), Some(true));
 }
 
-#[tokio::test]
-async fn template_horizontal_list_fill() {
+#[test]
+fn template_horizontal_list_fill() {
     let template = temp_file("horiz_tpl", "xlsx");
     let output = temp_file("horiz_out", "xlsx");
     write_template(
@@ -168,11 +165,10 @@ async fn template_horizontal_list_fill() {
         &[&["row", "{.value}", "x", "y"], &["second", "{list.value}"]],
         false,
     )
-    .await;
+    ;
 
     let config = FillConfig::default().direction(FillDirection::Horizontal);
     let mut writer = EasyExcel::write_with_path(&output)
-        .await
         .unwrap()
         .with_template(&template)
         .build()
@@ -220,15 +216,15 @@ struct Line {
     qty: i64,
 }
 
-#[tokio::test]
-async fn template_struct_list_and_buffer() {
+#[test]
+fn template_struct_list_and_buffer() {
     let template = temp_file("struct_tpl", "xlsx");
     write_template(
         &template,
         &[&["{.name}", "{.qty}"], &["end", ""]],
         false,
     )
-    .await;
+    ;
 
     let data = vec![
         Line {
@@ -267,8 +263,8 @@ async fn template_struct_list_and_buffer() {
     assert_eq!(rows[2].value::<String>("0").unwrap().as_deref(), Some("end"));
 }
 
-#[tokio::test]
-async fn template_empty_list_is_noop_and_missing_variable_blanks() {
+#[test]
+fn template_empty_list_is_noop_and_missing_variable_blanks() {
     let template = temp_file("empty_tpl", "xlsx");
     let output = temp_file("empty_out", "xlsx");
     write_template(
@@ -276,12 +272,11 @@ async fn template_empty_list_is_noop_and_missing_variable_blanks() {
         &[&["{known}", "固定"], &["{.name}", "tail"]],
         false,
     )
-    .await;
+    ;
 
     let mut vars = ExcelRowMap::new();
     vars.insert("known", "值");
     let mut writer = EasyExcel::write_with_path(&output)
-        .await
         .unwrap()
         .with_template(&template)
         .build()
@@ -308,8 +303,8 @@ struct StyledTemplateRow {
     b: String,
 }
 
-#[tokio::test]
-async fn template_fill_keeps_and_drops_style_with_auto_style() {
+#[test]
+fn template_fill_keeps_and_drops_style_with_auto_style() {
     let template = temp_file("style_tpl", "xlsx");
     let rows = vec![
         StyledTemplateRow {
@@ -322,7 +317,6 @@ async fn template_fill_keeps_and_drops_style_with_auto_style() {
         },
     ];
     let mut writer = EasyExcel::write_with_path(&template)
-        .await
         .unwrap()
         .build()
         .unwrap();
@@ -347,7 +341,6 @@ async fn template_fill_keeps_and_drops_style_with_auto_style() {
     // auto_style = true (default): generated rows inherit the template cell style.
     let output = temp_file("style_keep", "xlsx");
     let mut writer = EasyExcel::write_with_path(&output)
-        .await
         .unwrap()
         .with_template(&template)
         .build()
@@ -361,7 +354,6 @@ async fn template_fill_keeps_and_drops_style_with_auto_style() {
     // auto_style = false: generated data cells drop the template style.
     let output2 = temp_file("style_drop", "xlsx");
     let mut writer = EasyExcel::write_with_path(&output2)
-        .await
         .unwrap()
         .with_template(&template)
         .build()

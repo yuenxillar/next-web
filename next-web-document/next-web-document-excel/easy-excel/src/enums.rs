@@ -1,11 +1,12 @@
 /// Supported spreadsheet formats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ExcelType {
-    /// Legacy binary BIFF8 workbook (`.xls`). Read only (via calamine).
+    /// Legacy binary BIFF8 workbook (`.xls`). Read via `calamine`; write via `easyexcel-xls`
+    /// when the optional `xls` feature is enabled.
     Xls,
-    /// Office Open XML workbook (`.xlsx`). Read/write.
+    /// Office Open XML workbook (`.xlsx`). Read/write (streaming).
     Xlsx,
-    /// Comma separated values (`.csv`). Read only for now.
+    /// Comma separated values (`.csv`). Read/write.
     Csv,
 }
 

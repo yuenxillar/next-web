@@ -8,6 +8,7 @@ use std::io::{Cursor, Read, Seek};
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 
+use crate::csv_format::CsvFormat;
 use crate::enums::ExcelType;
 use crate::error::ExcelError;
 use crate::row::{ExcelRow, ExcelRowMap};
@@ -213,6 +214,8 @@ pub struct ReadWorkbook<T> {
     pub(crate) listeners: Vec<Box<dyn ReadListener<T>>>,
     pub(crate) custom_object: Option<T>,
     pub(crate) charset: Option<String>,
+    /// CSV dialect options used when reading CSV input.
+    pub(crate) csv_format: CsvFormat,
     _marker: PhantomData<fn() -> T>,
 }
 
@@ -228,6 +231,7 @@ impl<T> Default for ReadWorkbook<T> {
             listeners: Vec::new(),
             custom_object: None,
             charset: None,
+            csv_format: CsvFormat::default(),
             _marker: PhantomData,
         }
     }
@@ -289,12 +293,6 @@ impl<T> ExcelReaderBuilder<T> {
         self
     }
 
-    #[cfg(feature = "async")]
-    pub async fn file_with_path_name<S: AsRef<Path>>(self, path_name: S) -> Result<Self, ExcelError> {
-        Ok(self.path(path_name.as_ref().to_path_buf()))
-    }
-
-    #[cfg(not(feature = "async"))]
     pub fn file_with_path_name<S: AsRef<Path>>(self, path_name: S) -> Result<Self, ExcelError> {
         Ok(self.path(path_name.as_ref().to_path_buf()))
     }
@@ -326,8 +324,18 @@ impl<T> ExcelReaderBuilder<T> {
         self
     }
 
+    /// Text encoding used to decode CSV input (for example `"GBK"`, `"gb18030"`, `"utf-8"`).
+    ///
+    /// The default is UTF-8. Unknown names make reading fail with
+    /// [`ExcelError::GenerateError`]. UTF-16LE / UTF-16BE are supported for reading.
     pub fn charset<S: ToString>(mut self, charset: S) -> Self {
         self.read_workbook.charset = Some(charset.to_string());
+        self
+    }
+
+    /// CSV dialect options (delimiter, quote, escape, record separator).
+    pub fn csv_format(mut self, csv_format: CsvFormat) -> Self {
+        self.read_workbook.csv_format = csv_format;
         self
     }
 
@@ -350,8 +358,8 @@ impl<T> ExcelReaderBuilder<T> {
         ExcelReader::new(self.read_workbook)
     }
 
-    /// Read all sheets (no listener invoked unless registered).
-    pub fn do_read_all(self) -> Result<(), ExcelError>
+    /// Read all sheets, invoking the registered listeners row by row.
+    pub fn do_read_all_with_listener(self) -> Result<(), ExcelError>
     where
         T: ExcelRow,
     {
@@ -403,7 +411,7 @@ where
     T: ExcelRow,
 {
     /// Read all sheets and collect the rows into a `Vec<T>`.
-    pub fn do_read_all_sync(self) -> Result<Vec<T>, ExcelError> {
+    pub fn do_read_all(self) -> Result<Vec<T>, ExcelError> {
         let mut reader = self.build()?;
         reader.collect_results(true);
         reader.read_all()?;
@@ -457,7 +465,7 @@ impl<T> ExcelReaderSheetBuilder<T> {
     }
 
     /// Read the sheet, invoking the registered listeners row by row.
-    pub fn do_read(mut self) -> Result<(), ExcelError>
+    pub fn do_read_with_listener(mut self) -> Result<(), ExcelError>
     where
         T: ExcelRow,
     {
@@ -471,7 +479,7 @@ impl<T> ExcelReaderSheetBuilder<T> {
     }
 
     /// Read the sheet and collect the rows into a `Vec<T>`.
-    pub fn do_read_sync(mut self) -> Result<Vec<T>, ExcelError>
+    pub fn do_read(mut self) -> Result<Vec<T>, ExcelError>
     where
         T: ExcelRow,
     {
