@@ -2,12 +2,13 @@
 name = "next-web-document-pdf"
 version = "0.1.0"
 edition = "2024"
+description = "PDF toolkit for next-web: manipulate PDFs, convert Word/HTML to PDF"
 
 [dependencies]
-lopdf       = { version = "0.38.0" }
-rusttype    = { version = "0.9.3"  }
-image       = { version = "0.25.9" }
-pdf-extract = { version = "0.10.0" }
+lopdf = { version = "0.47.0", default-features = false }
+rusttype = "0.9.3"
+image = "0.25.9"
+pdf-extract = "0.10.0"
 chrono.workspace = true
 hex.workspace = true
 quick-xml = { workspace = true, optional = true }
@@ -19,13 +20,63 @@ serde.workspace = true
 rand.workspace = true
 pdfium-render = { version = "0.8.37", optional = true }
 
+# HTML -> PDF
+scraper = { version = "0.27.0", default-features = false, optional = true }
+ttf-parser = { version = "0.25.1", optional = true }
+base64 = { version = "0.22.1", optional = true }
+ego-tree = { version = "0.11.0", optional = true }
+rustybuzz = { version = "0.20.1", optional = true }
+unicode-bidi = { version = "0.3.18", optional = true }
+# SVG rasterization for HTML images
+resvg = { version = "0.45.1", default-features = false, optional = true }
+usvg = { version = "0.45.1", default-features = false, optional = true }
+tiny-skia-path = { version = "0.11.4", optional = true }
+
+# Pure Rust digital signatures (PKCS#7/CMS, PKCS#12, X.509, CRL/OCSP, PAdES)
+rsa = { version = "0.9.10", optional = true }
+sha2 = { version = "0.10.9", features = ["oid"], optional = true }
+sha1 = { version = "0.10.7", features = ["oid"], optional = true }
+hmac = { version = "0.12.1", optional = true }
+aes = { version = "0.8.4", optional = true }
+x509-parser = { version = "0.16.0", features = ["verify"], optional = true }
+p256 = { version = "0.14.0", optional = true }
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12", "logging"], optional = true }
+webpki-roots = { version = "1.0.12", optional = true }
+
 [features]
-default = []
-async = ["lopdf/async"]
+default = ["html", "svg"]
+# HTML / CSS -> PDF rendering engine (pure Rust, no external runtime)
+html = [
+    "dep:scraper",
+    "dep:ttf-parser",
+    "dep:base64",
+    "dep:ego-tree",
+    "dep:rustybuzz",
+    "dep:unicode-bidi",
+]
+# SVG image support for the HTML renderer
+svg = ["dep:resvg", "dep:usvg", "dep:tiny-skia-path"]
+# Render PDF pages to images (requires the Pdfium dynamic library)
 render = ["dep:pdfium-render"]
+# OCR scanned PDFs (requires render + tesseract CLI)
 ocr = ["render"]
-digital-signature = []
+# PKCS#7/PAdES digital signatures, PKCS#12 and certificate validation (pure Rust)
+digital-signature = [
+    "dep:rsa",
+    "dep:sha2",
+    "dep:sha1",
+    "dep:hmac",
+    "dep:aes",
+    "dep:x509-parser",
+    "dep:p256",
+    "dep:base64",
+    "dep:rustls",
+    "dep:webpki-roots",
+]
+# Bidirectional PDF <-> DOCX conversion
 word-convert = ["dep:quick-xml", "dep:zip"]
 
 [dev-dependencies]
 zip = { version = "3.0.0" }
+base64 = "0.22.1"
+image = "0.25.9"

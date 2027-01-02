@@ -1,3 +1,5 @@
+#[cfg(feature = "word-convert")]
+use std::io::Write;
 use std::path::PathBuf;
 
 #[cfg(feature = "word-convert")]
@@ -149,6 +151,47 @@ fn processor_applies_anchored_text_watermark_and_remains_loadable() {
 
     let reloaded = PdfProcessor::from_bytes(&bytes).unwrap();
     assert!(reloaded.page_count() > 0);
+}
+
+#[test]
+fn repeated_watermarks_use_unique_page_resources() {
+    let bytes = PdfProcessor::load(asset_path("test_pdf_1.pdf"))
+        .unwrap()
+        .watermark_text(
+            "FIRST",
+            Some("Helvetica"),
+            20.0,
+            (0.2, 0.2, 0.2),
+            WatermarkLayout::centered(),
+            0.0,
+            0.3,
+        )
+        .unwrap()
+        .watermark_text(
+            "SECOND",
+            Some("Helvetica"),
+            18.0,
+            (0.6, 0.1, 0.1),
+            WatermarkLayout::tiled(140.0, 140.0),
+            -20.0,
+            0.2,
+        )
+        .unwrap()
+        .into_bytes()
+        .unwrap();
+
+    let doc = lopdf::Document::load_from(&bytes[..]).unwrap();
+    let page_id = doc.get_pages()[&1];
+    let page = doc.get_object(page_id).unwrap().as_dict().unwrap();
+    let resources = page.get(b"Resources").unwrap().as_dict().unwrap();
+    let fonts = resources.get(b"Font").unwrap().as_dict().unwrap();
+    let states = resources.get(b"ExtGState").unwrap().as_dict().unwrap();
+    assert!(fonts.len() >= 2, "expected two font resources, got {}", fonts.len());
+    assert!(
+        states.len() >= 2,
+        "expected two ExtGState resources, got {}",
+        states.len()
+    );
 }
 
 #[test]

@@ -1,6 +1,6 @@
 [package]
 name = "next-web-document-excel"
-version = "0.1.2"
+version = "0.1.4"
 description = "Excel reader/writer for Next Web: facade over excel-document (library name excel_document)"
 edition.workspace = true
 authors.workspace = true

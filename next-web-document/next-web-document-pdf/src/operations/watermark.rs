@@ -4,11 +4,20 @@ use std::{
 };
 
 use image::{DynamicImage, GenericImageView, Rgba, RgbaImage};
-use lopdf::content::{Content, Operation};
-use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
+use lopdf::content::Operation;
+use lopdf::{Dictionary, Document, Object, ObjectId};
 use rusttype::{Font, Scale, point};
 
-use crate::{PdfResult, error::pdf_error::PdfError, operation::PdfOperation};
+use crate::{
+    PdfResult,
+    core::{
+        content::{add_extgstate_opacity, append_operations, register_resource, unique_resource_name},
+        page::{page_ids, page_media_box, page_resources, set_page_resources},
+        xobject::add_dynamic_image,
+    },
+    error::pdf_error::PdfError,
+    operation::PdfOperation,
+};
 
 /// Watermark operation configuration.
 pub struct PdfWatermarkOperation {
@@ -26,51 +35,26 @@ pub struct PdfWatermarkOperation {
 
 impl PdfOperation<()> for PdfWatermarkOperation {
     fn execute(self, doc: &mut Document) -> PdfResult<()> {
-        let gs_id = add_transparency_group(doc, self.opacity)?;
+        let gs_id = add_extgstate_opacity(doc, self.opacity);
         let prepared = PreparedWatermark::prepare(doc, &self.content)?;
-        let page_ids: Vec<ObjectId> = doc.get_pages().values().copied().collect();
 
-        for page_id in page_ids {
-            let page_size = resolve_page_size(doc, page_id)?;
-            let page_resources = resolve_page_resources(doc, page_id)?;
+        for (_, page_id) in page_ids(doc) {
+            let media_box = page_media_box(doc, page_id)?;
+            let mut resources = page_resources(doc, page_id)?;
 
-            {
-                let page = doc
-                    .get_object_mut(page_id)
-                    .and_then(|obj| obj.as_dict_mut())
-                    .map_err(|error| {
-                        PdfError::AnalysisError(format!(
-                            "failed to get page dictionary {page_id:?}: {error}"
-                        ))
-                    })?;
-
-                page.set("Resources", Object::Dictionary(page_resources));
-            }
-
-            let page = doc
-                .get_object_mut(page_id)
-                .and_then(|obj| obj.as_dict_mut())
-                .map_err(|error| {
-                    PdfError::AnalysisError(format!(
-                        "failed to re-open page dictionary {page_id:?}: {error}"
-                    ))
-                })?;
-
-            let resources = page
-                .get_mut(b"Resources")
-                .and_then(|obj| obj.as_dict_mut())
-                .map_err(|error| {
-                    PdfError::AnalysisError(format!(
-                        "failed to get page resources {page_id:?}: {error}"
-                    ))
-                })?;
-
-            register_resource(resources, "ExtGState", "WsGS", Object::Reference(gs_id));
-            prepared.register_resources(resources);
+            let gs_name = unique_resource_name(&resources, "ExtGState", "WsGS");
+            register_resource(
+                &mut resources,
+                "ExtGState",
+                &gs_name,
+                Object::Reference(gs_id),
+            );
+            let names = prepared.register_resources(&mut resources);
+            set_page_resources(doc, page_id, resources)?;
 
             let coordinates = self.layout.resolve_points(
-                page_size.width,
-                page_size.height,
+                media_box.width,
+                media_box.height,
                 prepared.width,
                 prepared.height,
             );
@@ -82,7 +66,10 @@ impl PdfOperation<()> for PdfWatermarkOperation {
 
             for (cx, cy) in coordinates {
                 operations.push(Operation::new("q", vec![]));
-                operations.push(Operation::new("gs", vec![Object::Name(b"WsGS".to_vec())]));
+                operations.push(Operation::new(
+                    "gs",
+                    vec![Object::Name(gs_name.as_bytes().to_vec())],
+                ));
                 operations.push(Operation::new(
                     "cm",
                     vec![
@@ -95,11 +82,11 @@ impl PdfOperation<()> for PdfWatermarkOperation {
                     ],
                 ));
 
-                prepared.append_operations(&mut operations);
+                prepared.append_operations(&mut operations, &names);
                 operations.push(Operation::new("Q", vec![]));
             }
 
-            append_content_stream(doc, page_id, operations)?;
+            append_operations(doc, page_id, operations)?;
         }
 
         Ok(())
@@ -122,9 +109,15 @@ enum PreparedWatermarkKind {
         color_rgb: (f32, f32, f32),
     },
     Image {
-        resource_name: String,
         object_id: ObjectId,
     },
+}
+
+/// Resource names chosen for one page (resources are page scoped in PDF).
+#[derive(Debug, Clone, Default)]
+struct PreparedNames {
+    font: Option<String>,
+    image: Option<String>,
 }
 
 impl PreparedWatermark {
@@ -137,18 +130,23 @@ impl PreparedWatermark {
                 font_size,
                 color_rgb,
             } => {
-                if let Some(font_path) = font_path {
+                // Non-Latin text cannot be encoded with the standard Type1 fonts used by the
+                // text path; transparently render it to an image with a font file instead.
+                let fallback_font = if font_path.is_none() && !content.is_ascii() {
+                    find_fallback_font()
+                } else {
+                    None
+                };
+
+                if let Some(font_path) = font_path.as_deref().or(fallback_font.as_deref()) {
                     let rendered =
                         render_text_to_image(font_path, content, *font_size, *color_rgb)?;
                     let (width, height) = rendered.dimensions();
-                    let object_id = add_dynamic_image_object(doc, &rendered)?;
+                    let object_id = add_dynamic_image(doc, &rendered);
                     Ok(Self {
                         width: f64::from(width),
                         height: f64::from(height),
-                        kind: PreparedWatermarkKind::Image {
-                            resource_name: "WsTextImage".to_string(),
-                            object_id,
-                        },
+                        kind: PreparedWatermarkKind::Image { object_id },
                     })
                 } else {
                     let width = estimate_text_width(content, *font_size);
@@ -169,42 +167,54 @@ impl PreparedWatermark {
                 path,
                 width,
                 height,
-            } => Ok(Self {
-                width: f64::from(*width),
-                height: f64::from(*height),
-                kind: PreparedWatermarkKind::Image {
-                    resource_name: "WsImage".to_string(),
-                    object_id: add_image_object(doc, path)?,
-                },
-            }),
+            } => {
+                let object_id = crate::core::xobject::add_image_file(doc, path)?;
+                Ok(Self {
+                    width: f64::from(*width),
+                    height: f64::from(*height),
+                    kind: PreparedWatermarkKind::Image { object_id },
+                })
+            }
         }
     }
 
-    fn register_resources(&self, resources: &mut Dictionary) {
+    fn register_resources(&self, resources: &mut Dictionary) -> PreparedNames {
         match &self.kind {
             PreparedWatermarkKind::StandardText { font_name, .. } => {
+                let name = unique_resource_name(resources, "Font", "WsFont");
                 let font_dict = Dictionary::from_iter(vec![
                     ("Type", "Font".into()),
                     ("Subtype", "Type1".into()),
                     ("BaseFont", Object::Name(font_name.as_bytes().to_vec())),
                 ]);
-                register_resource(resources, "Font", "WsFont", Object::Dictionary(font_dict));
+                register_resource(
+                    resources,
+                    "Font",
+                    &name,
+                    Object::Dictionary(font_dict),
+                );
+                PreparedNames {
+                    font: Some(name),
+                    image: None,
+                }
             }
-            PreparedWatermarkKind::Image {
-                resource_name,
-                object_id,
-            } => {
+            PreparedWatermarkKind::Image { object_id } => {
+                let name = unique_resource_name(resources, "XObject", "WsImage");
                 register_resource(
                     resources,
                     "XObject",
-                    resource_name,
+                    &name,
                     Object::Reference(*object_id),
                 );
+                PreparedNames {
+                    font: None,
+                    image: Some(name),
+                }
             }
         }
     }
 
-    fn append_operations(&self, operations: &mut Vec<Operation>) {
+    fn append_operations(&self, operations: &mut Vec<Operation>, names: &PreparedNames) {
         match &self.kind {
             PreparedWatermarkKind::StandardText {
                 content,
@@ -214,6 +224,7 @@ impl PreparedWatermark {
             } => {
                 let tx = -(self.width / 2.0);
                 let ty = -(self.height / 2.8);
+                let font_name = names.font.as_deref().unwrap_or("WsFont");
 
                 operations.push(Operation::new("BT", vec![]));
                 operations.push(Operation::new(
@@ -222,7 +233,7 @@ impl PreparedWatermark {
                 ));
                 operations.push(Operation::new(
                     "Tf",
-                    vec![Object::Name(b"WsFont".to_vec()), (*font_size).into()],
+                    vec![Object::Name(font_name.as_bytes().to_vec()), (*font_size).into()],
                 ));
                 operations.push(Operation::new("Td", vec![tx.into(), ty.into()]));
                 operations.push(Operation::new(
@@ -231,7 +242,8 @@ impl PreparedWatermark {
                 ));
                 operations.push(Operation::new("ET", vec![]));
             }
-            PreparedWatermarkKind::Image { resource_name, .. } => {
+            PreparedWatermarkKind::Image { .. } => {
+                let resource_name = names.image.as_deref().unwrap_or("WsImage");
                 operations.push(Operation::new(
                     "cm",
                     vec![
@@ -252,200 +264,19 @@ impl PreparedWatermark {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-struct PageSize {
-    width: f64,
-    height: f64,
-}
-
-fn resolve_page_size(doc: &Document, page_id: ObjectId) -> PdfResult<PageSize> {
-    let page = doc
-        .get_object(page_id)
-        .and_then(|obj| obj.as_dict())
-        .map_err(|error| {
-            PdfError::AnalysisError(format!(
-                "failed to get page dictionary {page_id:?}: {error}"
-            ))
-        })?;
-
-    let media_box = resolve_inherited_object(doc, page, b"MediaBox")?
-        .ok_or_else(|| PdfError::AnalysisError("missing MediaBox".to_string()))?;
-    let media_box = media_box
-        .as_array()
-        .map_err(|error| PdfError::AnalysisError(format!("MediaBox is not an array: {error}")))?;
-
-    if media_box.len() < 4 {
-        return Err(PdfError::AnalysisError(
-            "MediaBox must contain four entries".to_string(),
-        ));
-    }
-
-    Ok(PageSize {
-        width: media_box[2].as_f32().unwrap_or(595.0) as f64,
-        height: media_box[3].as_f32().unwrap_or(842.0) as f64,
-    })
-}
-
-fn resolve_page_resources(doc: &Document, page_id: ObjectId) -> PdfResult<Dictionary> {
-    let page = doc
-        .get_object(page_id)
-        .and_then(|obj| obj.as_dict())
-        .map_err(|error| {
-            PdfError::AnalysisError(format!(
-                "failed to get page dictionary {page_id:?}: {error}"
-            ))
-        })?;
-
-    let resources = resolve_inherited_object(doc, page, b"Resources")?;
-    match resources {
-        Some(Object::Dictionary(dict)) => Ok(dict),
-        Some(other) => other.as_dict().cloned().map_err(|error| {
-            PdfError::AnalysisError(format!("Resources is not a dictionary: {error}"))
-        }),
-        None => Ok(Dictionary::new()),
-    }
-}
-
-fn resolve_inherited_object(
-    doc: &Document,
-    start: &Dictionary,
-    key: &[u8],
-) -> PdfResult<Option<Object>> {
-    let mut current = start.clone();
-
-    for _ in 0..50 {
-        if let Ok(object) = current.get(key) {
-            return dereference_object(doc, object).map(Some);
-        }
-
-        let parent_id = match current.get(b"Parent").and_then(|obj| obj.as_reference()) {
-            Ok(parent_id) => parent_id,
-            Err(_) => break,
-        };
-
-        current = doc
-            .get_object(parent_id)
-            .and_then(|obj| obj.as_dict())
-            .map_err(|error| {
-                PdfError::AnalysisError(format!(
-                    "failed to read page parent node {parent_id:?}: {error}"
-                ))
-            })?
-            .clone();
-    }
-
-    Ok(None)
-}
-
-fn dereference_object(doc: &Document, object: &Object) -> PdfResult<Object> {
-    match object {
-        Object::Reference(object_id) => doc
-            .get_object(*object_id)
-            .map(|obj| obj.clone())
-            .map_err(Into::into),
-        other => Ok(other.clone()),
-    }
-}
-
-fn append_content_stream(
-    doc: &mut Document,
-    page_id: ObjectId,
-    operations: Vec<Operation>,
-) -> PdfResult<()> {
-    let stream_id = doc.add_object(Stream::new(
-        Dictionary::new(),
-        Content { operations }.encode()?,
-    ));
-
-    match doc
-        .get_object_mut(page_id)
-        .and_then(|obj| obj.as_dict_mut())?
-        .get_mut(b"Contents")
-    {
-        Ok(Object::Reference(id)) => {
-            *doc.get_object_mut(page_id)
-                .and_then(|obj| obj.as_dict_mut())?
-                .get_mut(b"Contents")? =
-                Object::Array(vec![Object::Reference(*id), Object::Reference(stream_id)]);
-        }
-        Ok(Object::Array(items)) => items.push(Object::Reference(stream_id)),
-        Err(_) => {
-            doc.get_object_mut(page_id)
-                .and_then(|obj| obj.as_dict_mut())?
-                .set("Contents", Object::Reference(stream_id));
-        }
-        _ => {}
-    }
-
-    Ok(())
-}
-
-fn add_transparency_group(doc: &mut Document, alpha: f32) -> PdfResult<ObjectId> {
-    let mut dict = Dictionary::new();
-    dict.set("Type", Object::Name(b"ExtGState".to_vec()));
-    dict.set("ca", Object::Real(alpha));
-    dict.set("CA", Object::Real(alpha));
-    Ok(doc.add_object(Object::Dictionary(dict)))
-}
-
-fn add_image_object(doc: &mut Document, path: &Path) -> PdfResult<ObjectId> {
-    let image = image::open(path)
-        .map_err(|error| PdfError::Io(std::io::Error::other(error.to_string())))?;
-    add_dynamic_image_object(doc, &image)
-}
-
-fn add_dynamic_image_object(doc: &mut Document, image: &DynamicImage) -> PdfResult<ObjectId> {
-    let rgba = image.to_rgba8();
-    let (width, height) = rgba.dimensions();
-    let mut rgb = Vec::with_capacity((width as usize) * (height as usize) * 3);
-    let mut alpha = Vec::with_capacity((width as usize) * (height as usize));
-    let mut has_alpha = false;
-
-    for pixel in rgba.pixels() {
-        rgb.extend_from_slice(&pixel.0[..3]);
-        alpha.push(pixel[3]);
-        has_alpha |= pixel[3] < 255;
-    }
-
-    let smask_id = if has_alpha {
-        let mut mask_dict = Dictionary::new();
-        mask_dict.set("Type", Object::Name(b"XObject".to_vec()));
-        mask_dict.set("Subtype", Object::Name(b"Image".to_vec()));
-        mask_dict.set("Width", width);
-        mask_dict.set("Height", height);
-        mask_dict.set("ColorSpace", Object::Name(b"DeviceGray".to_vec()));
-        mask_dict.set("BitsPerComponent", 8);
-        Some(doc.add_object(Stream::new(mask_dict, alpha)))
-    } else {
-        None
-    };
-
-    let mut image_dict = Dictionary::new();
-    image_dict.set("Type", Object::Name(b"XObject".to_vec()));
-    image_dict.set("Subtype", Object::Name(b"Image".to_vec()));
-    image_dict.set("Width", width);
-    image_dict.set("Height", height);
-    image_dict.set("ColorSpace", Object::Name(b"DeviceRGB".to_vec()));
-    image_dict.set("BitsPerComponent", 8);
-
-    if let Some(smask_id) = smask_id {
-        image_dict.set("SMask", Object::Reference(smask_id));
-    }
-
-    Ok(doc.add_object(Stream::new(image_dict, rgb)))
-}
-
-fn register_resource(resources: &mut Dictionary, kind: &str, name: &str, value: Object) {
-    if let Ok(sub_dict) = resources
-        .get_mut(kind.as_bytes())
-        .and_then(|obj| obj.as_dict_mut())
-    {
-        sub_dict.set(name, value);
-    } else {
-        let mut sub_dict = Dictionary::new();
-        sub_dict.set(name, value);
-        resources.set(kind, sub_dict);
-    }
+fn find_fallback_font() -> Option<PathBuf> {
+    const CANDIDATES: &[&str] = &[
+        r"C:\Windows\Fonts\simhei.ttf",
+        r"C:\Windows\Fonts\Deng.ttf",
+        r"C:\Windows\Fonts\ARIALUNI.TTF",
+        "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    ];
+    CANDIDATES
+        .iter()
+        .map(PathBuf::from)
+        .find(|path| path.exists())
 }
 
 fn estimate_text_width(content: &str, font_size: f32) -> f64 {

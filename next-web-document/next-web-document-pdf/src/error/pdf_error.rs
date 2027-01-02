@@ -1,5 +1,6 @@
 use thiserror::Error;
 
+/// Errors returned by PDF operations.
 #[derive(Error, Debug)]
 pub enum PdfError {
     #[error("IO error: {0}")]
@@ -34,4 +35,24 @@ pub enum PdfError {
     WordElementUnsupported(String),
     #[error("Word conversion failed: {0}")]
     WordConversionFailed(String),
+    #[error("HTML parse error: {0}")]
+    HtmlParse(String),
+    #[error("HTML layout error: {0}")]
+    HtmlLayout(String),
+    #[error("Font error: {0}")]
+    Font(String),
+    #[error("Image error: {0}")]
+    Image(String),
+}
+
+impl PdfError {
+    /// Build a font related error from any displayable message.
+    pub fn font(message: impl std::fmt::Display) -> Self {
+        Self::Font(message.to_string())
+    }
+
+    /// Build an image related error from any displayable message.
+    pub fn image(message: impl std::fmt::Display) -> Self {
+        Self::Image(message.to_string())
+    }
 }

@@ -1,9 +1,14 @@
 pub mod compress;
-pub mod context;
 pub mod decrypt;
 pub mod encrypt;
 pub mod extract_text;
+pub mod forms;
+#[cfg(feature = "html")]
+pub mod html_to_pdf;
+pub mod incremental;
 pub mod merge;
+pub mod pages;
+pub mod resources;
 #[cfg(feature = "ocr")]
 pub mod ocr;
 #[cfg(feature = "render")]
@@ -13,6 +18,7 @@ pub mod pdf_to_word;
 pub mod rotate;
 pub mod signature;
 pub mod split;
+pub mod text_layout;
 pub mod watermark;
 #[cfg(feature = "word-convert")]
 pub mod word_to_pdf;

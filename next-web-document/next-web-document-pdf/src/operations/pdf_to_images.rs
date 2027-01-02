@@ -55,7 +55,10 @@ impl PdfImageSet {
             image
                 .save_with_format(&path, ImageFormat::Png)
                 .map_err(|error| {
-                    PdfError::RenderError(format!("failed to save page image to {path}: {error}"))
+                    PdfError::RenderError(format!(
+                        "failed to save page image to {}: {error}",
+                        path.display()
+                    ))
                 })?;
         }
         Ok(())
@@ -119,28 +122,24 @@ pub fn dynamic_image_to_png_bytes(image: &DynamicImage) -> PdfResult<Vec<u8>> {
         .map_err(|error| PdfError::RenderError(format!("failed to encode page image: {error}")))
 }
 
-fn render_output_path(pattern: &str, page_number: usize) -> String {
+fn render_output_path(pattern: &str, page_number: usize) -> std::path::PathBuf {
     if pattern.contains("{}") {
-        pattern.replacen("{}", &page_number.to_string(), 1)
-    } else {
-        let path = Path::new(pattern);
-        let stem = path
-            .file_stem()
-            .and_then(|stem| stem.to_str())
-            .unwrap_or("page");
-        let ext = path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .unwrap_or("png");
-        let parent = path
-            .parent()
-            .and_then(|parent| parent.to_str())
-            .unwrap_or("");
+        return std::path::PathBuf::from(pattern.replacen("{}", &page_number.to_string(), 1));
+    }
 
-        if parent.is_empty() {
-            format!("{stem}_{page_number}.{ext}")
-        } else {
-            format!("{parent}\\{stem}_{page_number}.{ext}")
-        }
+    let path = Path::new(pattern);
+    let stem = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("page");
+    let ext = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or("png");
+    let file_name = format!("{stem}_{page_number}.{ext}");
+
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join(file_name),
+        _ => std::path::PathBuf::from(file_name),
     }
 }
