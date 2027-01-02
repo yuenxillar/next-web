@@ -47,16 +47,27 @@ fn private_key(name: &str) -> PrivateKeyDer<'static> {
         .expect("the fixture holds a private key")
 }
 
+/// Returns the crypto provider used to build the TLS configurations.
+fn crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    rustls::crypto::CryptoProvider::get_default()
+        .cloned()
+        .unwrap_or_else(|| Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+}
+
 /// Returns a configuration of a server that requires a client certificate.
 fn server_config() -> Arc<rustls::ServerConfig> {
     let mut roots = rustls::RootCertStore::empty();
     for certificate in certificates("ca-cert.pem") {
         roots.add(certificate).expect("the authority is a root");
     }
-    let verifier = rustls::server::WebPkiClientVerifier::builder(Arc::new(roots))
-        .build()
-        .expect("the verifier is built");
-    let config = rustls::ServerConfig::builder()
+    let provider = crypto_provider();
+    let verifier =
+        rustls::server::WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider.clone())
+            .build()
+            .expect("the verifier is built");
+    let config = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .expect("the default protocol versions are supported")
         .with_client_cert_verifier(verifier)
         .with_single_cert(
             certificates("server-cert.pem"),
@@ -73,7 +84,10 @@ fn connector(with_certificate: bool) -> tokio_rustls::TlsConnector {
     for certificate in certificates("ca-cert.pem") {
         roots.add(certificate).expect("the authority is a root");
     }
-    let builder = rustls::ClientConfig::builder().with_root_certificates(roots);
+    let builder = rustls::ClientConfig::builder_with_provider(crypto_provider())
+        .with_safe_default_protocol_versions()
+        .expect("the default protocol versions are supported")
+        .with_root_certificates(roots);
     let config = if with_certificate {
         builder
             .with_client_auth_cert(

@@ -370,6 +370,17 @@ async fn hand_over_certificate(mut request: Request, next: Next) -> Response {
     next.run(request).await
 }
 
+/// Returns the crypto provider used to build TLS configurations.
+///
+/// The process-wide provider is used when one has been installed (for example
+/// by the application); otherwise the AWS-LC provider is used, matching what
+/// `ServerConfig::builder()` used to select from the enabled crate features.
+fn crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    rustls::crypto::CryptoProvider::get_default()
+        .cloned()
+        .unwrap_or_else(|| Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+}
+
 /// Returns the TLS configuration of a server from a certificate chain and the
 /// private key of its certificate, both in PEM format.
 ///
@@ -392,7 +403,11 @@ fn server_config_from_pem(
                 "the private key of the server is missing",
             ))
         })?;
-    let config = rustls::ServerConfig::builder()
+    let config = rustls::ServerConfig::builder_with_provider(crypto_provider())
+        .with_safe_default_protocol_versions()
+        .map_err(|error| {
+            TlsWebServerError::Load(io::Error::new(io::ErrorKind::InvalidData, error))
+        })?
         .with_no_client_auth()
         .with_single_cert(certificates, private_key)
         .map_err(|error| {

@@ -8,9 +8,7 @@ use crate::cell_data::{ImageSource, RichCell};
 use crate::csv_format::{EncodingWriter, UTF8_BOM, resolve_charset};
 use crate::date::DateTimeKind;
 use crate::error::ExcelError;
-use crate::row::{
-    CellValue, ExcelRow, ExcelRowData, ExcelRowMap, ResolvedColumn, resolve_columns,
-};
+use crate::row::{CellValue, ExcelRow, ExcelRowData, ExcelRowMap, ResolvedColumn, resolve_columns};
 use crate::sheet_options::{
     ConditionalFormatSpec, DataValidationSpec, apply_conditional_format, apply_data_validation,
     parse_a1_range,
@@ -114,12 +112,9 @@ impl StaticLayout {
                     );
                     match (&style, column.column.format.as_deref()) {
                         (None, None) => None,
-                        (style, num_format) => Some(
-                            style
-                                .clone()
-                                .unwrap_or_default()
-                                .to_format(num_format),
-                        ),
+                        (style, num_format) => {
+                            Some(style.clone().unwrap_or_default().to_format(num_format))
+                        }
                     }
                 })
                 .collect()
@@ -317,24 +312,25 @@ impl ExcelWriter {
                 }
             }
             let mut buffer_sink = None;
-            let mut sink: Box<dyn Write + Send> = match std::mem::replace(&mut target, WriteTarget::Buffer) {
-                WriteTarget::Path(path) => {
-                    if let Some(parent) = path.parent() {
-                        if !parent.as_os_str().is_empty() && !parent.exists() {
-                            std::fs::create_dir_all(parent)?;
+            let mut sink: Box<dyn Write + Send> =
+                match std::mem::replace(&mut target, WriteTarget::Buffer) {
+                    WriteTarget::Path(path) => {
+                        if let Some(parent) = path.parent() {
+                            if !parent.as_os_str().is_empty() && !parent.exists() {
+                                std::fs::create_dir_all(parent)?;
+                            }
                         }
+                        let file = File::create(&path)?;
+                        target = WriteTarget::Path(path);
+                        Box::new(file)
                     }
-                    let file = File::create(&path)?;
-                    target = WriteTarget::Path(path);
-                    Box::new(file)
-                }
-                WriteTarget::Writer(writer) => writer,
-                WriteTarget::Buffer => {
-                    let sink = Arc::new(Mutex::new(Vec::new()));
-                    buffer_sink = Some(sink.clone());
-                    Box::new(SharedBuffer(sink))
-                }
-            };
+                    WriteTarget::Writer(writer) => writer,
+                    WriteTarget::Buffer => {
+                        let sink = Arc::new(Mutex::new(Vec::new()));
+                        buffer_sink = Some(sink.clone());
+                        Box::new(SharedBuffer(sink))
+                    }
+                };
             match encoding {
                 Some(encoding) => sink = Box::new(EncodingWriter::new(sink, encoding)),
                 None => {
@@ -370,7 +366,7 @@ impl ExcelWriter {
                 }),
                 #[cfg(feature = "xls")]
                 #[cfg(feature = "xls")]
-            xls: None,
+                xls: None,
                 template: None,
                 target,
                 streaming,
@@ -620,9 +616,10 @@ impl ExcelWriter {
     where
         I: IntoIterator<Item = Result<ExcelRowData, ExcelError>>,
     {
-        let csv = self.csv.as_mut().ok_or_else(|| {
-            ExcelError::GenerateError("not a CSV writer".to_owned())
-        })?;
+        let csv = self
+            .csv
+            .as_mut()
+            .ok_or_else(|| ExcelError::GenerateError("not a CSV writer".to_owned()))?;
 
         if let Some(name) = write_sheet.get_sheet_name() {
             match &csv.sheet_name {
@@ -667,7 +664,8 @@ impl ExcelWriter {
             } else {
                 if !csv.header_written {
                     if let Some(headers) = row.headers.as_ref().filter(|h| !h.is_empty()) {
-                        csv.writer.write_record(headers.iter().map(String::as_str))?;
+                        csv.writer
+                            .write_record(headers.iter().map(String::as_str))?;
                         csv.dynamic_headers = Some(headers.as_ref().clone());
                     }
                     csv.header_written = true;
@@ -676,10 +674,9 @@ impl ExcelWriter {
                     Some(headers) => headers
                         .iter()
                         .map(|header| {
-                            let index = row
-                                .headers
-                                .as_ref()
-                                .and_then(|row_headers| row_headers.iter().position(|h| h == header));
+                            let index = row.headers.as_ref().and_then(|row_headers| {
+                                row_headers.iter().position(|h| h == header)
+                            });
                             index
                                 .and_then(|index| row.cells.get(index))
                                 .map(csv_cell_text)
@@ -728,7 +725,10 @@ impl ExcelWriter {
         if let Some(name) = write_sheet.get_sheet_name() {
             return self.sheets.iter().position(|sheet| sheet.name == name);
         }
-        let index = write_sheet.get_sheet_no().map(|no| no as usize).unwrap_or(0);
+        let index = write_sheet
+            .get_sheet_no()
+            .map(|no| no as usize)
+            .unwrap_or(0);
         if index < self.sheets.len() {
             Some(index)
         } else {
@@ -872,26 +872,14 @@ impl ExcelWriter {
                 if count > 0 {
                     let last = start + count - 1;
                     if last > start || lm.extend > 0 {
-                        pending.push((
-                            start,
-                            last,
-                            lm.position,
-                            lm.extend,
-                            lm.format.clone(),
-                            top,
-                        ));
+                        pending.push((start, last, lm.position, lm.extend, lm.format.clone(), top));
                     }
                 }
             }
         }
 
         for (start, last, position, extend, format, top) in pending {
-            let region = MergeRegion::new(
-                start,
-                last,
-                position as u32,
-                position as u32 + extend,
-            );
+            let region = MergeRegion::new(start, last, position as u32, position as u32 + extend);
             self.apply_merge(sheet_index, region, format.as_ref(), Some((position, top)))?;
         }
         Ok(())
@@ -992,7 +980,10 @@ impl ExcelWriter {
 
         // No sheet name: `sheet_no` picks the 0-based sheet index, defaulting to the first sheet
         // (so repeated `write_data(data, WriteSheet::default())` calls append to the same sheet).
-        let target_index = write_sheet.get_sheet_no().map(|no| no as usize).unwrap_or(0);
+        let target_index = write_sheet
+            .get_sheet_no()
+            .map(|no| no as usize)
+            .unwrap_or(0);
 
         while self.sheets.len() <= target_index {
             let name = format!("Sheet{}", self.sheets.len() + 1);
@@ -1072,12 +1063,7 @@ impl ExcelWriter {
             // Sheet options must be configured before any cell data (streaming mode ordering).
             if let Some(range) = &autofilter {
                 let (first_row, first_col, last_row, last_col) = parse_a1_range(range)?;
-                worksheet.autofilter(
-                    first_row,
-                    first_col as u16,
-                    last_row,
-                    last_col as u16,
-                )?;
+                worksheet.autofilter(first_row, first_col as u16, last_row, last_col as u16)?;
             }
             for spec in &conditional_formats {
                 apply_conditional_format(worksheet, spec)?;
@@ -1091,9 +1077,7 @@ impl ExcelWriter {
             {
                 let default_format = Format::new();
                 for region in &layout.merged_regions {
-                    if region.first_row == region.last_row
-                        && region.first_col == region.last_col
-                    {
+                    if region.first_row == region.last_row && region.first_col == region.last_col {
                         continue;
                     }
                     worksheet.merge_range(
@@ -1157,7 +1141,11 @@ impl ExcelWriter {
         let dynamic_headers = if static_columns.is_some() {
             None
         } else {
-            first_row.headers.as_ref().filter(|h| !h.is_empty()).cloned()
+            first_row
+                .headers
+                .as_ref()
+                .filter(|h| !h.is_empty())
+                .cloned()
         };
         let loop_merges = layout
             .loop_merges
@@ -1207,7 +1195,10 @@ impl ExcelWriter {
         let mut skip_ranges: Vec<(u16, u16)> = Vec::new();
         for lm in &mut self.sheets[sheet_index].loop_merges {
             if lm.open_row.is_none() {
-                lm.top_value = cells.get(lm.cell_index).cloned().unwrap_or(CellValue::Empty);
+                lm.top_value = cells
+                    .get(lm.cell_index)
+                    .cloned()
+                    .unwrap_or(CellValue::Empty);
                 lm.open_row = Some(row_index);
                 lm.count = 0;
                 if lm.extend > 0 {
@@ -1252,8 +1243,9 @@ impl ExcelWriter {
                             if cell_index >= cells.len() {
                                 continue;
                             }
-                            if let Some(position) =
-                                sheet_headers.iter().position(|candidate| candidate == header)
+                            if let Some(position) = sheet_headers
+                                .iter()
+                                .position(|candidate| candidate == header)
                             {
                                 let cell =
                                     std::mem::replace(&mut cells[cell_index], CellValue::Empty);

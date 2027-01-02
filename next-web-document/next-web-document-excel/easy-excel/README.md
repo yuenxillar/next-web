@@ -44,6 +44,7 @@ easy-excel/
     ├── features.rs      # Dates, styles, merges, freeze, rich cells, converters, CSV writing
     ├── template.rs      # Template fill tests (variables, lists, direction, styles, repeated fills)
     ├── requirements.rs  # Feature parity tests: Decimal, CSV charset/format, field styles, formulas, sheet options, template shifts, xls write
+    ├── xls_large.rs     # 50,000-row .xls write + read-back regression (SST CONTINUE splitting; `xls` feature only)
     ├── large_file.rs    # 1M-row performance / memory benchmark (#[ignore])
     └── benchmark_20col.rs # 20 columns x 10K/100K rows, aligned with the Fesod JMH benchmark (#[ignore])
 ```
@@ -1004,8 +1005,8 @@ A single error type `ExcelError`:
 ## Tests
 
 ```bash
-# Integration tests (49 cases by default; 50 with `--features xls`):
-# roundtrip 21 + features 8 + template 6 + requirements 13/14
+# Integration tests (48 cases by default; 50 with `--features xls`):
+# roundtrip 21 + features 8 + template 6 + requirements 13 (+1 xls) + xls_large 1
 cargo test -p next-web-easy-excel
 cargo test -p next-web-easy-excel --features xls
 

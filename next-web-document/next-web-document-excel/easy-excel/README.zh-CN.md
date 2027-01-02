@@ -43,6 +43,7 @@ easy-excel/
     ├── features.rs      # 日期、样式、合并、冻结、富单元格、转换器、CSV 写入测试
     ├── template.rs      # 模板填充测试（变量、列表、方向、样式、重复填充）
     ├── requirements.rs  # 功能补齐测试：Decimal、CSV 编码/格式、字段级样式、公式读取、sheet 选项、模板平移、xls 写出
+    ├── xls_large.rs     # 5 万行 .xls 写出 + 回读回归（SST CONTINUE 分片，仅 `xls` feature 编译）
     ├── large_file.rs    # 百万行性能/内存基准（#[ignore]，默认不跑）
     └── benchmark_20col.rs # 20 列 × 1 万/10 万行基准，对齐 Fesod 口径（#[ignore]）
 ```
@@ -1002,8 +1003,8 @@ let result = tokio::task::spawn_blocking(move || {
 ## 开发的测试
 
 ```bash
-# 运行集成测试（默认 49 个用例，启用 `--features xls` 为 50 个）：
-# roundtrip 21 + features 8 + template 6 + requirements 13/14
+# 运行集成测试（默认 48 个用例，启用 `--features xls` 为 50 个）：
+# roundtrip 21 + features 8 + template 6 + requirements 13（启用 xls 时 14）+ xls_large 1
 cargo test -p next-web-easy-excel
 cargo test -p next-web-easy-excel --features xls
 

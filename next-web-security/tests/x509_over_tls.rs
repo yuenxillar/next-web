@@ -70,6 +70,13 @@ fn private_key(pem: &str) -> PrivateKeyDer<'static> {
         .expect("the fixture carries a private key")
 }
 
+/// Returns the crypto provider used to build the TLS configurations.
+fn crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    rustls::crypto::CryptoProvider::get_default()
+        .cloned()
+        .unwrap_or_else(|| Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+}
+
 /// Returns a TLS listener that accepts only clients with a certificate of the
 /// test authority.
 fn acceptor() -> TlsAcceptor {
@@ -79,10 +86,14 @@ fn acceptor() -> TlsAcceptor {
             .add(certificate)
             .expect("the authority certificate is a usable root");
     }
-    let verifier = rustls::server::WebPkiClientVerifier::builder(Arc::new(roots))
-        .build()
-        .expect("the verifier is built");
-    let config = rustls::ServerConfig::builder()
+    let provider = crypto_provider();
+    let verifier =
+        rustls::server::WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider.clone())
+            .build()
+            .expect("the verifier is built");
+    let config = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .expect("the default protocol versions are supported")
         .with_client_cert_verifier(verifier)
         .with_single_cert(certificates(SERVER_CERT), private_key(SERVER_KEY))
         .expect("the listener has its certificate and key");
@@ -98,7 +109,9 @@ fn connector() -> TlsConnector {
             .add(certificate)
             .expect("the authority certificate is a usable root");
     }
-    let config = rustls::ClientConfig::builder()
+    let config = rustls::ClientConfig::builder_with_provider(crypto_provider())
+        .with_safe_default_protocol_versions()
+        .expect("the default protocol versions are supported")
         .with_root_certificates(roots)
         .with_client_auth_cert(certificates(CLIENT_CERT), private_key(CLIENT_KEY))
         .expect("the client has its certificate and key");
@@ -114,7 +127,9 @@ fn anonymous_connector() -> TlsConnector {
             .add(certificate)
             .expect("the authority certificate is a usable root");
     }
-    let config = rustls::ClientConfig::builder()
+    let config = rustls::ClientConfig::builder_with_provider(crypto_provider())
+        .with_safe_default_protocol_versions()
+        .expect("the default protocol versions are supported")
         .with_root_certificates(roots)
         .with_no_client_auth();
 

@@ -13,7 +13,7 @@
 | 6 | R6 | 模板填充移动公式引用与合并区域 | `fill` 下移行时通过 POI `Sheet.shiftRows` 迁移合并单元格、更新公式引用 | 高 | ✅ 已完成 |
 | 7 | R7 | `.xls` 写出 | `WorkBookUtil` 使用 `HSSFWorkbook` 写 BIFF8 `.xls` | 高 | ✅ 已完成（可选 feature `xls`，默认关闭） |
 
-测试：`tests/requirements.rs`（R1–R7；默认 feature 下 13 个用例，`--features xls` 下 14 个）覆盖以上各项。默认集成测试 49 个全部通过，启用 `--features xls` 后 50 个全部通过。
+测试：`tests/requirements.rs`（R1–R7；默认 feature 下 13 个用例，`--features xls` 下 14 个）覆盖以上各项，`tests/xls_large.rs` 另有 1 个 5 万行 `.xls` 回读用例（仅 `--features xls` 编译）。默认集成测试 48 个全部通过，启用 `--features xls` 后 50 个全部通过。
 
 ## 逐项说明与验收标准
 
@@ -70,6 +70,7 @@
 - 后端基于 `easyexcel-model` + `easyexcel-xls`（可选 feature `xls`，默认关闭），整表模型在内存中构建后一次性序列化；支持文件路径、任意 `Write + Send` 目标与内存 buffer。未启用 feature 时写 `.xls` 返回 `ExcelError::Unsupported`。
 - 限制：不支持 streaming；不支持模板填充；批注/图片/超链接不写入；自动筛选/条件格式/数据验证仅 xlsx 支持（传入返回 `ExcelError::Unsupported`）。
 - 验收：写出 `.xls` 后可用本库 `.xls` 读取路径读回值、sheet 名与表头；列宽/行高/合并/冻结可在 BIFF8 模型读回中验证（列宽、行高由 writer 写入 `COLINFO`/`ROW` 记录）。
+- 大文件回归：`tests/xls_large.rs` 写入 50,000 行（名称列唯一，共享字符串表远超 8224 字节，必须跨 `CONTINUE` 记录分片）再通过本库读取器逐行比对，`easyexcel-xls` 的 SST 分片实现满足 BIFF8 续接规则，calamine 可正常读取。
 
 ## 明确不做（不属于 Fesod 内置能力或超出本轮范围）
 

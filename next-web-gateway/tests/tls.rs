@@ -21,10 +21,17 @@ use support::{TestGateway, get};
 const CERT_PEM: &str = include_str!("fixtures/tls/server.crt");
 const KEY_PEM: &str = include_str!("fixtures/tls/server.key");
 
+/// Returns the crypto provider used to build the TLS configuration.
+fn crypto_provider() -> Arc<tokio_rustls::rustls::crypto::CryptoProvider> {
+    tokio_rustls::rustls::crypto::CryptoProvider::get_default()
+        .cloned()
+        .unwrap_or_else(|| Arc::new(tokio_rustls::rustls::crypto::aws_lc_rs::default_provider()))
+}
+
 /// A TLS server that answers `200 secure` to any request.
 fn start_tls_upstream() -> SocketAddr {
-    // `ServerConfig::builder()` needs a process wide crypto provider; without
-    // one it panics inside the server thread and every request times out.
+    // Install a process wide crypto provider for the TLS code in the gateway
+    // that builds configurations from the process default.
     let _ = tokio_rustls::rustls::crypto::aws_lc_rs::default_provider().install_default();
 
     let certs: Vec<CertificateDer<'static>> = rustls_pemfile::certs(&mut CERT_PEM.as_bytes())
@@ -35,7 +42,9 @@ fn start_tls_upstream() -> SocketAddr {
         .expect("parse the test key")
         .expect("a private key in the fixture");
 
-    let mut config = ServerConfig::builder()
+    let mut config = ServerConfig::builder_with_provider(crypto_provider())
+        .with_safe_default_protocol_versions()
+        .expect("the default protocol versions are supported")
         .with_no_client_auth()
         .with_single_cert(certs, key)
         .expect("build the TLS server config");
