@@ -471,7 +471,7 @@ impl<T> ExcelReaderSheetBuilder<T> {
     {
         let mut reader = self.excel_reader.take().ok_or_else(|| {
             ExcelError::GenerateError(
-                "Must use 'EasyExcel::read()' to call this method".to_owned(),
+                "Must use 'ExcelDocument::read()' to call this method".to_owned(),
             )
         })?;
         reader.read(vec![self.read_sheet])?;
@@ -485,7 +485,7 @@ impl<T> ExcelReaderSheetBuilder<T> {
     {
         let mut reader = self.excel_reader.take().ok_or_else(|| {
             ExcelError::GenerateError(
-                "Must use 'EasyExcel::read()' to call this method".to_owned(),
+                "Must use 'ExcelDocument::read()' to call this method".to_owned(),
             )
         })?;
         reader.collect_results(true);

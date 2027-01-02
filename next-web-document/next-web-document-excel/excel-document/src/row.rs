@@ -111,7 +111,7 @@ impl<T: Into<CellValue>> From<Option<T>> for CellValue {
 
 /// Column metadata derived from the annotations on a row struct.
 ///
-/// Mirrors EasyExcel's `Head` / `ExcelProperty`: the header chain (`headers`), optional explicit
+/// Mirrors Fesod's `Head` / `ExcelProperty`: the header chain (`headers`), optional explicit
 /// column `index`, sort `order`, cell `format`, and column `width`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExcelColumn {
@@ -168,7 +168,7 @@ pub(crate) struct ResolvedColumn {
     pub source_index: usize,
 }
 
-/// Resolve `index` / `order` rules into final column positions, mirroring EasyExcel:
+/// Resolve `index` / `order` rules into final column positions, mirroring Fesod:
 /// columns with an explicit `index` keep it; remaining columns are sorted by `order`
 /// (stable by declaration order) and fill the remaining slots from left to right.
 pub(crate) fn resolve_columns(
@@ -236,7 +236,7 @@ pub struct ExcelRowData {
     pub cells: Vec<CellValue>,
 }
 
-/// Row mapping trait, derived with `#[derive(ExcelRow)]` using EasyExcel-style attributes.
+/// Row mapping trait, derived with `#[derive(ExcelRow)]` using Fesod-style attributes.
 ///
 /// Structs return `Some(columns)` from [`ExcelRow::excel_columns`] and implement
 /// `to_excel_row` / `from_excel_row` over those columns in declaration order.

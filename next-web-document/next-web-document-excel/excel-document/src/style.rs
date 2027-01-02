@@ -97,7 +97,7 @@ impl VerticalAlign {
 /// Cell style used by `#[head_style(..)]` / `#[content_style(..)]` (and usable directly when
 /// implementing [`crate::ExcelRow`] by hand).
 ///
-/// Mirrors the Fesod / EasyExcel `HeadStyle`, `ContentStyle`, `HeadFontStyle` and
+/// Mirrors the Fesod `HeadStyle`, `ContentStyle`, `HeadFontStyle` and
 /// `ContentFontStyle` annotations in one struct: font, colors, borders, alignment, wrap and
 /// number format. Colors are RGB values such as `0xFFCC00` (the macro accepts `"#FFCC00"`).
 #[derive(Debug, Clone, PartialEq, Default)]

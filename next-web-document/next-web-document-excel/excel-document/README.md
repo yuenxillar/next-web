@@ -1,13 +1,13 @@
-# easy-excel
+# excel-document
 
 English | [简体中文](README.zh-CN.md)
 
-A Rust Excel toolkit whose API follows [Alibaba EasyExcel](https://github.com/alibaba/easyexcel) (fluent builders + annotation-style row mapping):
+A Rust Excel toolkit with fluent builders and annotation-style row mapping:
 
 - **Write**: `.xlsx` via [`rust_xlsxwriter`](https://crates.io/crates/rust_xlsxwriter), with streaming row-by-row output to any `Write + Send` target (can feed an HTTP response directly); `.xls` (BIFF8) via `easyexcel-xls` behind the optional `xls` feature; `.csv` with configurable charset and dialect
 - **Read**: `.xlsx` is streamed row by row with a built-in parser (`zip` + `quick-xml`) instead of loading the whole sheet into memory; `.xls` is read via [`calamine`](https://crates.io/crates/calamine); `.csv` is streamed record by record
 - **Range reads**: `start_row` / `num_rows` / `head_row_number` control headers and the row range; skipped rows allocate no mapped data
-- **Row mapping**: `#[derive(ExcelRow)]` + EasyExcel-style attributes (`#[excel_property]`, `#[excel_ignore]`, `#[column_width]`, ...), no `serde` dependency
+- **Row mapping**: `#[derive(ExcelRow)]` + Fesod-style attributes (`#[excel_property]`, `#[excel_ignore]`, `#[column_width]`, ...), no `serde` dependency
 - **Dynamic rows**: use `ExcelRowMap` to read/write header-keyed rows without defining a struct
 - **Styles & layout**: struct and field level `#[head_style]` / `#[content_style]` (font, color, fill, borders, alignment, wrap), `#[freeze_pane]`, `#[once_absolute_merge]`, `#[content_loop_merge]`
 - **Sheet options**: `WriteSheet::autofilter`, `conditional_format` and `data_validation` (applied before data rows, also in streaming mode)
@@ -22,12 +22,12 @@ A Rust Excel toolkit whose API follows [Alibaba EasyExcel](https://github.com/al
 ## Directory structure
 
 ```
-easy-excel/
+excel-document/
 ├── Cargo.toml
 ├── README.md          # English (this file)
 ├── README.zh-CN.md    # 简体中文
 ├── src/
-│   ├── lib.rs        # EasyExcel / EasyExcelFactory entry points and re-exports
+│   ├── lib.rs        # ExcelDocument / ExcelDocumentFactory entry points and re-exports
 │   ├── enums.rs      # ExcelType (Xls / Xlsx / Csv)
 │   ├── error.rs      # ExcelError
 │   ├── row.rs        # ExcelRow trait, annotation metadata, CellValue, conversions, ExcelRowMap
@@ -49,7 +49,7 @@ easy-excel/
     └── benchmark_20col.rs # 20 columns x 10K/100K rows, aligned with the Fesod JMH benchmark (#[ignore])
 ```
 
-The derive macro lives in the sibling crate `easy-excel-macro`.
+The derive macro lives in the sibling crate `excel-document-macro`.
 
 ## Quick start
 
@@ -57,13 +57,13 @@ Add it to `Cargo.toml`:
 
 ```toml
 [dependencies]
-next-web-easy-excel = "0.1.0"
-# or the Next Web facade (same API, library name is still `easy_excel`):
+next-web-excel-document = "0.1.0"
+# or the Next Web facade (same API, library name is still `excel_document`):
 # next-web-document-excel = "0.1.0"
 ```
 
-The Cargo package is `next-web-easy-excel`; its library target is named `easy_excel`, so imports
-are still `use easy_excel::...`. The `next-web-document-excel` package is a thin facade that
+The Cargo package is `next-web-excel-document`; its library target is named `excel_document`, so imports
+are still `use excel_document::...`. The `next-web-document-excel` package is a thin facade that
 re-exports the same API under the same library name.
 
 ### Features
@@ -75,7 +75,7 @@ The default build has no optional dependencies. One optional feature is availabl
 | `xls` | off | `.xls` (BIFF8) **output** via `easyexcel-xls` / `easyexcel-model` (pulls in that crate tree) |
 
 ```toml
-next-web-easy-excel = { version = "0.1.0", features = ["xls"] }
+next-web-excel-document = { version = "0.1.0", features = ["xls"] }
 ```
 
 Reading `.xls` (through `calamine`) is always available and does not need the feature. Without
@@ -89,7 +89,7 @@ All APIs are synchronous and blocking. In an async runtime (tokio, async-std, ..
 ### 1. Struct + annotations
 
 ```rust
-use easy_excel::{EasyExcel, EasyExcelFactory, ExcelRow};
+use excel_document::{ExcelDocument, ExcelDocumentFactory, ExcelRow};
 
 #[derive(Debug, Clone, ExcelRow)]
 struct User {
@@ -118,7 +118,7 @@ let users = vec![
     },
 ];
 
-EasyExcel::write_with_path("users.xlsx")?
+ExcelDocument::write_with_path("users.xlsx")?
     .sheet_with_name("Users")?
     .do_write(&users)?;
 ```
@@ -128,7 +128,7 @@ EasyExcel::write_with_path("users.xlsx")?
 ### 2. Multiple sheets / appending
 
 ```rust
-let mut writer = EasyExcel::write_with_path("multi.xlsx")?.build()?;
+let mut writer = ExcelDocument::write_with_path("multi.xlsx")?.build()?;
 
 let mut sheet_a = WriteSheet::default();
 sheet_a.set_sheet_name("A");
@@ -146,7 +146,7 @@ writer.finish()?;
 ### 3. In-memory buffer / arbitrary output target
 
 ```rust
-let mut writer = EasyExcel::write().build()?; // defaults to an in-memory buffer
+let mut writer = ExcelDocument::write().build()?; // defaults to an in-memory buffer
 writer.write_data(&users, WriteSheet::default())?;
 let bytes: Vec<u8> = writer.finish_to_bytes()?;
 ```
@@ -156,7 +156,7 @@ use std::io::Cursor;
 
 // any Write + Send target (Cursor, file, channel, ...)
 let cursor = Cursor::new(Vec::new());
-let mut writer = EasyExcel::write_with_w(cursor).build()?;
+let mut writer = ExcelDocument::write_with_w(cursor).build()?;
 writer.write_data(&users, WriteSheet::default())?;
 writer.finish()?;
 ```
@@ -166,7 +166,7 @@ writer.finish()?;
 With `.streaming(true)` the writer uses `rust_xlsxwriter` streaming mode: every row is written to the target immediately, without buffering the workbook or creating temporary files:
 
 ```rust
-let mut writer = EasyExcel::write_with_path("big.xlsx")?
+let mut writer = ExcelDocument::write_with_path("big.xlsx")?
     .streaming(true)
     .build()?;
 
@@ -194,7 +194,7 @@ Streaming-mode restrictions (violations return `ExcelError::GenerateError`):
 ### 5. Dynamic rows (no struct)
 
 ```rust
-use easy_excel::ExcelRowMap;
+use excel_document::ExcelRowMap;
 
 let mut rows: Vec<ExcelRowMap> = Vec::new();
 for i in 0..3 {
@@ -204,7 +204,7 @@ for i in 0..3 {
     rows.push(row);
 }
 
-EasyExcel::write_with_path("dynamic.xlsx")?
+ExcelDocument::write_with_path("dynamic.xlsx")?
     .sheet()?
     .do_write(&rows)?;
 ```
@@ -213,7 +213,7 @@ The first `ExcelRowMap`'s `headers` become the header row. You can also write `V
 
 ### 6. Template filling (`fill`)
 
-This mirrors Fesod / EasyExcel `withTemplate` + `fill`: prepare a normal `.xlsx` template whose placeholders are plain text, then write the result through the template. Styles, column widths, merged cells, images, notes, data validation and other template parts are preserved; only the rows that are filled in the target sheet are rewritten.
+This mirrors Fesod `withTemplate` + `fill`: prepare a normal `.xlsx` template whose placeholders are plain text, then write the result through the template. Styles, column widths, merged cells, images, notes, data validation and other template parts are preserved; only the rows that are filled in the target sheet are rewritten.
 
 Placeholder syntax (written as cell text):
 
@@ -231,7 +231,7 @@ Placeholder syntax (written as cell text):
 //   A3: {.name}  B3: {.qty}
 //   A4: Total  B4: 100
 
-let mut writer = EasyExcel::write_with_path("orders.xlsx")?
+let mut writer = ExcelDocument::write_with_path("orders.xlsx")?
     .with_template("order_template.xlsx")   // or .with_template_bytes(bytes)
     .build()?;
 
@@ -283,7 +283,7 @@ Behaviour and limitations:
 `WriteSheet` carries declarative options that map to Fesod's `WriteHandler` use cases. They are applied when the sheet starts (before header/data cells), so they work in streaming mode too:
 
 ```rust
-use easy_excel::{
+use excel_document::{
     ComparisonOperator, ConditionalFormatRule, ConditionalFormatSpec, DataValidationRuleSpec,
     DataValidationSpec, ExcelStyle,
 };
@@ -342,7 +342,7 @@ let format = CsvFormat::default()
     .with_bom(true);
 
 // write GBK-encoded CSV with BOM and ';' delimiter
-let mut writer = EasyExcel::write_with_path("out.csv")?
+let mut writer = ExcelDocument::write_with_path("out.csv")?
     .charset("GBK")
     .csv_format(format.clone())
     .build()?;
@@ -368,11 +368,11 @@ let rows: Vec<Row> = ExcelReaderBuilder::<Row>::new()
 `.xls` is selected by the `.xls` extension or `.excel_type(ExcelType::Xls)`:
 
 ```rust
-EasyExcel::write_with_path("out.xls")?
+ExcelDocument::write_with_path("out.xls")?
     .sheet_with_name("Data")?
     .do_write(&rows)?;
 
-let mut writer = EasyExcel::write()
+let mut writer = ExcelDocument::write()
     .excel_type(ExcelType::Xls)
     .build()?;
 writer.write_data(&rows, WriteSheet::default())?;
@@ -390,8 +390,8 @@ Limits: no streaming mode (`streaming(true)` is rejected), no template fill, uni
 ### 1. Streaming listener
 
 ```rust
-use easy_excel::{
-    AnalysisContext, EasyExcel, EasyExcelFactory, ExcelError, ReadListener,
+use excel_document::{
+    AnalysisContext, ExcelDocument, ExcelDocumentFactory, ExcelError, ReadListener,
 };
 
 #[derive(Default)]
@@ -416,7 +416,7 @@ impl ReadListener<User> for UserListener {
     }
 }
 
-EasyExcel::read_with_path_head_and_listener::<User, _, _>("users.xlsx", UserListener::default())?
+ExcelDocument::read_with_path_head_and_listener::<User, _, _>("users.xlsx", UserListener::default())?
     .sheet_by_name("Users")?
     .do_read_with_listener()?;
 ```
@@ -429,7 +429,7 @@ EasyExcel::read_with_path_head_and_listener::<User, _, _>("users.xlsx", UserList
 ### 2. Collect into `Vec<T>`
 
 ```rust
-use easy_excel::ExcelReaderBuilder;
+use excel_document::ExcelReaderBuilder;
 
 let users: Vec<User> = ExcelReaderBuilder::<User>::new()
     .path("users.xlsx")
@@ -442,7 +442,7 @@ let users: Vec<User> = ExcelReaderBuilder::<User>::new()
 Without a row type, rows are returned as dynamic `ExcelRowMap`s:
 
 ```rust
-let rows: Vec<ExcelRowMap> = EasyExcel::read_with_path("users.xlsx")?
+let rows: Vec<ExcelRowMap> = ExcelDocument::read_with_path("users.xlsx")?
     .sheet()?
     .do_read()?;
 ```
@@ -475,7 +475,7 @@ More builder options:
 > For large files (especially web uploads) always prefer `.path(...)`, `.file(...)` or `.seekable(...)`. A non-seekable `.reader(...)` first reads the whole stream into `Vec<u8>` and can OOM on large inputs.
 
 ```rust
-use easy_excel::{ExcelReaderBuilder, ReadSheet};
+use excel_document::{ExcelReaderBuilder, ReadSheet};
 
 // read several sheets at once
 let sheets = vec![
@@ -490,9 +490,9 @@ let all = reader.take_results();
 
 ## Annotations
 
-The attributes mirror Java EasyExcel annotations instead of using `serde`:
+The attributes follow the Fesod annotation style instead of using `serde`:
 
-| Java EasyExcel | easy-excel |
+| Java Fesod annotation | excel-document attribute |
 |---|---|
 | `@ExcelProperty("Name")` | `#[excel_property("Name")]` |
 | `@ExcelProperty(value = {"Basic Info", "Name"}, index = 0, order = 1, format = "0.00")` | `#[excel_property(value = ["Basic Info", "Name"], index = 0, order = 1, format = "0.00")]` |
@@ -667,7 +667,7 @@ Read memory model per format:
 `tests/large_file.rs` is an ignored benchmark: it streams **1,000,000 rows x 3 columns** (`id: i64` / `name: String` / `amount: f64`, unique names per row) to a file, reads it back row by row with a `ReadListener`, verifies the values, tracks peak heap usage with a counting global allocator, and compares against a full `calamine` read of the same file:
 
 ```bash
-cargo test -p next-web-easy-excel --release --test large_file -- --ignored --nocapture
+cargo test -p next-web-excel-document --release --test large_file -- --ignored --nocapture
 ```
 
 Local results (release; read stages alternate 5 rounds and report the best round; timings vary about ±10% by machine):
@@ -701,7 +701,7 @@ Numbers come from a development machine and vary with hardware/compression. Conc
 `tests/benchmark_20col.rs` reproduces the 20-column `BenchmarkData` shape of Apache Fesod's `fesod-benchmark` (9 strings, 7 numbers, 1 bool, 2 date strings, 1 two-decimal amount; fixed seed 42 and date anchor 2024-01-01). It reports average ms/op, allocated bytes per op (equivalent to JMH `-prof gc` `gc.alloc.rate.norm`) and peak heap delta:
 
 ```bash
-cargo test -p next-web-easy-excel --release --test benchmark_20col -- --ignored --nocapture
+cargo test -p next-web-excel-document --release --test benchmark_20col -- --ignored --nocapture
 ```
 
 Local results (AMD Ryzen 9 7945HX / Windows / release; multiple runs vary about ±8%, representative values shown):
@@ -739,7 +739,7 @@ Three goals: **never load the whole file into memory**, **never block the async 
 
 ### 1. Upload + read: stream to disk, then stream-parse
 
-Do not use `multipart.bytes()` or `extract::Bytes` to collect the upload in memory. Write the request stream straight to a temporary file, then let `easy-excel` stream-parse it through `.path()`:
+Do not use `multipart.bytes()` or `extract::Bytes` to collect the upload in memory. Write the request stream straight to a temporary file, then let `excel-document` stream-parse it through `.path()`:
 
 ```rust
 use axum::{
@@ -747,7 +747,7 @@ use axum::{
     http::StatusCode,
     Router,
 };
-use easy_excel::{EasyExcel, ExcelError, ExcelReaderBuilder, ExcelRow};
+use excel_document::{ExcelDocument, ExcelError, ExcelReaderBuilder, ExcelRow};
 use tokio::io::AsyncWriteExt;
 
 #[derive(ExcelRow)]
@@ -873,7 +873,7 @@ use axum::{
     http::{header, StatusCode},
     response::{IntoResponse, Response},
 };
-use easy_excel::{EasyExcel, EasyExcelFactory, WriteSheet};
+use excel_document::{ExcelDocument, ExcelDocumentFactory, WriteSheet};
 use std::io::{self, Write};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
@@ -915,8 +915,8 @@ async fn export() -> Response {
     // Capacity 16 chunks (~64KB each): ~1MB upper bound, independent of data size
     let (tx, rx) = mpsc::channel::<Result<Bytes, io::Error>>(16);
 
-    let task = tokio::task::spawn_blocking(move || -> Result<(), easy_excel::ExcelError> {
-        let mut writer = EasyExcel::write_with_w(ChannelWriter::new(tx))
+    let task = tokio::task::spawn_blocking(move || -> Result<(), excel_document::ExcelError> {
+        let mut writer = ExcelDocument::write_with_w(ChannelWriter::new(tx))
             .streaming(true) // row-by-row, no whole-workbook buffering
             .build()?;
 
@@ -1007,11 +1007,11 @@ A single error type `ExcelError`:
 ```bash
 # Integration tests (48 cases by default; 50 with `--features xls`):
 # roundtrip 21 + features 8 + template 6 + requirements 13 (+1 xls) + xls_large 1
-cargo test -p next-web-easy-excel
-cargo test -p next-web-easy-excel --features xls
+cargo test -p next-web-excel-document
+cargo test -p next-web-excel-document --features xls
 
 # 1M-row performance / memory benchmark (ignored by default)
-cargo test -p next-web-easy-excel --release --test large_file -- --ignored --nocapture
+cargo test -p next-web-excel-document --release --test large_file -- --ignored --nocapture
 
 ```
 

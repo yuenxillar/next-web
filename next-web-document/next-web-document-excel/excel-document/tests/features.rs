@@ -2,14 +2,14 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
-use easy_excel::{
-    CellValue, EasyExcel, EasyExcelFactory, ExcelConverter, ExcelError, ExcelReaderBuilder,
+use excel_document::{
+    CellValue, ExcelDocument, ExcelDocumentFactory, ExcelConverter, ExcelError, ExcelReaderBuilder,
     ExcelRow, ExcelType, FromCellValue, ImageData, WriteCellData, WriteSheet,
 };
 use zip::ZipArchive;
 
 fn temp_file(name: &str, extension: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("easy-excel-features");
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("excel-document-features");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(format!("{name}_{}.{extension}", std::process::id()));
     let _ = std::fs::remove_file(&path);
@@ -109,7 +109,7 @@ fn date_time_types_roundtrip() {
         },
     ];
 
-    let mut writer = EasyExcel::write_with_path(&path)
+    let mut writer = ExcelDocument::write_with_path(&path)
         .unwrap()
         .streaming(true)
         .build()
@@ -227,7 +227,7 @@ fn styles_freeze_and_loop_merge_xml() {
     for streaming in [false, true] {
         let path = temp_file(if streaming { "styled_s" } else { "styled" }, "xlsx");
         let rows = styled_rows();
-        let mut writer = EasyExcel::write_with_path(&path)
+        let mut writer = ExcelDocument::write_with_path(&path)
             .unwrap()
             .streaming(streaming)
             .build()
@@ -296,7 +296,7 @@ fn absolute_merge_xml() {
                 third: "c2".to_owned(),
             },
         ];
-        let mut writer = EasyExcel::write_with_path(&path)
+        let mut writer = ExcelDocument::write_with_path(&path)
             .unwrap()
             .streaming(streaming)
             .build()
@@ -350,7 +350,7 @@ fn formula_hyperlink_note_and_image() {
         link: WriteCellData::new("示例站点".to_owned()).set_hyperlink("https://example.com/"),
         picture: WriteCellData::empty().set_image(ImageData::from_bytes(TINY_PNG.to_vec())),
     }];
-    let mut writer = EasyExcel::write_with_path(&path)
+    let mut writer = ExcelDocument::write_with_path(&path)
         .unwrap()
         .build()
         .unwrap();
@@ -429,7 +429,7 @@ fn csv_write_and_read_back() {
     ];
 
     // CSV selected automatically from the `.csv` extension.
-    let mut writer = EasyExcel::write_with_path(&path)
+    let mut writer = ExcelDocument::write_with_path(&path)
         .unwrap()
         .build()
         .unwrap();
@@ -450,7 +450,7 @@ fn csv_write_and_read_back() {
     assert_eq!(read, rows);
 
     // Explicit `ExcelType::Csv` into an in-memory buffer.
-    let mut writer = EasyExcel::write()
+    let mut writer = ExcelDocument::write()
         .excel_type(ExcelType::Csv)
         .build()
         .unwrap();
@@ -464,14 +464,14 @@ fn csv_write_and_read_back() {
 #[test]
 fn csv_write_dynamic_rows() {
     let path = temp_file("csv_dynamic", "csv");
-    let mut first = easy_excel::ExcelRowMap::new();
+    let mut first = excel_document::ExcelRowMap::new();
     first.insert("编号", 1i64);
     first.insert("姓名", "王五");
-    let mut second = easy_excel::ExcelRowMap::new();
+    let mut second = excel_document::ExcelRowMap::new();
     second.insert("编号", 2i64);
     second.insert("姓名", "赵六");
 
-    let mut writer = EasyExcel::write_with_path(&path)
+    let mut writer = ExcelDocument::write_with_path(&path)
         .unwrap()
         .excel_type(ExcelType::Csv)
         .build()
@@ -530,7 +530,7 @@ fn custom_converter_roundtrip() {
             amount: Money(8_850),
         },
     ];
-    let mut writer = EasyExcel::write_with_path(&path)
+    let mut writer = ExcelDocument::write_with_path(&path)
         .unwrap()
         .build()
         .unwrap();

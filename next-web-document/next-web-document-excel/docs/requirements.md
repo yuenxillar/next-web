@@ -1,6 +1,6 @@
-# easy-excel 功能补齐需求清单（对齐 Fesod）
+# excel-document 功能补齐需求清单（对齐 Fesod）
 
-对照 Apache Fesod 源码与官方文档，列出 `next-web-easy-excel` 仍缺少的功能项，
+对照 Apache Fesod 源码与官方文档，列出 `next-web-excel-document` 仍缺少的功能项，
 按**实现难度从低到高**排序，逐项实现并补充集成测试。
 
 | 顺序 | 编号 | 需求 | Fesod 对应能力 | 难度 | 状态 |

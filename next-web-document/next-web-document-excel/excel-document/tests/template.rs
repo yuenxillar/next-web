@@ -1,14 +1,14 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use easy_excel::{
-    CellValue, EasyExcel, EasyExcelFactory, ExcelReaderBuilder, ExcelRow, ExcelRowMap, FillConfig,
+use excel_document::{
+    CellValue, ExcelDocument, ExcelDocumentFactory, ExcelReaderBuilder, ExcelRow, ExcelRowMap, FillConfig,
     FillDirection, WriteSheet,
 };
 use zip::ZipArchive;
 
 fn temp_file(name: &str, extension: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("easy-excel-template");
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("excel-document-template");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(format!("{name}_{}.{extension}", std::process::id()));
     let _ = std::fs::remove_file(&path);
@@ -34,7 +34,7 @@ fn write_template(path: &Path, rows: &[&[&str]], streaming: bool) {
                 .collect()
         })
         .collect();
-    let mut writer = EasyExcel::write_with_path(path)
+    let mut writer = ExcelDocument::write_with_path(path)
         .unwrap()
         .streaming(streaming)
         .build()
@@ -77,7 +77,7 @@ fn template_variables_and_list_fill_with_shift() {
     ;
 
     // Replace the variable, then fill the list twice (second call appends rows).
-    let mut writer = EasyExcel::write_with_path(&output)
+    let mut writer = ExcelDocument::write_with_path(&output)
         .unwrap()
         .with_template(&template)
         .build()
@@ -136,7 +136,7 @@ fn template_variable_typed_and_mixed_text() {
     vars.insert("num", 42i64);
     vars.insert("count", 3i64);
     vars.insert("flag", true);
-    let mut writer = EasyExcel::write_with_path(&output)
+    let mut writer = ExcelDocument::write_with_path(&output)
         .unwrap()
         .with_template(&template)
         .build()
@@ -168,7 +168,7 @@ fn template_horizontal_list_fill() {
     ;
 
     let config = FillConfig::default().direction(FillDirection::Horizontal);
-    let mut writer = EasyExcel::write_with_path(&output)
+    let mut writer = ExcelDocument::write_with_path(&output)
         .unwrap()
         .with_template(&template)
         .build()
@@ -239,7 +239,7 @@ fn template_struct_list_and_buffer() {
 
     // Build the template output into memory with `with_template_bytes` and `finish_to_bytes`.
     let template_bytes = std::fs::read(&template).unwrap();
-    let mut writer = EasyExcel::write()
+    let mut writer = ExcelDocument::write()
         .with_template_bytes(template_bytes)
         .build()
         .unwrap();
@@ -276,7 +276,7 @@ fn template_empty_list_is_noop_and_missing_variable_blanks() {
 
     let mut vars = ExcelRowMap::new();
     vars.insert("known", "值");
-    let mut writer = EasyExcel::write_with_path(&output)
+    let mut writer = ExcelDocument::write_with_path(&output)
         .unwrap()
         .with_template(&template)
         .build()
@@ -316,7 +316,7 @@ fn template_fill_keeps_and_drops_style_with_auto_style() {
             b: String::new(),
         },
     ];
-    let mut writer = EasyExcel::write_with_path(&template)
+    let mut writer = ExcelDocument::write_with_path(&template)
         .unwrap()
         .build()
         .unwrap();
@@ -340,7 +340,7 @@ fn template_fill_keeps_and_drops_style_with_auto_style() {
 
     // auto_style = true (default): generated rows inherit the template cell style.
     let output = temp_file("style_keep", "xlsx");
-    let mut writer = EasyExcel::write_with_path(&output)
+    let mut writer = ExcelDocument::write_with_path(&output)
         .unwrap()
         .with_template(&template)
         .build()
@@ -353,7 +353,7 @@ fn template_fill_keeps_and_drops_style_with_auto_style() {
 
     // auto_style = false: generated data cells drop the template style.
     let output2 = temp_file("style_drop", "xlsx");
-    let mut writer = EasyExcel::write_with_path(&output2)
+    let mut writer = ExcelDocument::write_with_path(&output2)
         .unwrap()
         .with_template(&template)
         .build()

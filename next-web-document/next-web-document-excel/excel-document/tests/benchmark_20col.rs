@@ -6,7 +6,7 @@
 //! (the equivalent of JMH `-prof gc` `gc.alloc.rate.norm`) and peak heap delta.
 //!
 //! Run with:
-//! `cargo test -p easy-excel --release --test benchmark_20col -- --ignored --nocapture`
+//! `cargo test -p next-web-excel-document --release --test benchmark_20col -- --ignored --nocapture`
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::hint::black_box;
@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use easy_excel::{
+use excel_document::{
     AnalysisContext, ExcelError, ExcelRow, ReadListener, WriteSheet,
 };
 
@@ -331,7 +331,7 @@ fn run_rounds(mut op: impl FnMut()) -> Stats {
 }
 
 fn temp_file(name: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("easy-excel-tests");
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("excel-document-tests");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(format!("{name}_{}.xlsx", std::process::id()));
     let _ = std::fs::remove_file(&path);
@@ -359,7 +359,7 @@ impl ReadListener<BenchRow> for CountingListener {
 }
 
 fn write_file(path: &Path, rows: &[BenchRow]) {
-    let mut writer = easy_excel::ExcelWriterBuilder::default()
+    let mut writer = excel_document::ExcelWriterBuilder::default()
         .path(path.to_path_buf())
         .streaming(true)
         .build()
@@ -377,7 +377,7 @@ fn benchmark_dataset(file_name: &str, rows_count: usize) {
     let file_size = std::fs::metadata(&path).unwrap().len();
 
     // Correctness check once (outside measurement): every row round-trips with its first value.
-    let checked: Vec<BenchRow> = easy_excel::ExcelReaderBuilder::<BenchRow>::new()
+    let checked: Vec<BenchRow> = excel_document::ExcelReaderBuilder::<BenchRow>::new()
         .path(&path)
         .sheet()
         .unwrap()
@@ -390,7 +390,7 @@ fn benchmark_dataset(file_name: &str, rows_count: usize) {
 
     // ---- write: fresh writer + write_data(&rows) + finish, overwriting the same file ----
     let write_stats = run_rounds(|| {
-        let mut writer = easy_excel::ExcelWriterBuilder::default()
+        let mut writer = excel_document::ExcelWriterBuilder::default()
             .path(path.clone())
             .streaming(true)
             .build()
@@ -401,7 +401,7 @@ fn benchmark_dataset(file_name: &str, rows_count: usize) {
 
     // ---- same write with zip compression level 1 (faster, larger file) ----
     let write_fast_stats = run_rounds(|| {
-        let mut writer = easy_excel::ExcelWriterBuilder::default()
+        let mut writer = excel_document::ExcelWriterBuilder::default()
             .path(path.clone())
             .streaming(true)
             .compression_level(1)
@@ -414,7 +414,7 @@ fn benchmark_dataset(file_name: &str, rows_count: usize) {
 
     // ---- read: streaming reader + 20-column mapping + listener ----
     let read_stats = run_rounds(|| {
-        let mut builder = easy_excel::ExcelReaderBuilder::<BenchRow>::new().path(&path);
+        let mut builder = excel_document::ExcelReaderBuilder::<BenchRow>::new().path(&path);
         builder.register_read_listener(CountingListener {
             rows: 0,
             checksum: 0,

@@ -215,7 +215,7 @@ impl ExcelWriterBuilder {
         self
     }
 
-    /// Fill an existing `.xlsx` template instead of generating a new workbook (Fesod/EasyExcel
+    /// Fill an existing `.xlsx` template instead of generating a new workbook (Fesod
     /// `withTemplate`). Combine it with [`ExcelWriter::fill_variables`] and
     /// [`ExcelWriter::fill_list`] before calling [`ExcelWriter::finish`].
     pub fn with_template<P: Into<PathBuf>>(mut self, template: P) -> Self {
@@ -360,7 +360,7 @@ impl ExcelWriterSheetBuilder {
     {
         let mut writer = self.excel_writer.take().ok_or_else(|| {
             ExcelError::GenerateError(
-                "Must use 'EasyExcel::write()' to call this method".to_owned(),
+                "Must use 'ExcelDocument::write()' to call this method".to_owned(),
             )
         })?;
         writer.write_data(data, self.write_sheet)?;

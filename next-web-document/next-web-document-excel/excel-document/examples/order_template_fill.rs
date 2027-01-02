@@ -2,14 +2,14 @@
 //! an order's line items + a computed total, then reads the result back.
 //!
 //! Run from the workspace root:
-//!   cargo run -p easy-excel --example order_template_fill
+//!   cargo run -p next-web-excel-document --example order_template_fill
 //!
 //! Output files are written to `target/tmp/order-demo/`.
 
 use std::path::PathBuf;
 
-use easy_excel::{
-    EasyExcel, EasyExcelFactory, ExcelReaderBuilder, ExcelRow, ExcelRowMap, FillConfig, WriteSheet,
+use excel_document::{
+    ExcelDocument, ExcelDocumentFactory, ExcelReaderBuilder, ExcelRow, ExcelRowMap, FillConfig, WriteSheet,
 };
 
 /// Template row layout: two-level headers (order info / product details), styled header and content.
@@ -102,7 +102,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             amount: "{total}".into(),
         },
     ];
-    let mut writer = EasyExcel::write_with_path(&template_path)?.build()?;
+    let mut writer = ExcelDocument::write_with_path(&template_path)?.build()?;
     writer.write_data(&template_rows, WriteSheet::default())?;
     writer.finish()?;
     println!("template -> {}", template_path.display());
@@ -132,7 +132,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let total: f64 = lines.iter().map(|line| line.amount).sum();
 
     // 3) Fill the template: list rows first (summary row shifts down), then the total variable.
-    let mut writer = EasyExcel::write_with_path(&filled_path)?
+    let mut writer = ExcelDocument::write_with_path(&filled_path)?
         .with_template(&template_path)
         .build()?;
     writer.fill_list(&lines, FillConfig::default())?;

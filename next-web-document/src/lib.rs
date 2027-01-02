@@ -2,4 +2,4 @@
 pub use next_web_document_pdf;
 
 #[cfg(feature = "excel")]
-pub use easy_excel;
+pub use excel_document;

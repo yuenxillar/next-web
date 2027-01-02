@@ -3,19 +3,19 @@
 English | [简体中文](README.zh-CN.md)
 
 Excel reader/writer for the Next Web workspace. This is a thin facade over
-[`next-web-easy-excel`](https://crates.io/crates/next-web-easy-excel) and re-exports its full API.
+[`next-web-excel-document`](https://crates.io/crates/next-web-excel-document) and re-exports its full API.
 
-The library target is named `easy_excel`, so source code is identical whichever package you pick:
+The library target is named `excel_document`, so source code is identical whichever package you pick:
 
 ```toml
 [dependencies]
 next-web-document-excel = "0.1.0"
 # equivalent alternative:
-# next-web-easy-excel = "0.1.0"
+# next-web-excel-document = "0.1.0"
 ```
 
 ```rust
-use easy_excel::{EasyExcel, EasyExcelFactory, ExcelRow};
+use excel_document::{ExcelDocument, ExcelDocumentFactory, ExcelRow};
 
 #[derive(ExcelRow)]
 struct User {
@@ -25,19 +25,19 @@ struct User {
     age: i64,
 }
 
-EasyExcel::write_with_path("users.xlsx")?
+ExcelDocument::write_with_path("users.xlsx")?
     .sheet_with_name("Users")?
     .do_write(&users)?;
 ```
 
 Features (full documentation lives in the
-[`next-web-easy-excel` README](https://crates.io/crates/next-web-easy-excel)):
+[`next-web-excel-document` README](https://crates.io/crates/next-web-excel-document)):
 
 - Streaming `.xlsx` read (`zip` + `quick-xml`, constant memory per row) and streaming write
   (`rust_xlsxwriter`, directly to any `Write + Send` target / HTTP response)
 - Range reads (`start_row` / `num_rows`), `.xls` read via `calamine` and written as BIFF8, `.csv`
   read/write with `charset` and `CsvFormat` (delimiter / quote / escape / record separator / BOM)
-- `#[derive(ExcelRow)]` with EasyExcel/Fesod-style annotations (no `serde`), dynamic `ExcelRowMap`
+- `#[derive(ExcelRow)]` with Fesod-style annotations (no `serde`), dynamic `ExcelRowMap`
 - Styles (struct and field level), freeze panes, merged cells, rich cells (`WriteCellData`: formula /
   hyperlink / note / image), custom converters, `chrono` date/time types, `rust_decimal::Decimal`
 - Formula text read back (`CellValue::Formula`, `ExcelRowMap::formula`, `WriteCellData.formula`)

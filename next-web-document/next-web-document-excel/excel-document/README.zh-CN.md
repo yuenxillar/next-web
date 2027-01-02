@@ -1,13 +1,13 @@
-# easy-excel
+# excel-document
 
 [English](README.md) | 简体中文
 
-一个 Rust 的 Excel 读写工具箱，API 风格参考 [Alibaba EasyExcel](https://github.com/alibaba/easyexcel)（链式写法 + 注解式行映射）：
+一个 Rust 的 Excel 读写工具箱，提供链式写法与注解式行映射：
 
 - **写**：基于 [`rust_xlsxwriter`](https://crates.io/crates/rust_xlsxwriter) 输出 `.xlsx`，支持 streaming 逐行写出到任意 `Write + Send`（可直接接 HTTP 响应流）；`.xls`（BIFF8）通过可选 feature `xls` 启用 `easyexcel-xls` 写出；`.csv` 支持编码与格式配置
 - **读**：`.xlsx` 使用自带的流式解析器（`zip` + `quick-xml`）逐行读取，不会整表载入内存；`.xls` 通过 [`calamine`](https://crates.io/crates/calamine) 读取；`.csv` 逐条流式读取
 - **范围读取**：`start_row` / `num_rows` / `head_row_number` 控制读取区间与表头，超出范围的行不会分配内存
-- **行映射**：`#[derive(ExcelRow)]` + EasyExcel 风格属性（`#[excel_property]`、`#[excel_ignore]`、`#[column_width]` ...），不依赖 serde
+- **行映射**：`#[derive(ExcelRow)]` + Fesod 风格属性（`#[excel_property]`、`#[excel_ignore]`、`#[column_width]` ...），不依赖 serde
 - **动态行**：不定义结构体时用 `ExcelRowMap` 按表头读写
 - **样式与布局**：结构体级与字段级 `#[head_style]` / `#[content_style]`（字体、颜色、填充、边框、对齐、换行）、`#[freeze_pane]`、`#[once_absolute_merge]`、`#[content_loop_merge]`
 - **Sheet 选项**：`WriteSheet::autofilter`、`conditional_format`、`data_validation`（在写数据前应用，streaming 模式同样可用）
@@ -22,11 +22,11 @@
 ## 目录结构
 
 ```
-easy-excel/
+excel-document/
 ├── Cargo.toml
 ├── README.md
 ├── src/
-│   ├── lib.rs        # EasyExcel / EasyExcelFactory 入口与导出
+│   ├── lib.rs        # ExcelDocument / ExcelDocumentFactory 入口与导出
 │   ├── enums.rs      # ExcelType（Xls / Xlsx / Csv）
 │   ├── error.rs      # ExcelError
 │   ├── row.rs        # ExcelRow trait、注解元数据、CellValue、类型转换、ExcelRowMap
@@ -48,7 +48,7 @@ easy-excel/
     └── benchmark_20col.rs # 20 列 × 1 万/10 万行基准，对齐 Fesod 口径（#[ignore]）
 ```
 
-宏定义在同级 crate `easy-excel-macro`。
+宏定义在同级 crate `excel-document-macro`。
 
 ## 快速开始
 
@@ -56,12 +56,12 @@ easy-excel/
 
 ```toml
 [dependencies]
-next-web-easy-excel = "0.1.0"
-# 或使用 Next Web 门面包（API 相同，库名同样是 `easy_excel`）：
+next-web-excel-document = "0.1.0"
+# 或使用 Next Web 门面包（API 相同，库名同样是 `excel_document`）：
 # next-web-document-excel = "0.1.0"
 ```
 
-Cargo 包名为 `next-web-easy-excel`，库（lib）名为 `easy_excel`，所以代码里的 `use easy_excel::...`
+Cargo 包名为 `next-web-excel-document`，库（lib）名为 `excel_document`，所以代码里的 `use excel_document::...`
 保持不变；`next-web-document-excel` 是薄门面包，以同样的库名重新导出同一套 API。
 
 ### Feature
@@ -73,7 +73,7 @@ Cargo 包名为 `next-web-easy-excel`，库（lib）名为 `easy_excel`，所以
 | `xls` | 关闭 | 通过 `easyexcel-xls` / `easyexcel-model` 支持 `.xls`（BIFF8）**写出**（会引入这套依赖树） |
 
 ```toml
-next-web-easy-excel = { version = "0.1.0", features = ["xls"] }
+next-web-excel-document = { version = "0.1.0", features = ["xls"] }
 ```
 
 `.xls` 读取（经 `calamine`）始终可用，不需要该 feature。未启用 `xls` 时写 `.xls`（`.xls` 路径或
@@ -86,7 +86,7 @@ next-web-easy-excel = { version = "0.1.0", features = ["xls"] }
 ### 1. 结构体 + 注解
 
 ```rust
-use easy_excel::{EasyExcel, EasyExcelFactory, ExcelRow};
+use excel_document::{ExcelDocument, ExcelDocumentFactory, ExcelRow};
 
 #[derive(Debug, Clone, ExcelRow)]
 struct User {
@@ -115,7 +115,7 @@ let users = vec![
     },
 ];
 
-EasyExcel::write_with_path("users.xlsx")?
+ExcelDocument::write_with_path("users.xlsx")?
     .sheet_with_name("用户")?
     .do_write(&users)?;
 ```
@@ -125,7 +125,7 @@ EasyExcel::write_with_path("users.xlsx")?
 ### 2. 多个 sheet / 多次追加
 
 ```rust
-let mut writer = EasyExcel::write_with_path("multi.xlsx")?.build()?;
+let mut writer = ExcelDocument::write_with_path("multi.xlsx")?.build()?;
 
 let mut sheet_a = WriteSheet::default();
 sheet_a.set_sheet_name("A");
@@ -143,7 +143,7 @@ writer.finish()?;
 ### 3. 内存 buffer / 任意输出目标
 
 ```rust
-let mut writer = EasyExcel::write().build()?; // 默认写到内存
+let mut writer = ExcelDocument::write().build()?; // 默认写到内存
 writer.write_data(&users, WriteSheet::default())?;
 let bytes: Vec<u8> = writer.finish_to_bytes()?;
 ```
@@ -153,7 +153,7 @@ use std::io::Cursor;
 
 // 任意 Write + Send 目标（Cursor、文件、通道等）
 let cursor = Cursor::new(Vec::new());
-let mut writer = EasyExcel::write_with_w(cursor).build()?;
+let mut writer = ExcelDocument::write_with_w(cursor).build()?;
 writer.write_data(&users, WriteSheet::default())?;
 writer.finish()?;
 ```
@@ -163,7 +163,7 @@ writer.finish()?;
 开启 `.streaming(true)` 后使用 `rust_xlsxwriter` 的 streaming 模式：每一行数据直接写入目标流，不在内存里攒整本工作簿，也不使用临时文件：
 
 ```rust
-let mut writer = EasyExcel::write_with_path("big.xlsx")?
+let mut writer = ExcelDocument::write_with_path("big.xlsx")?
     .streaming(true)
     .build()?;
 
@@ -191,7 +191,7 @@ writer.finish()?; // 写出中央目录并 flush
 ### 5. 动态行（无结构体）
 
 ```rust
-use easy_excel::ExcelRowMap;
+use excel_document::ExcelRowMap;
 
 let mut rows: Vec<ExcelRowMap> = Vec::new();
 for i in 0..3 {
@@ -201,7 +201,7 @@ for i in 0..3 {
     rows.push(row);
 }
 
-EasyExcel::write_with_path("dynamic.xlsx")?
+ExcelDocument::write_with_path("dynamic.xlsx")?
     .sheet()?
     .do_write(&rows)?;
 ```
@@ -210,7 +210,7 @@ EasyExcel::write_with_path("dynamic.xlsx")?
 
 ### 6. 模板填充（fill）
 
-对应 Fesod / EasyExcel 的 `withTemplate` + `fill`：先准备一个普通 `.xlsx` 模板（占位符就是普通文本），然后用模板写出结果。模板里的样式、列宽、合并、图片、批注、数据验证等其它内容会原样保留，只会改写目标 sheet 中被填充的行。
+对应 Fesod 的 `withTemplate` + `fill`：先准备一个普通 `.xlsx` 模板（占位符就是普通文本），然后用模板写出结果。模板里的样式、列宽、合并、图片、批注、数据验证等其它内容会原样保留，只会改写目标 sheet 中被填充的行。
 
 模板占位符语法（写在单元格文本里）：
 
@@ -228,7 +228,7 @@ EasyExcel::write_with_path("dynamic.xlsx")?
 //   A3: {.name}  B3: {.qty}
 //   A4: 合计  B4: 100
 
-let mut writer = EasyExcel::write_with_path("orders.xlsx")?
+let mut writer = ExcelDocument::write_with_path("orders.xlsx")?
     .with_template("order_template.xlsx")   // 也可用 .with_template_bytes(bytes)
     .build()?;
 
@@ -279,7 +279,7 @@ writer.finish()?; // 把修改后的模板写成 xlsx
 `WriteSheet` 上提供声明式配置，对应 Fesod 的 `WriteHandler` 使用场景；配置在 sheet 开始写表头/数据之前应用，因此在 streaming 模式下也可用：
 
 ```rust
-use easy_excel::{
+use excel_document::{
     ComparisonOperator, ConditionalFormatRule, ConditionalFormatSpec, DataValidationRuleSpec,
     DataValidationSpec, ExcelStyle, TextOperator,
 };
@@ -338,7 +338,7 @@ let format = CsvFormat::default()
     .with_bom(true);
 
 // 写出 GBK 编码、带 BOM、分号分隔的 CSV
-let mut writer = EasyExcel::write_with_path("out.csv")?
+let mut writer = ExcelDocument::write_with_path("out.csv")?
     .charset("GBK")
     .csv_format(format.clone())
     .build()?;
@@ -364,11 +364,11 @@ let rows: Vec<Row> = ExcelReaderBuilder::<Row>::new()
 通过 `.xls` 扩展名或 `.excel_type(ExcelType::Xls)` 选择：
 
 ```rust
-EasyExcel::write_with_path("out.xls")?
+ExcelDocument::write_with_path("out.xls")?
     .sheet_with_name("数据")?
     .do_write(&rows)?;
 
-let mut writer = EasyExcel::write()
+let mut writer = ExcelDocument::write()
     .excel_type(ExcelType::Xls)
     .build()?;
 writer.write_data(&rows, WriteSheet::default())?;
@@ -386,8 +386,8 @@ let bytes = writer.finish_to_bytes()?; // 标准 BIFF8/OLE2 字节
 ### 1. 流式监听（listener）
 
 ```rust
-use easy_excel::{
-    AnalysisContext, EasyExcel, EasyExcelFactory, ExcelError, ReadListener,
+use excel_document::{
+    AnalysisContext, ExcelDocument, ExcelDocumentFactory, ExcelError, ReadListener,
 };
 
 #[derive(Default)]
@@ -412,7 +412,7 @@ impl ReadListener<User> for UserListener {
     }
 }
 
-EasyExcel::read_with_path_head_and_listener::<User, _, _>("users.xlsx", UserListener::default())?
+ExcelDocument::read_with_path_head_and_listener::<User, _, _>("users.xlsx", UserListener::default())?
     .sheet_by_name("用户")?
     .do_read_with_listener()?;
 ```
@@ -425,7 +425,7 @@ EasyExcel::read_with_path_head_and_listener::<User, _, _>("users.xlsx", UserList
 ### 2. 同步收集为 `Vec<T>`
 
 ```rust
-use easy_excel::ExcelReaderBuilder;
+use excel_document::ExcelReaderBuilder;
 
 let users: Vec<User> = ExcelReaderBuilder::<User>::new()
     .path("users.xlsx")
@@ -438,7 +438,7 @@ let users: Vec<User> = ExcelReaderBuilder::<User>::new()
 也可以直接不加类型读取为动态行 `ExcelRowMap`：
 
 ```rust
-let rows: Vec<ExcelRowMap> = EasyExcel::read_with_path("users.xlsx")?
+let rows: Vec<ExcelRowMap> = ExcelDocument::read_with_path("users.xlsx")?
     .sheet()?
     .do_read()?;
 ```
@@ -471,7 +471,7 @@ Builder 上还可以：
 > 大文件（尤其是 Web 上传）请优先使用 `.path(...)`、`.file(...)` 或 `.seekable(...)`；非 seek 的 `.reader(...)` 会先把整个输入流读进 `Vec<u8>`，大文件可能 OOM。
 
 ```rust
-use easy_excel::{ExcelReaderBuilder, ReadSheet};
+use excel_document::{ExcelReaderBuilder, ReadSheet};
 
 // 一次读取多个 sheet
 let sheets = vec![
@@ -486,9 +486,9 @@ let all = reader.take_results();
 
 ## 注解说明
 
-属性设计对齐 Java EasyExcel 注解，不使用 `serde`：
+属性设计对齐 Fesod 注解风格，不使用 `serde`：
 
-| Java EasyExcel | easy-excel |
+| Java Fesod 注解 | excel-document 属性 |
 |---|---|
 | `@ExcelProperty("姓名")` | `#[excel_property("姓名")]` |
 | `@ExcelProperty(value = {"基本信息", "姓名"}, index = 0, order = 1, format = "0.00")` | `#[excel_property(value = ["基本信息", "姓名"], index = 0, order = 1, format = "0.00")]` |
@@ -663,7 +663,7 @@ impl ExcelConverter<Money> for MoneyConverter {
 `tests/large_file.rs` 是一个默认忽略的基准测试：流式写出 **1,000,000 行 × 3 列**（`id: i64` / `name: String` / `amount: f64`，每行姓名都不同）到文件，再用 `ReadListener` 逐行读回并校验，同时用全局计数分配器统计堆内存峰值，最后与 `calamine` 全量读取同一文件对比：
 
 ```bash
-cargo test -p next-web-easy-excel --release --test large_file -- --ignored --nocapture
+cargo test -p next-web-excel-document --release --test large_file -- --ignored --nocapture
 ```
 
 本机（release）实测结果（读取部分交替跑 5 轮、取最快一轮；耗时随机器波动约 ±10%）：
@@ -697,7 +697,7 @@ cargo test -p next-web-easy-excel --release --test large_file -- --ignored --noc
 `tests/benchmark_20col.rs` 复刻了 Apache Fesod `fesod-benchmark` 的 20 列 `BenchmarkData` 形状（9 个字符串、7 个数值、1 个布尔、2 个日期字符串、1 个保留两位小数的金额，固定 seed 42、日期锚点 2024-01-01），统计平均 ms/op、每次操作分配的字节数（对应 JMH `-prof gc` 的 `gc.alloc.rate.norm`）与堆峰值增量：
 
 ```bash
-cargo test -p next-web-easy-excel --release --test benchmark_20col -- --ignored --nocapture
+cargo test -p next-web-excel-document --release --test benchmark_20col -- --ignored --nocapture
 ```
 
 本机（AMD Ryzen 9 7945HX / Windows / release）实测（同机多次运行耗时波动约 ±8%，取代表值）：
@@ -737,7 +737,7 @@ cargo test -p next-web-easy-excel --release --test benchmark_20col -- --ignored 
 ### 1. 上传读取：边收边落盘，再流式解析
 
 不要用 `multipart.bytes()` 或 `extract::Bytes` 一次性收集上传内容；把请求流直接写到临时文件，然后让
-`easy-excel` 用 `.path()` 流式解析：
+`excel-document` 用 `.path()` 流式解析：
 
 ```rust
 use axum::{
@@ -745,7 +745,7 @@ use axum::{
     http::StatusCode,
     Router,
 };
-use easy_excel::{EasyExcel, ExcelError, ExcelReaderBuilder, ExcelRow};
+use excel_document::{ExcelDocument, ExcelError, ExcelReaderBuilder, ExcelRow};
 use tokio::io::AsyncWriteExt;
 
 #[derive(ExcelRow)]
@@ -871,7 +871,7 @@ use axum::{
     http::{header, StatusCode},
     response::{IntoResponse, Response},
 };
-use easy_excel::{EasyExcel, EasyExcelFactory, WriteSheet};
+use excel_document::{ExcelDocument, ExcelDocumentFactory, WriteSheet};
 use std::io::{self, Write};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
@@ -913,8 +913,8 @@ async fn export() -> Response {
     // 容量 16 个 chunk（每个约 64KB），内存上限约 1MB，不随数据量增长
     let (tx, rx) = mpsc::channel::<Result<Bytes, io::Error>>(16);
 
-    let task = tokio::task::spawn_blocking(move || -> Result<(), easy_excel::ExcelError> {
-        let mut writer = EasyExcel::write_with_w(ChannelWriter::new(tx))
+    let task = tokio::task::spawn_blocking(move || -> Result<(), excel_document::ExcelError> {
+        let mut writer = ExcelDocument::write_with_w(ChannelWriter::new(tx))
             .streaming(true) // 逐行写出，不攒整本工作簿
             .build()?;
 
@@ -1005,11 +1005,11 @@ let result = tokio::task::spawn_blocking(move || {
 ```bash
 # 运行集成测试（默认 48 个用例，启用 `--features xls` 为 50 个）：
 # roundtrip 21 + features 8 + template 6 + requirements 13（启用 xls 时 14）+ xls_large 1
-cargo test -p next-web-easy-excel
-cargo test -p next-web-easy-excel --features xls
+cargo test -p next-web-excel-document
+cargo test -p next-web-excel-document --features xls
 
 # 百万行性能/内存基准（默认 #[ignore]）
-cargo test -p next-web-easy-excel --release --test large_file -- --ignored --nocapture
+cargo test -p next-web-excel-document --release --test large_file -- --ignored --nocapture
 
 ```
 

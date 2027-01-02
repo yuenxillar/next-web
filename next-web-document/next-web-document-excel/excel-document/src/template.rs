@@ -1,4 +1,4 @@
-//! Template filling (Fesod / EasyExcel `fill`): open an existing `.xlsx` template, replace
+//! Template filling (Fesod `fill`): open an existing `.xlsx` template, replace
 //! `{variable}` placeholders with values and expand `{.field}` / `{prefix.field}` list
 //! placeholders into rows (or columns) while keeping the template's styles and other parts
 //! intact.

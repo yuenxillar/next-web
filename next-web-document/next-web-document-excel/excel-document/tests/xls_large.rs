@@ -8,12 +8,12 @@
 
 use std::path::{Path, PathBuf};
 
-use easy_excel::{EasyExcel, EasyExcelFactory, ExcelReaderBuilder, ExcelRow};
+use excel_document::{ExcelDocument, ExcelDocumentFactory, ExcelReaderBuilder, ExcelRow};
 
 const ROWS: u32 = 50_000;
 
 fn temp_file(name: &str, extension: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("easy-excel-xls-large");
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("excel-document-xls-large");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(format!("{name}_{}.{extension}", std::process::id()));
     let _ = std::fs::remove_file(&path);
@@ -46,7 +46,7 @@ fn xls_50k_rows_roundtrip() {
     let path = temp_file("xls_50k", "xls");
     let rows: Vec<LargeRow> = (1..=ROWS).map(sample_row).collect();
 
-    EasyExcel::write_with_path(&path)
+    ExcelDocument::write_with_path(&path)
         .unwrap()
         .sheet_with_name("大数据")
         .unwrap()

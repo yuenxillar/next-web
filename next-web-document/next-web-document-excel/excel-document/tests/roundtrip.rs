@@ -2,9 +2,9 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use easy_excel::{
-    AnalysisContext, CellValue, ExcelError, ExcelReaderBuilder, ExcelRow, ExcelRowMap, EasyExcel,
-    EasyExcelFactory, ReadListener, WriteSheet,
+use excel_document::{
+    AnalysisContext, CellValue, ExcelError, ExcelReaderBuilder, ExcelRow, ExcelRowMap, ExcelDocument,
+    ExcelDocumentFactory, ReadListener, WriteSheet,
 };
 
 #[derive(Debug, Clone, PartialEq, ExcelRow)]
@@ -48,7 +48,7 @@ fn sample_users() -> Vec<User> {
 }
 
 fn temp_xlsx(name: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("easy-excel-tests");
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("excel-document-tests");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(format!("{name}_{}.xlsx", std::process::id()));
     let _ = std::fs::remove_file(&path);
@@ -83,7 +83,7 @@ fn write_then_read_back_with_listener() {
     let path = temp_xlsx("listener");
     let users = sample_users();
 
-    EasyExcel::write_with_path(&path)
+    ExcelDocument::write_with_path(&path)
         .unwrap()
         .sheet_with_name("用户")
         .unwrap()
@@ -93,7 +93,7 @@ fn write_then_read_back_with_listener() {
     assert!(path.exists());
 
     let listener = CollectingListener::default();
-    EasyExcel::read_with_path_head_and_listener::<User, _, _>(&path, listener.clone())
+    ExcelDocument::read_with_path_head_and_listener::<User, _, _>(&path, listener.clone())
         .unwrap()
         .sheet()
         .unwrap()
@@ -119,7 +119,7 @@ fn write_then_read_and_numbers_keep_their_types() {
     let path = temp_xlsx("sync");
     let users = sample_users();
 
-    EasyExcel::write_with_path(&path)
+    ExcelDocument::write_with_path(&path)
         .unwrap()
         .sheet()
         .unwrap()
@@ -140,14 +140,14 @@ fn read_without_head_class_returns_dynamic_rows() {
     let path = temp_xlsx("dynamic_rows");
     let users = sample_users();
 
-    EasyExcel::write_with_path(&path)
+    ExcelDocument::write_with_path(&path)
         .unwrap()
         .sheet()
         .unwrap()
         .do_write(&users)
         .unwrap();
 
-    let rows: Vec<ExcelRowMap> = EasyExcel::read_with_path(&path)
+    let rows: Vec<ExcelRowMap> = ExcelDocument::read_with_path(&path)
         .unwrap()
         .sheet()
         .unwrap()
@@ -181,7 +181,7 @@ fn multiple_sheets_and_sheet_selection() {
         note: None,
     }];
 
-    let mut writer = EasyExcel::write_with_path(&path)
+    let mut writer = ExcelDocument::write_with_path(&path)
         .unwrap()
         .build()
         .unwrap();
@@ -242,12 +242,12 @@ fn write_maps_in_memory_and_read_from_stream() {
         rows.push(map);
     }
 
-    let mut writer = EasyExcel::write().build().unwrap();
+    let mut writer = ExcelDocument::write().build().unwrap();
     writer.write_data(&rows, WriteSheet::default()).unwrap();
     let bytes = writer.finish_to_bytes().unwrap();
     assert!(bytes.starts_with(b"PK\x03\x04"));
 
-    let read_rows: Vec<ExcelRowMap> = EasyExcel::read_with_r(Cursor::new(bytes))
+    let read_rows: Vec<ExcelRowMap> = ExcelDocument::read_with_r(Cursor::new(bytes))
         .sheet()
         .unwrap()
         .do_read()
@@ -262,7 +262,7 @@ fn empty_data_still_writes_a_valid_workbook() {
     let path = temp_xlsx("empty");
     let users: Vec<User> = Vec::new();
 
-    EasyExcel::write_with_path(&path)
+    ExcelDocument::write_with_path(&path)
         .unwrap()
         .sheet_with_name("空表")
         .unwrap()
@@ -283,7 +283,7 @@ fn num_rows_limits_the_result() {
     let path = temp_xlsx("num_rows");
     let users = sample_users();
 
-    EasyExcel::write_with_path(&path)
+    ExcelDocument::write_with_path(&path)
         .unwrap()
         .sheet()
         .unwrap()
@@ -302,7 +302,7 @@ fn num_rows_limits_the_result() {
 
 #[test]
 fn read_csv_coerces_text_into_typed_fields() {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("easy-excel-tests");
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("excel-document-tests");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(format!("csv_test_{}.csv", std::process::id()));
     std::fs::write(&path, "编号,姓名,分数,启用,备注\n1,张三,88.5,true,班长\n2,李四,92,false,\n")
@@ -337,7 +337,7 @@ fn read_csv_coerces_text_into_typed_fields() {
 }
 
 // ---------------------------------------------------------------------------
-// EasyExcel-style annotation tests
+// Fesod-style annotation tests
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, ExcelRow)]
@@ -372,7 +372,7 @@ fn excel_property_index_and_order_control_column_positions() {
         vec!["默认顺序A", "默认顺序B", "固定第0列", "排最前"]
     );
 
-    EasyExcel::write_with_path(&path)
+    ExcelDocument::write_with_path(&path)
         .unwrap()
         .sheet()
         .unwrap()
@@ -435,7 +435,7 @@ fn excel_ignore_skips_fields_and_unannotated_uses_field_name() {
         secret: 42,
         age: 20,
     }];
-    EasyExcel::write_with_path(&path)
+    ExcelDocument::write_with_path(&path)
         .unwrap()
         .sheet()
         .unwrap()
@@ -473,7 +473,7 @@ fn excel_ignore_skips_fields_and_unannotated_uses_field_name() {
         age: 30,
         remark: "remark".to_owned(),
     }];
-    EasyExcel::write_with_path(&path2)
+    ExcelDocument::write_with_path(&path2)
         .unwrap()
         .sheet()
         .unwrap()
@@ -519,7 +519,7 @@ fn multi_level_headers() {
         note: "hi".to_owned(),
     }];
 
-    EasyExcel::write_with_path(&path)
+    ExcelDocument::write_with_path(&path)
         .unwrap()
         .sheet()
         .unwrap()
@@ -576,7 +576,7 @@ fn width_height_and_format_attributes_are_accepted() {
         note: "hi".to_owned(),
     }];
 
-    EasyExcel::write_with_path(&path)
+    ExcelDocument::write_with_path(&path)
         .unwrap()
         .sheet()
         .unwrap()
@@ -608,7 +608,7 @@ fn typed_read_matches_file_columns_by_header_name() {
     row.insert("姓名", "张三");
     row.insert("编号", 7);
 
-    EasyExcel::write_with_path(&path)
+    ExcelDocument::write_with_path(&path)
         .unwrap()
         .sheet()
         .unwrap()
@@ -640,7 +640,7 @@ fn streaming_write_roundtrip_to_file_and_buffer() {
     let users = sample_users();
 
     // streaming to a file
-    let mut writer = EasyExcel::write_with_path(&path)
+    let mut writer = ExcelDocument::write_with_path(&path)
         .unwrap()
         .streaming(true)
         .build()
@@ -660,12 +660,12 @@ fn streaming_write_roundtrip_to_file_and_buffer() {
     assert_eq!(rows, users);
 
     // streaming to an in-memory buffer (no temp file)
-    let mut writer = EasyExcel::write().streaming(true).build().unwrap();
+    let mut writer = ExcelDocument::write().streaming(true).build().unwrap();
     writer.write_data(&users, WriteSheet::default()).unwrap();
     let bytes = writer.finish_to_bytes().unwrap();
     assert!(bytes.starts_with(b"PK\x03\x04"));
 
-    let rows: Vec<ExcelRowMap> = EasyExcel::read_with_r(Cursor::new(bytes))
+    let rows: Vec<ExcelRowMap> = ExcelDocument::read_with_r(Cursor::new(bytes))
         .sheet()
         .unwrap()
         .do_read()
@@ -682,7 +682,7 @@ fn streaming_write_sheets_are_sequential() {
     let path = temp_xlsx("streaming_sheets");
     let users = sample_users();
 
-    let mut writer = EasyExcel::write_with_path(&path)
+    let mut writer = ExcelDocument::write_with_path(&path)
         .unwrap()
         .streaming(true)
         .build()
@@ -726,7 +726,7 @@ fn streaming_write_large_dataset_roundtrip() {
         })
         .collect();
 
-    let mut writer = EasyExcel::write_with_path(&path)
+    let mut writer = ExcelDocument::write_with_path(&path)
         .unwrap()
         .streaming(true)
         .build()
@@ -755,7 +755,7 @@ fn range_read_with_start_row_and_num_rows() {
         })
         .collect();
 
-    EasyExcel::write_with_path(&path)
+    ExcelDocument::write_with_path(&path)
         .unwrap()
         .sheet()
         .unwrap()
@@ -798,7 +798,7 @@ fn range_read_with_start_row_and_num_rows() {
 #[test]
 fn streaming_write_multiple_batches_appends_rows() {
     let path = temp_xlsx("streaming_batches");
-    let mut writer = EasyExcel::write_with_path(&path)
+    let mut writer = ExcelDocument::write_with_path(&path)
         .unwrap()
         .streaming(true)
         .build()
@@ -838,7 +838,7 @@ fn streaming_write_to_write_only_sink() {
     let sink = Arc::new(Mutex::new(Vec::new()));
     let users = sample_users();
 
-    let mut writer = EasyExcel::write_with_w(ChannelSink(sink.clone()))
+    let mut writer = ExcelDocument::write_with_w(ChannelSink(sink.clone()))
         .streaming(true)
         .build()
         .unwrap();
@@ -887,7 +887,7 @@ fn owned_write_moves_strings_and_roundtrips() {
         },
     ];
 
-    let mut writer = EasyExcel::write_with_path(&path)
+    let mut writer = ExcelDocument::write_with_path(&path)
         .unwrap()
         .streaming(true)
         .build()
@@ -929,7 +929,7 @@ fn owned_write_moves_strings_and_roundtrips() {
     let mut map2 = ExcelRowMap::new();
     map2.insert("编号", 11i64);
     map2.insert("名称", "丁");
-    let mut writer = EasyExcel::write_with_path(&path2)
+    let mut writer = ExcelDocument::write_with_path(&path2)
         .unwrap()
         .streaming(true)
         .build()
@@ -954,7 +954,7 @@ fn owned_write_moves_strings_and_roundtrips() {
 fn compression_level_option_roundtrips_and_validates() {
     let path = temp_xlsx("compression_level");
     let users = sample_users();
-    let mut writer = EasyExcel::write_with_path(&path)
+    let mut writer = ExcelDocument::write_with_path(&path)
         .unwrap()
         .compression_level(1)
         .build()
@@ -970,7 +970,7 @@ fn compression_level_option_roundtrips_and_validates() {
         .unwrap();
     assert_eq!(read, users);
 
-    let invalid = EasyExcel::write_with_path(&path)
+    let invalid = ExcelDocument::write_with_path(&path)
         .unwrap()
         .compression_level(0)
         .build();

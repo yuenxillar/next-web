@@ -1,4 +1,4 @@
-use easy_excel::{ExcelRow, IntoCellValue};
+use excel_document::{ExcelRow, IntoCellValue};
 
 #[derive(Debug, PartialEq, ExcelRow)]
 struct FacadeRow {

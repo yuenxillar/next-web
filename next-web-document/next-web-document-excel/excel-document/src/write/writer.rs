@@ -279,7 +279,7 @@ impl ExcelWriter {
         #[cfg(not(feature = "xls"))]
         if is_xls {
             return Err(ExcelError::Unsupported(
-                ".xls writing requires the `xls` feature: enable it in Cargo.toml (next-web-easy-excel = { version = \"0.1.0\", features = [\"xls\"] })"
+                ".xls writing requires the `xls` feature: enable it in Cargo.toml (next-web-excel-document = { version = \"0.1.0\", features = [\"xls\"] })"
                     .to_owned(),
             ));
         }

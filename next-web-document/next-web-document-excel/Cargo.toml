@@ -1,14 +1,14 @@
 [package]
 name = "next-web-document-excel"
 version = "0.1.0"
-description = "Excel reader/writer for Next Web: facade over next-web-easy-excel (library name easy_excel)"
+description = "Excel reader/writer for Next Web: facade over next-web-excel-document (library name excel_document)"
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme = "README.md"
-keywords = ["next-web", "excel", "xlsx", "spreadsheet", "easyexcel"]
+keywords = ["next-web", "excel", "xlsx", "spreadsheet", "workbook"]
 categories = ["encoding", "parser-implementations"]
 include = [
     "Cargo.toml",
@@ -21,7 +21,7 @@ include = [
 ]
 
 [lib]
-name = "easy_excel"
+name = "excel_document"
 
 [dependencies]
-easy_excel_core = { package = "next-web-easy-excel", path = "./easy-excel", version = "0.1.0" }
+excel_document_core = { package = "next-web-excel-document", path = "./excel-document", version = "0.1.0" }

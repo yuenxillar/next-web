@@ -1,6 +1,6 @@
 use std::fmt::{Display, Formatter};
 
-/// Error type used across the easy-excel crate.
+/// Error type used across the excel-document crate.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum ExcelError {

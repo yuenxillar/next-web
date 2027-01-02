@@ -1,19 +1,19 @@
 [package]
-name = "next-web-easy-excel-macro"
+name = "next-web-excel-document-macro"
 version = "0.1.0"
-description = "Derive macro for next-web-easy-excel: EasyExcel/Fesod-style #[excel_property] row mapping"
+description = "Derive macro for next-web-excel-document: #[excel_property] annotation-style row mapping"
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme = "README.md"
-keywords = ["excel", "easyexcel", "derive", "macro", "spreadsheet"]
+keywords = ["excel", "derive", "macro", "spreadsheet", "xlsx"]
 categories = ["encoding", "development-tools"]
 include = ["Cargo.toml", "README.md", "LICENSE-MIT", "LICENSE-APACHE", "src/**/*.rs"]
 
 [lib]
-name = "easy_excel_macro"
+name = "excel_document_macro"
 proc-macro = true
 
 [dependencies]

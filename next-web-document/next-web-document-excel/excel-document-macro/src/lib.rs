@@ -1,8 +1,8 @@
-//! Derive macro for `easy-excel`'s row mapping.
+//! Derive macro for `excel-document`'s row mapping.
 //!
-//! The attributes intentionally mirror Apache EasyExcel / Fesod annotations instead of `serde`:
+//! The attributes intentionally mirror Apache Fesod annotations instead of `serde`:
 //!
-//! | Java Fesod / EasyExcel | easy-excel |
+//! | Java Fesod annotation | excel-document |
 //! |---|---|
 //! | `@ExcelProperty("Name")` | `#[excel_property("Name")]` |
 //! | `@ExcelProperty(value = {"Basic Info", "Name"}, index = 0, order = 1, format = "0.00", converter = ..)` | `#[excel_property(value = ["Basic Info", "Name"], index = 0, order = 1, format = "0.00", converter = MyConverter)]` |
@@ -31,7 +31,7 @@ use syn::{
     LitStr, Path, Token, Type,
 };
 
-/// Derives `easy_excel::ExcelRow` for a struct with named fields.
+/// Derives `excel_document::ExcelRow` for a struct with named fields.
 #[proc_macro_derive(
     ExcelRow,
     attributes(
@@ -312,7 +312,7 @@ fn parse_border_tokens(value: &str) -> syn::Result<TokenStream2> {
         }
     };
     let ident = Ident::new(variant, Span::call_site());
-    Ok(quote!(::easy_excel::BorderStyle::#ident))
+    Ok(quote!(::excel_document::BorderStyle::#ident))
 }
 
 fn parse_border_value(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<TokenStream2> {
@@ -337,7 +337,7 @@ fn parse_align_tokens(value: &str, vertical: bool) -> syn::Result<TokenStream2> 
             }
         };
         let ident = Ident::new(variant, Span::call_site());
-        quote!(::easy_excel::VerticalAlign::#ident)
+        quote!(::excel_document::VerticalAlign::#ident)
     } else {
         let variant = match normalized.as_str() {
             "general" => "General",
@@ -356,7 +356,7 @@ fn parse_align_tokens(value: &str, vertical: bool) -> syn::Result<TokenStream2> 
             }
         };
         let ident = Ident::new(variant, Span::call_site());
-        quote!(::easy_excel::HorizontalAlign::#ident)
+        quote!(::excel_document::HorizontalAlign::#ident)
     };
     Ok(tokens)
 }
@@ -555,7 +555,7 @@ impl StyleSpec {
         });
 
         quote! {
-            ::easy_excel::ExcelStyle {
+            ::excel_document::ExcelStyle {
                 font_name: #font_name,
                 font_size: #font_size,
                 bold: #bold,
@@ -830,7 +830,7 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
             if field.included {
                 if field.converter.is_none() {
                     where_clause.predicates.push(parse_quote!(
-                        #ty: ::easy_excel::IntoCellValue + ::easy_excel::FromCellValue
+                        #ty: ::excel_document::IntoCellValue + ::excel_document::FromCellValue
                     ));
                 }
             } else {
@@ -868,7 +868,7 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
         let head_style = option_tokens(field.head_style.as_ref(), |spec| spec.expand());
         let content_style = option_tokens(field.content_style.as_ref(), |spec| spec.expand());
         quote! {
-            ::easy_excel::ExcelColumn {
+            ::excel_document::ExcelColumn {
                 headers: vec![#( ::std::string::String::from(#header_lits) ),*],
                 index: #index,
                 order: #order,
@@ -886,9 +886,9 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
         let ty = &field.ty;
         match &field.converter {
             Some(converter) => {
-                quote!(<#converter as ::easy_excel::ExcelConverter<#ty>>::to_cell(&self.#ident)?)
+                quote!(<#converter as ::excel_document::ExcelConverter<#ty>>::to_cell(&self.#ident)?)
             }
-            None => quote!(::easy_excel::IntoCellValue::into_cell_value(&self.#ident)?),
+            None => quote!(::excel_document::IntoCellValue::into_cell_value(&self.#ident)?),
         }
     });
 
@@ -897,10 +897,10 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
         let ty = &field.ty;
         match &field.converter {
             Some(converter) => {
-                quote!(<#converter as ::easy_excel::ExcelConverter<#ty>>::to_cell(&self.#ident)?)
+                quote!(<#converter as ::excel_document::ExcelConverter<#ty>>::to_cell(&self.#ident)?)
             }
             None => {
-                quote!(<#ty as ::easy_excel::IntoCellValue>::into_cell_value_owned(self.#ident)?)
+                quote!(<#ty as ::excel_document::IntoCellValue>::into_cell_value_owned(self.#ident)?)
             }
         }
     });
@@ -910,13 +910,13 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
         let ty = &field.ty;
         match &field.converter {
             Some(converter) => quote! {
-                #ident: <#converter as ::easy_excel::ExcelConverter<#ty>>::from_cell(
-                    cells.get(#index).unwrap_or(&::easy_excel::CellValue::Empty)
+                #ident: <#converter as ::excel_document::ExcelConverter<#ty>>::from_cell(
+                    cells.get(#index).unwrap_or(&::excel_document::CellValue::Empty)
                 )?
             },
             None => quote! {
-                #ident: ::easy_excel::FromCellValue::from_cell_value(
-                    cells.get(#index).unwrap_or(&::easy_excel::CellValue::Empty)
+                #ident: ::excel_document::FromCellValue::from_cell_value(
+                    cells.get(#index).unwrap_or(&::excel_document::CellValue::Empty)
                 )?
             },
         }
@@ -929,19 +929,19 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
         let ty = &field.ty;
         match &field.converter {
             Some(converter) => quote! {
-                #ident: <#converter as ::easy_excel::ExcelConverter<#ty>>::from_cell_owned(
+                #ident: <#converter as ::excel_document::ExcelConverter<#ty>>::from_cell_owned(
                     cells
                         .get_mut(#index)
-                        .map(|cell| ::core::mem::replace(cell, ::easy_excel::CellValue::Empty))
-                        .unwrap_or(::easy_excel::CellValue::Empty)
+                        .map(|cell| ::core::mem::replace(cell, ::excel_document::CellValue::Empty))
+                        .unwrap_or(::excel_document::CellValue::Empty)
                 )?
             },
             None => quote! {
-                #ident: <#ty as ::easy_excel::FromCellValue>::from_cell_value_owned(
+                #ident: <#ty as ::excel_document::FromCellValue>::from_cell_value_owned(
                     cells
                         .get_mut(#index)
-                        .map(|cell| ::core::mem::replace(cell, ::easy_excel::CellValue::Empty))
-                        .unwrap_or(::easy_excel::CellValue::Empty)
+                        .map(|cell| ::core::mem::replace(cell, ::excel_document::CellValue::Empty))
+                        .unwrap_or(::excel_document::CellValue::Empty)
                 )?
             },
         }
@@ -975,7 +975,7 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
         Some(style) => {
             let tokens = style.expand();
             quote! {
-                fn excel_head_style() -> ::core::option::Option<::easy_excel::ExcelStyle> {
+                fn excel_head_style() -> ::core::option::Option<::excel_document::ExcelStyle> {
                     ::core::option::Option::Some(#tokens)
                 }
             }
@@ -986,7 +986,7 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
         Some(style) => {
             let tokens = style.expand();
             quote! {
-                fn excel_content_style() -> ::core::option::Option<::easy_excel::ExcelStyle> {
+                fn excel_content_style() -> ::core::option::Option<::excel_document::ExcelStyle> {
                     ::core::option::Option::Some(#tokens)
                 }
             }
@@ -1006,19 +1006,19 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
     } else {
         let regions = merged_regions.iter().map(|(first_row, last_row, first_col, last_col)| {
             quote! {
-                ::easy_excel::MergeRegion::new(#first_row, #last_row, #first_col, #last_col)
+                ::excel_document::MergeRegion::new(#first_row, #last_row, #first_col, #last_col)
             }
         });
         quote! {
-            fn excel_merged_regions() -> ::std::vec::Vec<::easy_excel::MergeRegion> {
+            fn excel_merged_regions() -> ::std::vec::Vec<::excel_document::MergeRegion> {
                 vec![#( #regions ),*]
             }
         }
     };
 
     let expanded = quote! {
-        impl #impl_generics ::easy_excel::ExcelRow for #struct_ident #ty_generics #where_clause {
-            fn excel_columns() -> ::core::option::Option<::std::vec::Vec<::easy_excel::ExcelColumn>> {
+        impl #impl_generics ::excel_document::ExcelRow for #struct_ident #ty_generics #where_clause {
+            fn excel_columns() -> ::core::option::Option<::std::vec::Vec<::excel_document::ExcelColumn>> {
                 ::core::option::Option::Some(vec![#( #column_defs ),*])
             }
 
@@ -1031,9 +1031,9 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
 
             fn to_excel_row(
                 &self,
-            ) -> ::core::result::Result<::easy_excel::ExcelRowData, ::easy_excel::ExcelError> {
+            ) -> ::core::result::Result<::excel_document::ExcelRowData, ::excel_document::ExcelError> {
                 let cells = vec![#( #to_row_fields ),*];
-                ::core::result::Result::Ok(::easy_excel::ExcelRowData {
+                ::core::result::Result::Ok(::excel_document::ExcelRowData {
                     headers: ::core::option::Option::None,
                     cells,
                 })
@@ -1041,17 +1041,17 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
 
             fn to_excel_row_owned(
                 self,
-            ) -> ::core::result::Result<::easy_excel::ExcelRowData, ::easy_excel::ExcelError> {
+            ) -> ::core::result::Result<::excel_document::ExcelRowData, ::excel_document::ExcelError> {
                 let cells = vec![#( #to_row_owned_fields ),*];
-                ::core::result::Result::Ok(::easy_excel::ExcelRowData {
+                ::core::result::Result::Ok(::excel_document::ExcelRowData {
                     headers: ::core::option::Option::None,
                     cells,
                 })
             }
 
             fn from_excel_row(
-                row: &::easy_excel::ExcelRowData,
-            ) -> ::core::result::Result<Self, ::easy_excel::ExcelError> {
+                row: &::excel_document::ExcelRowData,
+            ) -> ::core::result::Result<Self, ::excel_document::ExcelError> {
                 let cells = row.cells.as_slice();
                 ::core::result::Result::Ok(Self {
                     #( #from_row_fields, )*
@@ -1062,10 +1062,10 @@ fn expand_excel_row(input: DeriveInput) -> syn::Result<TokenStream2> {
             #[allow(unused_mut)]
             fn from_excel_row_parts(
                 _headers: ::core::option::Option<::std::sync::Arc<::std::vec::Vec<::std::string::String>>>,
-                mut cells: ::std::vec::Vec<::easy_excel::CellValue>,
+                mut cells: ::std::vec::Vec<::excel_document::CellValue>,
             ) -> ::core::result::Result<
-                (Self, ::std::vec::Vec<::easy_excel::CellValue>),
-                ::easy_excel::ExcelError,
+                (Self, ::std::vec::Vec<::excel_document::CellValue>),
+                ::excel_document::ExcelError,
             > {
                 let row = Self {
                     #( #from_row_owned_fields, )*

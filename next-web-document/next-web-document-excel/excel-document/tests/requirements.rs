@@ -3,16 +3,16 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use easy_excel::{
-    CellValue, CsvFormat, CsvQuoteStyle, EasyExcel, EasyExcelFactory, ExcelError,
+use excel_document::{
+    CellValue, CsvFormat, CsvQuoteStyle, ExcelDocument, ExcelDocumentFactory, ExcelError,
     ExcelReaderBuilder, ExcelRow, ExcelRowMap, FromCellValue, WriteSheet,
 };
 #[cfg(feature = "xls")]
-use easy_excel::ExcelType;
+use excel_document::ExcelType;
 use zip::ZipArchive;
 
 fn temp_file(name: &str, extension: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("easy-excel-requirements");
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("excel-document-requirements");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(format!("{name}_{}.{extension}", std::process::id()));
     let _ = std::fs::remove_file(&path);
@@ -57,7 +57,7 @@ fn decimal_roundtrip() {
             note: None,
         },
     ];
-    let mut writer = EasyExcel::write_with_path(&path).unwrap().build().unwrap();
+    let mut writer = ExcelDocument::write_with_path(&path).unwrap().build().unwrap();
     writer.write_data(&rows, WriteSheet::default()).unwrap();
     writer.finish().unwrap();
 
@@ -116,7 +116,7 @@ fn csv_charset_gbk_roundtrip() {
         note: "杭州,西湖".to_owned(),
         value: 42,
     }];
-    let mut writer = EasyExcel::write_with_path(&path)
+    let mut writer = ExcelDocument::write_with_path(&path)
         .unwrap()
         .charset("GBK")
         .build()
@@ -140,7 +140,7 @@ fn csv_charset_gbk_roundtrip() {
 
     // Unknown charsets fail with a clear error on both sides.
     assert!(matches!(
-        EasyExcel::write_with_path(&path)
+        ExcelDocument::write_with_path(&path)
             .unwrap()
             .charset("not-a-charset")
             .build(),
@@ -169,7 +169,7 @@ fn csv_format_options_roundtrip() {
         .quote_style(CsvQuoteStyle::All)
         .record_separator("\n")
         .with_bom(true);
-    let mut writer = EasyExcel::write_with_path(&path)
+    let mut writer = ExcelDocument::write_with_path(&path)
         .unwrap()
         .csv_format(format.clone())
         .build()
@@ -219,7 +219,7 @@ fn csv_utf16le_read_supported() {
 
     // UTF-16 cannot be written (encoding_rs has no UTF-16 encoder).
     let out = temp_file("utf16le_out", "csv");
-    let result = EasyExcel::write_with_path(&out)
+    let result = ExcelDocument::write_with_path(&out)
         .unwrap()
         .charset("utf-16le")
         .build();
@@ -229,13 +229,13 @@ fn csv_utf16le_read_supported() {
 #[test]
 fn csv_invalid_format_rejected() {
     let path = temp_file("csv_invalid_format", "csv");
-    let result = EasyExcel::write_with_path(&path)
+    let result = ExcelDocument::write_with_path(&path)
         .unwrap()
         .csv_format(CsvFormat::default().record_separator("||"))
         .build();
     assert!(matches!(result, Err(ExcelError::GenerateError(_))));
 
-    let result = EasyExcel::write_with_path(&path)
+    let result = ExcelDocument::write_with_path(&path)
         .unwrap()
         .csv_format(CsvFormat::default().delimiter(b'"'))
         .build();
@@ -279,7 +279,7 @@ fn field_level_styles_override_struct_level() {
         qty: 12.5,
         note: "ok".to_owned(),
     }];
-    let mut writer = EasyExcel::write_with_path(&path).unwrap().build().unwrap();
+    let mut writer = ExcelDocument::write_with_path(&path).unwrap().build().unwrap();
     writer.write_data(&rows, WriteSheet::default()).unwrap();
     writer.finish().unwrap();
 
@@ -328,7 +328,7 @@ struct FormulaTemplateRow {
 #[derive(Debug, Clone, ExcelRow)]
 struct FormulaProbeRow {
     #[excel_property("H")]
-    h: easy_excel::WriteCellData<f64>,
+    h: excel_document::WriteCellData<f64>,
 }
 
 #[test]
@@ -336,7 +336,7 @@ fn formula_text_with_cached_value_is_readable() {
     // Build a template cell holding `{f}`, then fill it with a Formula cell so the output has
     // both `<f>` and a cached `<v>` value.
     let template = temp_file("formula_tpl", "xlsx");
-    let mut writer = EasyExcel::write_with_path(&template).unwrap().build().unwrap();
+    let mut writer = ExcelDocument::write_with_path(&template).unwrap().build().unwrap();
     writer
         .write_data(
             &[FormulaTemplateRow {
@@ -349,7 +349,7 @@ fn formula_text_with_cached_value_is_readable() {
 
     let formula = "=CONCATENATE(A1,\"&\")";
     let output = temp_file("formula_filled", "xlsx");
-    let mut writer = EasyExcel::write_with_path(&output)
+    let mut writer = ExcelDocument::write_with_path(&output)
         .unwrap()
         .with_template(&template)
         .build()
@@ -390,16 +390,16 @@ fn formula_text_with_cached_value_is_readable() {
 #[derive(Debug, Clone, ExcelRow)]
 struct FormulaWriterRow {
     #[excel_property("H")]
-    h: easy_excel::WriteCellData<f64>,
+    h: excel_document::WriteCellData<f64>,
 }
 
 #[test]
 fn written_formula_text_reads_back() {
     let path = temp_file("formula_written", "xlsx");
     let rows = vec![FormulaWriterRow {
-        h: easy_excel::WriteCellData::formula("=1+2"),
+        h: excel_document::WriteCellData::formula("=1+2"),
     }];
-    let mut writer = EasyExcel::write_with_path(&path).unwrap().build().unwrap();
+    let mut writer = ExcelDocument::write_with_path(&path).unwrap().build().unwrap();
     writer.write_data(&rows, WriteSheet::default()).unwrap();
     writer.finish().unwrap();
 
@@ -430,47 +430,47 @@ struct SheetOptionRow {
 }
 
 fn sheet_option_sheet() -> WriteSheet {
-    let highlight = easy_excel::ExcelStyle {
+    let highlight = excel_document::ExcelStyle {
         bold: Some(true),
         background_color: Some(0xFFC7CE),
         ..Default::default()
     };
     WriteSheet::default()
         .autofilter("A1:D4")
-        .conditional_format(easy_excel::ConditionalFormatSpec::new(
+        .conditional_format(excel_document::ConditionalFormatSpec::new(
             "B2:B4",
-            easy_excel::ConditionalFormatRule::CellValue {
-                operator: easy_excel::ComparisonOperator::GreaterThan,
+            excel_document::ConditionalFormatRule::CellValue {
+                operator: excel_document::ComparisonOperator::GreaterThan,
                 value: 80.0,
                 second: None,
             },
             highlight.clone(),
         ))
-        .conditional_format(easy_excel::ConditionalFormatSpec::new(
+        .conditional_format(excel_document::ConditionalFormatSpec::new(
             "A2:A4",
-            easy_excel::ConditionalFormatRule::Text {
-                operator: easy_excel::TextOperator::Contains,
+            excel_document::ConditionalFormatRule::Text {
+                operator: excel_document::TextOperator::Contains,
                 text: "苹果".to_owned(),
             },
             highlight.clone(),
         ))
-        .conditional_format(easy_excel::ConditionalFormatSpec::new(
+        .conditional_format(excel_document::ConditionalFormatSpec::new(
             "C2:C4",
-            easy_excel::ConditionalFormatRule::Formula("=LEN(C2)>3".to_owned()),
+            excel_document::ConditionalFormatRule::Formula("=LEN(C2)>3".to_owned()),
             highlight.clone(),
         ))
         .conditional_format(
-            easy_excel::ConditionalFormatSpec::new(
+            excel_document::ConditionalFormatSpec::new(
                 "B2:B4",
-                easy_excel::ConditionalFormatRule::Duplicate { unique: false },
+                excel_document::ConditionalFormatRule::Duplicate { unique: false },
                 highlight,
             )
             .stop_if_true(true),
         )
         .data_validation(
-            easy_excel::DataValidationSpec::new(
+            excel_document::DataValidationSpec::new(
                 "D2:D4",
-                easy_excel::DataValidationRuleSpec::list(["启用", "停用"]),
+                excel_document::DataValidationRuleSpec::list(["启用", "停用"]),
             )
             .input_title("状态")
             .input_message("请选择启用或停用")
@@ -478,15 +478,15 @@ fn sheet_option_sheet() -> WriteSheet {
             .error_message("只能填写 启用/停用"),
         )
         .data_validation(
-            easy_excel::DataValidationSpec::new(
+            excel_document::DataValidationSpec::new(
                 "B2:B4",
-                easy_excel::DataValidationRuleSpec::Whole {
-                    operator: easy_excel::ComparisonOperator::Between,
+                excel_document::DataValidationRuleSpec::Whole {
+                    operator: excel_document::ComparisonOperator::Between,
                     value: 0,
                     second: Some(100),
                 },
             )
-            .error_style(easy_excel::DataValidationErrorStyle::Warning),
+            .error_style(excel_document::DataValidationErrorStyle::Warning),
         )
 }
 
@@ -517,7 +517,7 @@ fn option_rows() -> Vec<SheetOptionRow> {
 fn sheet_options_write_filter_conditional_formats_and_validations() {
     let path = temp_file("sheet_options", "xlsx");
     let rows = option_rows();
-    let mut writer = EasyExcel::write_with_path(&path).unwrap().build().unwrap();
+    let mut writer = ExcelDocument::write_with_path(&path).unwrap().build().unwrap();
     writer.write_data(&rows, sheet_option_sheet()).unwrap();
     writer.finish().unwrap();
 
@@ -551,7 +551,7 @@ fn sheet_options_write_filter_conditional_formats_and_validations() {
 fn sheet_options_work_in_streaming_mode() {
     let path = temp_file("sheet_options_streaming", "xlsx");
     let rows = option_rows();
-    let mut writer = EasyExcel::write_with_path(&path)
+    let mut writer = ExcelDocument::write_with_path(&path)
         .unwrap()
         .streaming(true)
         .build()
@@ -569,20 +569,20 @@ fn sheet_options_work_in_streaming_mode() {
 fn sheet_options_reject_invalid_ranges() {
     let path = temp_file("sheet_options_invalid", "xlsx");
     let rows = option_rows();
-    let mut writer = EasyExcel::write_with_path(&path).unwrap().build().unwrap();
+    let mut writer = ExcelDocument::write_with_path(&path).unwrap().build().unwrap();
     let result = writer.write_data(
         &rows,
         WriteSheet::default().autofilter("not-a-range"),
     );
     assert!(matches!(result, Err(ExcelError::GenerateError(_))));
 
-    let mut writer = EasyExcel::write_with_path(&path).unwrap().build().unwrap();
+    let mut writer = ExcelDocument::write_with_path(&path).unwrap().build().unwrap();
     let result = writer.write_data(
         &rows,
-        WriteSheet::default().data_validation(easy_excel::DataValidationSpec::new(
+        WriteSheet::default().data_validation(excel_document::DataValidationSpec::new(
             "B2:B4",
-            easy_excel::DataValidationRuleSpec::Whole {
-                operator: easy_excel::ComparisonOperator::Between,
+            excel_document::DataValidationRuleSpec::Whole {
+                operator: excel_document::ComparisonOperator::Between,
                 value: 1,
                 second: None,
             },
@@ -601,7 +601,7 @@ struct ShiftTemplateRow {
     #[excel_property("名称")]
     name: String,
     #[excel_property("数量")]
-    qty: easy_excel::WriteCellData<String>,
+    qty: excel_document::WriteCellData<String>,
 }
 
 #[derive(Debug, Clone, ExcelRow)]
@@ -616,22 +616,22 @@ fn build_shift_template(path: &Path) {
     let rows = vec![
         ShiftTemplateRow {
             name: "{.name}".to_owned(),
-            qty: easy_excel::WriteCellData::new("{.qty}".to_owned()),
+            qty: excel_document::WriteCellData::new("{.qty}".to_owned()),
         },
         ShiftTemplateRow {
             name: "合计".to_owned(),
-            qty: easy_excel::WriteCellData::formula("=B4&\"B4\"&SUM($B$4)"),
+            qty: excel_document::WriteCellData::formula("=B4&\"B4\"&SUM($B$4)"),
         },
         ShiftTemplateRow {
             name: "备注".to_owned(),
-            qty: easy_excel::WriteCellData::new(String::new()),
+            qty: excel_document::WriteCellData::new(String::new()),
         },
         ShiftTemplateRow {
             name: "结束".to_owned(),
-            qty: easy_excel::WriteCellData::new(String::new()),
+            qty: excel_document::WriteCellData::new(String::new()),
         },
     ];
-    let mut writer = EasyExcel::write_with_path(path).unwrap().build().unwrap();
+    let mut writer = ExcelDocument::write_with_path(path).unwrap().build().unwrap();
     writer.write_data(&rows, WriteSheet::default()).unwrap();
     writer.finish().unwrap();
 }
@@ -658,13 +658,13 @@ fn template_fill_shifts_merges_and_formula_references() {
 
     // Single fill of three items.
     let output = temp_file("shift_single", "xlsx");
-    let mut writer = EasyExcel::write_with_path(&output)
+    let mut writer = ExcelDocument::write_with_path(&output)
         .unwrap()
         .with_template(&template)
         .build()
         .unwrap();
     writer
-        .fill_list(&lines(&["a", "b", "c"]), easy_excel::FillConfig::default())
+        .fill_list(&lines(&["a", "b", "c"]), excel_document::FillConfig::default())
         .unwrap();
     writer.finish().unwrap();
 
@@ -687,16 +687,16 @@ fn template_fill_shifts_merges_and_formula_references() {
 
     // Two consecutive fills must shift again from the updated positions.
     let output2 = temp_file("shift_multi", "xlsx");
-    let mut writer = EasyExcel::write_with_path(&output2)
+    let mut writer = ExcelDocument::write_with_path(&output2)
         .unwrap()
         .with_template(&template)
         .build()
         .unwrap();
     writer
-        .fill_list(&lines(&["a", "b"]), easy_excel::FillConfig::default())
+        .fill_list(&lines(&["a", "b"]), excel_document::FillConfig::default())
         .unwrap();
     writer
-        .fill_list(&lines(&["c"]), easy_excel::FillConfig::default())
+        .fill_list(&lines(&["c"]), excel_document::FillConfig::default())
         .unwrap();
     writer.finish().unwrap();
     let sheet2 = read_zip_entry(&output2, "xl/worksheets/sheet1.xml");
@@ -712,13 +712,13 @@ fn template_fill_shifts_merges_and_formula_references() {
 
     // After only the first (two-item) fill: one row less, so the merge and formula moved once.
     let output3 = temp_file("shift_partial", "xlsx");
-    let mut writer = EasyExcel::write_with_path(&output3)
+    let mut writer = ExcelDocument::write_with_path(&output3)
         .unwrap()
         .with_template(&template)
         .build()
         .unwrap();
     writer
-        .fill_list(&lines(&["a", "b"]), easy_excel::FillConfig::default())
+        .fill_list(&lines(&["a", "b"]), excel_document::FillConfig::default())
         .unwrap();
     writer.finish().unwrap();
     let sheet3 = read_zip_entry(&output3, "xl/worksheets/sheet1.xml");
@@ -775,7 +775,7 @@ fn xls_write_roundtrip_values_and_structure() {
             active: false,
         },
     ];
-    EasyExcel::write_with_path(&path)
+    ExcelDocument::write_with_path(&path)
         .unwrap()
         .sheet_with_name("数据")
         .unwrap()
@@ -820,7 +820,7 @@ fn xls_write_to_memory_and_feature_errors() {
         amount: 1.0,
         active: true,
     }];
-    let mut writer = EasyExcel::write()
+    let mut writer = ExcelDocument::write()
         .excel_type(ExcelType::Xls)
         .build()
         .unwrap();
@@ -838,13 +838,13 @@ fn xls_write_to_memory_and_feature_errors() {
 
     // Streaming mode and sheet options are xlsx-only features.
     let path = temp_file("xls_errors", "xls");
-    let result = EasyExcel::write_with_path(&path)
+    let result = ExcelDocument::write_with_path(&path)
         .unwrap()
         .streaming(true)
         .build();
     assert!(matches!(result, Err(ExcelError::GenerateError(_))));
 
-    let mut writer = EasyExcel::write_with_path(&path).unwrap().build().unwrap();
+    let mut writer = ExcelDocument::write_with_path(&path).unwrap().build().unwrap();
     let result = writer.write_data(
         &rows,
         WriteSheet::default().autofilter("A1:D2"),
@@ -857,7 +857,7 @@ fn xls_write_to_memory_and_feature_errors() {
 #[test]
 fn xls_write_requires_xls_feature() {
     let path = temp_file("xls_disabled", "xls");
-    let result = EasyExcel::write_with_path(&path).unwrap().build();
+    let result = ExcelDocument::write_with_path(&path).unwrap().build();
     match result {
         Err(ExcelError::Unsupported(message)) => assert!(
             message.contains("xls"),

@@ -1,11 +1,11 @@
-//! A small, ergonomic Excel toolkit with a EasyExcel/EasyExcel-style fluent API.
+//! A small, ergonomic Excel toolkit with a fluent builder-style API.
 //!
 //! * writing is backed by [`rust_xlsxwriter`] (xlsx), with an optional streaming mode that writes
 //!   rows directly to any `Write + Send` target without buffering the whole workbook
 //! * reading streams `.xlsx` zip + XML row by row (constant memory per row, plus the shared string
 //!   table), supports row ranges via `start_row` / `num_rows`; `.xls` uses `calamine`, `.csv`
 //!   streams record by record
-//! * rows are mapped with `#[derive(ExcelRow)]` and EasyExcel/Fesod-style attributes
+//! * rows are mapped with `#[derive(ExcelRow)]` and Fesod-style attributes
 //!   (`#[excel_property]`, `#[excel_ignore]`, `#[column_width]`, `#[head_style]`, `#[freeze_pane]`,
 //!   `#[once_absolute_merge]`, `#[content_loop_merge]`, `converter = ...`)
 //! * cell styles (struct and field level), freeze panes, merged cells, rich cells
@@ -28,7 +28,7 @@
 //! reads/writes inside `tokio::task::spawn_blocking` (or equivalent) instead of on the executor.
 //!
 //! ```ignore
-//! use easy_excel::{ExcelRow, EasyExcel, EasyExcelFactory};
+//! use excel_document::{ExcelRow, ExcelDocument, ExcelDocumentFactory};
 //!
 //! #[derive(ExcelRow)]
 //! struct User {
@@ -39,12 +39,12 @@
 //! }
 //!
 //! // write
-//! EasyExcel::write_with_path("users.xlsx")?
+//! ExcelDocument::write_with_path("users.xlsx")?
 //!     .sheet_with_name("Users")?
 //!     .do_write(&users)?;
 //!
 //! // read
-//! EasyExcel::read_with_path_head_and_listener::<User, _, _>("users.xlsx", listener)?
+//! ExcelDocument::read_with_path_head_and_listener::<User, _, _>("users.xlsx", listener)?
 //!     .sheet()?
 //!     .do_read()?;
 //! ```
@@ -66,7 +66,7 @@ pub use csv_format::{CsvFormat, CsvQuoteStyle};
 pub use date::DateTimeKind;
 pub use enums::ExcelType;
 pub use error::ExcelError;
-pub use easy_excel_macro::ExcelRow;
+pub use excel_document_macro::ExcelRow;
 pub use read::{
     AnalysisContext, ExcelReader, ExcelReaderBuilder, ExcelReaderSheetBuilder, ReadListener,
     ReadSheet, ReadWorkbook,
@@ -89,16 +89,16 @@ use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
 
-/// Marker struct that exposes the factory methods of [`EasyExcelFactory`].
-pub struct EasyExcel;
+/// Marker struct that exposes the factory methods of [`ExcelDocumentFactory`].
+pub struct ExcelDocument;
 
-impl EasyExcelFactory for EasyExcel {}
+impl ExcelDocumentFactory for ExcelDocument {}
 
-/// Factory trait providing the `EasyExcel::write_*` / `EasyExcel::read_*` entry points.
+/// Factory trait providing the `ExcelDocument::write_*` / `ExcelDocument::read_*` entry points.
 ///
 /// All methods are synchronous and blocking. In an async runtime wrap calls in
 /// `tokio::task::spawn_blocking` (or your runtime's blocking pool).
-pub trait EasyExcelFactory {
+pub trait ExcelDocumentFactory {
     /// Start a new workbook that will be saved to memory unless a target is set on the builder.
     fn write() -> ExcelWriterBuilder {
         ExcelWriterBuilder::default()
@@ -187,7 +187,7 @@ pub trait EasyExcelFactory {
     }
 
     /// Read from a file path with a typed row listener (alias of
-    /// [`EasyExcelFactory::read_with_path_and_listener`]).
+    /// [`ExcelDocumentFactory::read_with_path_and_listener`]).
     fn read_with_path_head_and_listener<T, P, L>(
         path: P,
         read_listener: L,

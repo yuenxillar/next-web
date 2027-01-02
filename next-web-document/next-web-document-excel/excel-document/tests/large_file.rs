@@ -1,7 +1,7 @@
 //! Large-data streaming benchmark (ignored by default).
 //!
 //! Run with:
-//! `cargo test -p easy-excel --release --test large_file -- --ignored --nocapture`
+//! `cargo test -p next-web-excel-document --release --test large_file -- --ignored --nocapture`
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::fs::File;
@@ -11,8 +11,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use calamine::{Reader as CalamineReader, Xlsx};
-use easy_excel::{
-    AnalysisContext, EasyExcel, EasyExcelFactory, ExcelError, ExcelReaderBuilder, ExcelRow,
+use excel_document::{
+    AnalysisContext, ExcelDocument, ExcelDocumentFactory, ExcelError, ExcelReaderBuilder, ExcelRow,
     ExcelRowMap, ReadListener, WriteSheet,
 };
 
@@ -133,7 +133,7 @@ fn streaming_million_rows_memory_and_speed() {
     const TOTAL: i64 = 1_000_000;
     const BATCH: i64 = 20_000;
 
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("easy-excel-tests");
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("excel-document-tests");
     std::fs::create_dir_all(&dir).unwrap();
     let path: PathBuf = dir.join(format!("million_{}.xlsx", std::process::id()));
     let _ = std::fs::remove_file(&path);
@@ -141,7 +141,7 @@ fn streaming_million_rows_memory_and_speed() {
     // ---- streaming write, generated in batches so the source data is not held in memory ----
     let write_base = reset_peak();
     let write_start = Instant::now();
-    let mut writer = EasyExcel::write_with_path(&path)
+    let mut writer = ExcelDocument::write_with_path(&path)
         .unwrap()
         .streaming(true)
         .build()

@@ -1,14 +1,14 @@
 [package]
-name = "next-web-easy-excel"
+name = "next-web-excel-document"
 version = "0.1.0"
-description = "EasyExcel/Fesod-style Excel toolkit for Rust: streaming xlsx read/write, template fill, CSV, styles, dates"
+description = "Fesod-style Excel toolkit for Rust: streaming xlsx read/write, template fill, CSV, styles, dates"
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme = "README.md"
-keywords = ["excel", "xlsx", "easyexcel", "spreadsheet", "csv"]
+keywords = ["excel", "xlsx", "xls", "spreadsheet", "csv"]
 categories = ["encoding", "parser-implementations"]
 include = [
     "Cargo.toml",
@@ -22,7 +22,7 @@ include = [
 ]
 
 [lib]
-name = "easy_excel"
+name = "excel_document"
 
 [features]
 default = []
@@ -30,7 +30,7 @@ default = []
 xls = ["dep:easyexcel-model", "dep:easyexcel-xls"]
 
 [dependencies]
-next-web-easy-excel-macro = { path = "../easy-excel-macro", version = "0.1.0" }
+next-web-excel-document-macro = { path = "../excel-document-macro", version = "0.1.0" }
 csv = "1.3"
 easyexcel-model = { version = "0.1.4", optional = true }
 easyexcel-xls = { version = "0.1.4", optional = true }
