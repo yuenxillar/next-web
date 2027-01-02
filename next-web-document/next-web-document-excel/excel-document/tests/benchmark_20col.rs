@@ -6,7 +6,7 @@
 //! (the equivalent of JMH `-prof gc` `gc.alloc.rate.norm`) and peak heap delta.
 //!
 //! Run with:
-//! `cargo test -p next-web-excel-document --release --test benchmark_20col -- --ignored --nocapture`
+//! `cargo test -p excel-document --release --test benchmark_20col -- --ignored --nocapture`
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::hint::black_box;

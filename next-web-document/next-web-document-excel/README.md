@@ -3,15 +3,15 @@
 English | [简体中文](README.zh-CN.md)
 
 Excel reader/writer for the Next Web workspace. This is a thin facade over
-[`next-web-excel-document`](https://crates.io/crates/next-web-excel-document) and re-exports its full API.
+[`excel-document`](https://crates.io/crates/excel-document) and re-exports its full API.
 
 The library target is named `excel_document`, so source code is identical whichever package you pick:
 
 ```toml
 [dependencies]
-next-web-document-excel = "0.1.0"
+next-web-document-excel = "0.1.2"
 # equivalent alternative:
-# next-web-excel-document = "0.1.0"
+# excel-document = "0.1.0"
 ```
 
 ```rust
@@ -31,7 +31,7 @@ ExcelDocument::write_with_path("users.xlsx")?
 ```
 
 Features (full documentation lives in the
-[`next-web-excel-document` README](https://crates.io/crates/next-web-excel-document)):
+[`excel-document` README](https://crates.io/crates/excel-document)):
 
 - Streaming `.xlsx` read (`zip` + `quick-xml`, constant memory per row) and streaming write
   (`rust_xlsxwriter`, directly to any `Write + Send` target / HTTP response)

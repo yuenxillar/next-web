@@ -3,15 +3,15 @@
 [English](README.md) | 简体中文
 
 Next Web 工作空间的 Excel 读写模块，是对
-[`next-web-excel-document`](https://crates.io/crates/next-web-excel-document) 的薄门面包，完整重新导出其 API。
+[`excel-document`](https://crates.io/crates/excel-document) 的薄门面包，完整重新导出其 API。
 
 库（lib）名同样是 `excel_document`，因此无论依赖哪个包，业务代码都保持一致：
 
 ```toml
 [dependencies]
-next-web-document-excel = "0.1.0"
+next-web-document-excel = "0.1.2"
 # 等价写法：
-# next-web-excel-document = "0.1.0"
+# excel-document = "0.1.0"
 ```
 
 ```rust
@@ -31,7 +31,7 @@ ExcelDocument::write_with_path("users.xlsx")?
 ```
 
 功能（完整文档见
-[`next-web-excel-document` README](https://crates.io/crates/next-web-excel-document)）：
+[`excel-document` README](https://crates.io/crates/excel-document)）：
 
 - 流式 `.xlsx` 读取（`zip` + `quick-xml`，单行常量内存）与流式写出（`rust_xlsxwriter`，可直接写任意
   `Write + Send` 目标 / HTTP 响应）

@@ -56,12 +56,12 @@ excel-document/
 
 ```toml
 [dependencies]
-next-web-excel-document = "0.1.0"
+excel-document = "0.1.0"
 # 或使用 Next Web 门面包（API 相同，库名同样是 `excel_document`）：
-# next-web-document-excel = "0.1.0"
+# next-web-document-excel = "0.1.2"
 ```
 
-Cargo 包名为 `next-web-excel-document`，库（lib）名为 `excel_document`，所以代码里的 `use excel_document::...`
+Cargo 包名为 `excel-document`，库（lib）名为 `excel_document`，所以代码里的 `use excel_document::...`
 保持不变；`next-web-document-excel` 是薄门面包，以同样的库名重新导出同一套 API。
 
 ### Feature
@@ -73,7 +73,7 @@ Cargo 包名为 `next-web-excel-document`，库（lib）名为 `excel_document`�
 | `xls` | 关闭 | 通过 `easyexcel-xls` / `easyexcel-model` 支持 `.xls`（BIFF8）**写出**（会引入这套依赖树） |
 
 ```toml
-next-web-excel-document = { version = "0.1.0", features = ["xls"] }
+excel-document = { version = "0.1.0", features = ["xls"] }
 ```
 
 `.xls` 读取（经 `calamine`）始终可用，不需要该 feature。未启用 `xls` 时写 `.xls`（`.xls` 路径或
@@ -663,7 +663,7 @@ impl ExcelConverter<Money> for MoneyConverter {
 `tests/large_file.rs` 是一个默认忽略的基准测试：流式写出 **1,000,000 行 × 3 列**（`id: i64` / `name: String` / `amount: f64`，每行姓名都不同）到文件，再用 `ReadListener` 逐行读回并校验，同时用全局计数分配器统计堆内存峰值，最后与 `calamine` 全量读取同一文件对比：
 
 ```bash
-cargo test -p next-web-excel-document --release --test large_file -- --ignored --nocapture
+cargo test -p excel-document --release --test large_file -- --ignored --nocapture
 ```
 
 本机（release）实测结果（读取部分交替跑 5 轮、取最快一轮；耗时随机器波动约 ±10%）：
@@ -697,7 +697,7 @@ cargo test -p next-web-excel-document --release --test large_file -- --ignored -
 `tests/benchmark_20col.rs` 复刻了 Apache Fesod `fesod-benchmark` 的 20 列 `BenchmarkData` 形状（9 个字符串、7 个数值、1 个布尔、2 个日期字符串、1 个保留两位小数的金额，固定 seed 42、日期锚点 2024-01-01），统计平均 ms/op、每次操作分配的字节数（对应 JMH `-prof gc` 的 `gc.alloc.rate.norm`）与堆峰值增量：
 
 ```bash
-cargo test -p next-web-excel-document --release --test benchmark_20col -- --ignored --nocapture
+cargo test -p excel-document --release --test benchmark_20col -- --ignored --nocapture
 ```
 
 本机（AMD Ryzen 9 7945HX / Windows / release）实测（同机多次运行耗时波动约 ±8%，取代表值）：
@@ -1005,11 +1005,11 @@ let result = tokio::task::spawn_blocking(move || {
 ```bash
 # 运行集成测试（默认 48 个用例，启用 `--features xls` 为 50 个）：
 # roundtrip 21 + features 8 + template 6 + requirements 13（启用 xls 时 14）+ xls_large 1
-cargo test -p next-web-excel-document
-cargo test -p next-web-excel-document --features xls
+cargo test -p excel-document
+cargo test -p excel-document --features xls
 
 # 百万行性能/内存基准（默认 #[ignore]）
-cargo test -p next-web-excel-document --release --test large_file -- --ignored --nocapture
+cargo test -p excel-document --release --test large_file -- --ignored --nocapture
 
 ```
 

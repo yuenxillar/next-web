@@ -57,12 +57,12 @@ Add it to `Cargo.toml`:
 
 ```toml
 [dependencies]
-next-web-excel-document = "0.1.0"
+excel-document = "0.1.0"
 # or the Next Web facade (same API, library name is still `excel_document`):
-# next-web-document-excel = "0.1.0"
+# next-web-document-excel = "0.1.2"
 ```
 
-The Cargo package is `next-web-excel-document`; its library target is named `excel_document`, so imports
+The Cargo package is `excel-document`; its library target is named `excel_document`, so imports
 are still `use excel_document::...`. The `next-web-document-excel` package is a thin facade that
 re-exports the same API under the same library name.
 
@@ -75,7 +75,7 @@ The default build has no optional dependencies. One optional feature is availabl
 | `xls` | off | `.xls` (BIFF8) **output** via `easyexcel-xls` / `easyexcel-model` (pulls in that crate tree) |
 
 ```toml
-next-web-excel-document = { version = "0.1.0", features = ["xls"] }
+excel-document = { version = "0.1.0", features = ["xls"] }
 ```
 
 Reading `.xls` (through `calamine`) is always available and does not need the feature. Without
@@ -667,7 +667,7 @@ Read memory model per format:
 `tests/large_file.rs` is an ignored benchmark: it streams **1,000,000 rows x 3 columns** (`id: i64` / `name: String` / `amount: f64`, unique names per row) to a file, reads it back row by row with a `ReadListener`, verifies the values, tracks peak heap usage with a counting global allocator, and compares against a full `calamine` read of the same file:
 
 ```bash
-cargo test -p next-web-excel-document --release --test large_file -- --ignored --nocapture
+cargo test -p excel-document --release --test large_file -- --ignored --nocapture
 ```
 
 Local results (release; read stages alternate 5 rounds and report the best round; timings vary about ±10% by machine):
@@ -701,7 +701,7 @@ Numbers come from a development machine and vary with hardware/compression. Conc
 `tests/benchmark_20col.rs` reproduces the 20-column `BenchmarkData` shape of Apache Fesod's `fesod-benchmark` (9 strings, 7 numbers, 1 bool, 2 date strings, 1 two-decimal amount; fixed seed 42 and date anchor 2024-01-01). It reports average ms/op, allocated bytes per op (equivalent to JMH `-prof gc` `gc.alloc.rate.norm`) and peak heap delta:
 
 ```bash
-cargo test -p next-web-excel-document --release --test benchmark_20col -- --ignored --nocapture
+cargo test -p excel-document --release --test benchmark_20col -- --ignored --nocapture
 ```
 
 Local results (AMD Ryzen 9 7945HX / Windows / release; multiple runs vary about ±8%, representative values shown):
@@ -1007,11 +1007,11 @@ A single error type `ExcelError`:
 ```bash
 # Integration tests (48 cases by default; 50 with `--features xls`):
 # roundtrip 21 + features 8 + template 6 + requirements 13 (+1 xls) + xls_large 1
-cargo test -p next-web-excel-document
-cargo test -p next-web-excel-document --features xls
+cargo test -p excel-document
+cargo test -p excel-document --features xls
 
 # 1M-row performance / memory benchmark (ignored by default)
-cargo test -p next-web-excel-document --release --test large_file -- --ignored --nocapture
+cargo test -p excel-document --release --test large_file -- --ignored --nocapture
 
 ```
 

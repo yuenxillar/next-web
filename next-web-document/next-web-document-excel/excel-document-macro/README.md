@@ -1,10 +1,10 @@
-# next-web-excel-document-macro
+# excel-document-macro
 
-Derive macro for [`next-web-excel-document`](https://crates.io/crates/next-web-excel-document), providing
+Derive macro for [`excel-document`](https://crates.io/crates/excel-document), providing
 Fesod-style row mapping without `serde`.
 
-This crate is an implementation detail: depend on `next-web-excel-document` (or
-`next-web-document-excel`) and import the derive from `excel_document`:
+This crate is an implementation detail: depend on `excel-document` (or
+`document-excel`) and import the derive from `excel_document`:
 
 ```rust
 use excel_document::ExcelRow;
@@ -25,5 +25,5 @@ Supported attributes: `#[excel_property(value = [...], index = ..., order = ...,
 `#[date_time_format]`, `#[number_format]`, `#[head_style]`, `#[content_style]`,
 `#[freeze_pane]`, `#[once_absolute_merge]` and `#[content_loop_merge]`.
 
-See the [`next-web-excel-document` README](https://crates.io/crates/next-web-excel-document) for full
+See the [`excel-document` README](https://crates.io/crates/excel-document) for full
 documentation.

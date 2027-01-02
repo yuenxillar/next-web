@@ -2,7 +2,7 @@
 //! an order's line items + a computed total, then reads the result back.
 //!
 //! Run from the workspace root:
-//!   cargo run -p next-web-excel-document --example order_template_fill
+//!   cargo run -p excel-document --example order_template_fill
 //!
 //! Output files are written to `target/tmp/order-demo/`.
 

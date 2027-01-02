@@ -1,7 +1,7 @@
 //! Large-data streaming benchmark (ignored by default).
 //!
 //! Run with:
-//! `cargo test -p next-web-excel-document --release --test large_file -- --ignored --nocapture`
+//! `cargo test -p excel-document --release --test large_file -- --ignored --nocapture`
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::fs::File;

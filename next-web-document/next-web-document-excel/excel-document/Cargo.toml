@@ -1,5 +1,5 @@
 [package]
-name = "next-web-excel-document"
+name = "excel-document"
 version = "0.1.0"
 description = "Fesod-style Excel toolkit for Rust: streaming xlsx read/write, template fill, CSV, styles, dates"
 edition.workspace = true
@@ -30,7 +30,7 @@ default = []
 xls = ["dep:easyexcel-model", "dep:easyexcel-xls"]
 
 [dependencies]
-next-web-excel-document-macro = { path = "../excel-document-macro", version = "0.1.0" }
+excel-document-macro = { path = "../excel-document-macro", version = "0.1.0" }
 csv = "1.3"
 easyexcel-model = { version = "0.1.4", optional = true }
 easyexcel-xls = { version = "0.1.4", optional = true }
@@ -41,4 +41,3 @@ rust_decimal = { version = "1", features = ["maths"] }
 rust_xlsxwriter = { version = "0.107", features = ["streaming", "rust_decimal"] }
 zip = { version = "9.0", default-features = false, features = ["deflate"] }
 quick-xml = "0.42"
-
